@@ -1,6 +1,9 @@
 spring:
   application:
     name: cblol-analista
+  config:
+    # Local secrets live in the gitignored .env (KEY=value lines); each key becomes a property.
+    import: optional:file:.env[.properties]
   threads:
     virtual:
       enabled: true
@@ -14,3 +17,21 @@ management:
     web:
       exposure:
         include: health
+
+leaguepedia:
+  api-url: https://lol.fandom.com/api.php
+  user-agent: "cblol-analista/0.1 (portfolio project; Leaguepedia Cargo API client)"
+  # Bot password from Special:BotPasswords (bot user is "User@BotName"). Empty = anonymous.
+  bot-user: ${LEAGUEPEDIA_BOT_USER:}
+  bot-password: ${LEAGUEPEDIA_BOT_PASSWORD:}
+  interval-logged-in: 2s
+  interval-anonymous: 10s
+  max-retries: 6
+  initial-backoff: 30s
+  max-backoff: 5m
+  request-timeout: 60s
+  # Cargo returns at most 500 rows per request to non-admins.
+  cargo-page-size: 500
+  # Timeline pages are ~875 KB; 10 per request stays under MediaWiki's ~8 MiB response cap.
+  page-batch-size: 10
+  cache-dir: .cache/leaguepedia

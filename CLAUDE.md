@@ -3,23 +3,28 @@
 Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API devolve `{resposta, sql, suposicoes, dados}`.
 
 ## Stack (versões fixas)
+
 - Java 21 (`--release 21`; CI em Temurin 21), Maven Wrapper 3.3.4 → Maven 3.10.2 (com SHA-256 fixado)
 - Spring Boot 3.5.16, Spring AI 1.1.8 (entra na etapa 7), duckdb_jdbc 2.0.1.0 (entra na etapa 3)
 - Deploy futuro: Render free (Docker, 512 MB RAM, 0,1 CPU): o app tem que ser leve
 
 ## Comandos
+
 - `./mvnw verify`: build completo com todos os quality gates (é o que o CI roda)
 - `./mvnw spotless:apply`: formata o código (google-java-format)
 - `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
+- `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal.
 
 ## Convenções
+
 - **Idioma**: Java (classes, métodos, variáveis) em inglês. Banco (tabelas, colunas, COMMENTs), API (`/pergunta`, campos JSON), prompts, docs e este arquivo em português.
 - **Commits**: em inglês, Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`...). Terminam com a linha `Co-Authored-By` do Claude.
 - **Testes**: `*Test`/`*Tests` são unitários (Surefire); `*IT` são de integração (Failsafe). Nenhum teste acessa a rede: Leaguepedia e LLM são simulados com fixtures.
-- **Segredos**: nunca no código. Tudo por variável de ambiente; `.env` é ignorado pelo git.
+- **Segredos**: nunca no código. Tudo por variável de ambiente ou pelo `.env` na raiz (ignorado pelo git; o Spring importa via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`, e o código nunca registra senhas em log.
 - **Pacote base**: `com.cblolanalista`.
 
 ## Quality gates (todos em `./mvnw verify`, exceto o gitleaks)
+
 1. Formatação: Spotless + google-java-format (`spotless:check`).
 2. Compilação: `-Xlint:all -Xlint:-processing -Werror`.
 3. Testes unitários e de integração.
@@ -31,6 +36,7 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexação dinâmica será bloqueada em JDKs futuros.
 
 ## Decisões (e o porquê)
+
 - **DuckDB embutido em vez de Postgres/Neon**: a carga é analítica (OLAP: somas, médias e rankings sobre muitos jogos). Sem servidor de banco e sem limite de 1 GB; os testes ficam simples.
 - **O JSON cru do Leaguepedia é a fonte da verdade** (`raw/`, gzip). O `cblol.duckdb` é derivado e gerado de novo de forma determinística sempre que o transformador muda. Sem Parquet por enquanto: o `.duckdb` guarda COMMENTs, views e tipos.
 - **O `.duckdb` vai dentro da imagem Docker**: sem download no cold start, sem credenciais na API, e compatível com `enable_external_access=false`.
@@ -39,6 +45,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - **Schema completo no prompt** (11 tabelas). Escolher só as tabelas relevantes por pergunta fica para depois, e só entra se os evals mostrarem ganho.
 
 ## Fatos verificados do Leaguepedia (2026-12-08)
+
 - Endpoint: `https://lol.fandom.com/api.php` (`action=cargoquery`, no máximo 500 linhas por consulta, paginação por `offset`). `wiki/...?action=raw` é bloqueado pelo Cloudflare para clientes automatizados.
 - **Rate limit**: em acesso anônimo veio `ratelimited` após ~15 requisições espaçadas por 2 s. A documentação recomenda **login com Bot Password e email confirmado** para consultas Cargo. Plano: ~10 s entre requisições, espera progressiva quando bloquear, cache em disco.
 - **Busca em lote**: `action=query&prop=revisions&rvprop=content&titles=A|B|...` devolve 10 JSONs por requisição.
@@ -49,7 +56,16 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - Campos do tipo lista precisam do sufixo `__full` (`SP.Items__full=Items`). Para jogadores, usar `PlayerRedirects` (eles mudam de nick); não confiar em nenhum campo como chave permanente.
 - First blood: `participants[].firstBloodKill/firstBloodAssist` no JSON, ou o evento `CHAMPION_SPECIAL_KILL` com `KILL_FIRST_BLOOD` na timeline.
 
+## Cliente do Leaguepedia (`com.cblolanalista.leaguepedia`)
+
+- `MediaWikiApi`: transporte HTTP (JDK `HttpClient` + cookies). Aplica o intervalo mínimo entre requisições (2 s logado, 10 s anônimo) e tenta de novo com espera exponencial (30 s, 60 s... até 5 min, 6 tentativas) em `ratelimited`, HTTP 429/5xx e erros de I/O, respeitando o `Retry-After`. Também cuida do login por Bot Password e o refaz se a sessão expirar (`assert=user` → `assertuserfailed`). Pede gzip nas respostas.
+- `LeaguepediaClient`: `cargoQuery(CargoQuery)` pagina por `offset` (exige `order_by` quando há mais de uma página) e `fetchPages(titles)` busca 10 páginas por requisição, seguindo o `continue` do MediaWiki.
+- Cache em `.cache/leaguepedia/` (gzip, ignorado pelo git): por página de resultados no Cargo e por título nas páginas. Uma segunda execução não faz nenhuma requisição. Para baixar de novo, basta apagar a pasta.
+- Credenciais: `LEAGUEPEDIA_BOT_USER` (`Usuario@NomeDoBot`) e `LEAGUEPEDIA_BOT_PASSWORD`, geradas em Special:BotPasswords com a permissão do Cargo (e alto volume). Sem elas, o cliente roda anônimo e mais devagar.
+- Os testes usam um servidor HTTP falso (`FakeMediaWiki`, com o `com.sun.net.httpserver` do JDK) e um relógio falso (`FakeTime`), então nenhuma espera é real e não há rede.
+
 ## Segurança do SQL gerado (testado com duckdb_jdbc 2.0.1.0)
+
 - Validação: `json_serialize_sql(?)` (parser do próprio DuckDB) rejeita o que não é SELECT e lista os comandos; exigir exatamente 1.
 - Conexão: `duckdb.read_only=true`, `enable_external_access=false`, `autoinstall_known_extensions=false`, `autoload_known_extensions=false`, `memory_limit`, `threads`, e por fim `lock_configuration=true`. Isso bloqueia INSERT/CREATE, leitura de arquivos, HTTP, COPY, ATTACH, extensões e SET.
 - Tempo: `Statement.setQueryTimeout` funciona (interrompe com `INTERRUPT Error`).
@@ -57,13 +73,15 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - `CREATE TEMP TABLE` passa no modo somente leitura; quem barra é a validação de SELECT único.
 
 ## Fluxo de trabalho
+
 - Uma etapa por vez; cada uma termina com `./mvnw verify` passando e um commit.
 - Na dúvida, perguntar em vez de assumir. Consultar antes de instalar algo ou mudar o plano.
 - Registrar aqui novas convenções e decisões conforme o projeto avança.
 
 ## Roadmap
+
 0. ✅ Esqueleto + quality gates + CI
-1. Cliente do Leaguepedia (ritmo, espera progressiva, cache, paginação, busca em lote)
+1. ✅ Cliente do Leaguepedia (ritmo, espera progressiva, cache, paginação, busca em lote, login por Bot Password)
 2. Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
 3. Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
 4. Transformação parte 2: eventos, frames, compras e picks/bans

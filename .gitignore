@@ -3,6 +3,7 @@ target/
 
 # Data: raw Leaguepedia cache and generated databases are published via GitHub Releases, never committed
 raw/
+.cache/
 *.duckdb
 *.duckdb.wal
 
