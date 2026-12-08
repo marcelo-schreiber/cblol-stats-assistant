@@ -21,3 +21,6 @@ evals/report*
 *.iml
 .vscode/
 .DS_Store
+
+# Release packages (scripts/package-data.sh)
+dist/

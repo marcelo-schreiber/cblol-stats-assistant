@@ -15,6 +15,8 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`: ingestão crua da LTA South 2025 em `raw/lta-south-2025/` (perfil `ingest`, sem servidor web; ~5 a 10 min na primeira vez, segundos depois por causa do cache). Pode ser interrompida e rodada de novo.
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblolz.duckdb` (~15 MB, 11 tabelas) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
+- `scripts/package-data.sh`: empacota `raw/lta-south-2025` e `data/cblolz.duckdb` em `dist/` (zstd, reprodutível: os mesmos dados dão os mesmos SHA-256) com `SHA256SUMS`, para subir num GitHub Release.
+- `scripts/fetch-data.sh <tag>`: baixa um Release, confere o SHA-256 e extrai em `raw/` e `data/` (o repositório vem do remote `origin`). Assim dá para gerar o banco sem credenciais do Leaguepedia.
 - `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
@@ -43,7 +45,8 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - **DuckDB embutido em vez de Postgres/Neon**: a carga é analítica (OLAP: somas, médias e rankings sobre muitos jogos). Sem servidor de banco e sem limite de 1 GB; os testes ficam simples.
 - **O JSON cru do Leaguepedia é a fonte da verdade** (`raw/`, gzip). O `cblolz.duckdb` é derivado e gerado de novo de forma determinística sempre que o transformador muda. Sem Parquet por enquanto: o `.duckdb` guarda COMMENTs, views e tipos.
 - **O `.duckdb` vai dentro da imagem Docker**: sem download no cold start, sem credenciais na API, e compatível com `enable_external_access=false`.
-- **Publicação via GitHub Releases** (cru comprimido + `.duckdb`): grátis, público, sem segredo no CI. O dado é CC BY-SA, então o README precisa dar o crédito ao Leaguepedia.
+- **Publicação via GitHub Releases** (cru comprimido + `.duckdb`): grátis, público, sem segredo no CI. Tag dos dados: `data-lta-south-2025-vN`. O usuário cria o Release pela web, com os arquivos de `dist/` e o texto de `dist/RELEASE.md`.
+- **Licenças**: código em MIT (`LICENSE`); dados em CC BY-SA 3.0, por serem derivados do Leaguepedia (share-alike), com crédito no README e no Release, mais o aviso padrão de projeto de fã da Riot.
 - **Escopo dos dados: só LTA South 2025** (Split 1, Split 2, Split 2 Playoffs, Split 3; 194 jogos). Não existe "CBLOL 2025": em 2025 a liga brasileira fez parte da LTA. Inclui Isurus Estral e Leviatán, que não são brasileiros. O CBLOL volta em `CBLOL/2026 Season/...`.
 - **Schema completo no prompt** (11 tabelas). Escolher só as tabelas relevantes por pergunta fica para depois, e só entra se os evals mostrarem ganho.
 
@@ -119,7 +122,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 3. ✅ Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
 3.5. ✅ Schema renomeado para inglês (nomes e valores de categoria; COMMENTs continuam em português)
 4. ✅ Transformação parte 2: eventos, frames, compras e picks/bans
-5. Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
+5. ✅ Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
 6. Validação e execução seguras do SQL
 7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente)
 8. `POST /pergunta`
