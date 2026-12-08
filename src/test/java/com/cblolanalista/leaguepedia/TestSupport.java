@@ -11,10 +11,10 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 
-final class TestSupport {
+public final class TestSupport {
 
   /** A clock that only moves when something sleeps on it, recording every sleep. */
-  static final class FakeTime implements InstantSource, Sleeper {
+  public static final class FakeTime implements InstantSource, Sleeper {
     private Instant now = Instant.parse("2026-01-01T00:00:00Z");
     final List<Duration> sleeps = new ArrayList<>();
 
@@ -35,7 +35,8 @@ final class TestSupport {
 
   private TestSupport() {}
 
-  static LeaguepediaProperties properties(URI apiUrl, Path cacheDir, boolean withCredentials) {
+  public static LeaguepediaProperties properties(
+      URI apiUrl, Path cacheDir, boolean withCredentials) {
     return new LeaguepediaProperties(
         apiUrl,
         "cblol-analista-tests",
@@ -61,7 +62,7 @@ final class TestSupport {
     return new MediaWikiApi(properties, http, new ObjectMapper(), time, time);
   }
 
-  static LeaguepediaClient client(LeaguepediaProperties properties, FakeTime time) {
+  public static LeaguepediaClient client(LeaguepediaProperties properties, FakeTime time) {
     return new LeaguepediaClient(
         api(properties, time),
         new DiskCache(properties.cacheDir()),

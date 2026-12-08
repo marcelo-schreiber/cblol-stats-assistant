@@ -22,24 +22,24 @@ import java.util.function.Function;
 import java.util.zip.GZIPOutputStream;
 
 /** A local HTTP server standing in for lol.fandom.com/api.php in tests. */
-final class FakeMediaWiki implements AutoCloseable {
+public final class FakeMediaWiki implements AutoCloseable {
 
-  record Request(String method, Map<String, String> params, Map<String, String> headers) {
-    String param(String name) {
+  public record Request(String method, Map<String, String> params, Map<String, String> headers) {
+    public String param(String name) {
       return params.get(name);
     }
 
-    String header(String name) {
+    public String header(String name) {
       return headers.get(name);
     }
   }
 
-  record Response(int status, String body, Map<String, String> headers, boolean gzip) {
-    static Response json(String body) {
+  public record Response(int status, String body, Map<String, String> headers, boolean gzip) {
+    public static Response json(String body) {
       return new Response(200, body, Map.of(), false);
     }
 
-    static Response status(int status) {
+    public static Response status(int status) {
       return new Response(status, "", Map.of(), false);
     }
 
@@ -54,15 +54,15 @@ final class FakeMediaWiki implements AutoCloseable {
     }
   }
 
-  static final Response OK = Response.json("{\"batchcomplete\":\"\"}");
-  static final Response RATE_LIMITED =
+  public static final Response OK = Response.json("{\"batchcomplete\":\"\"}");
+  public static final Response RATE_LIMITED =
       Response.json(
           "{\"error\":{\"code\":\"ratelimited\",\"info\":\"You've exceeded your rate limit.\"}}");
 
   private final HttpServer server;
   private final List<Request> requests = new CopyOnWriteArrayList<>();
 
-  FakeMediaWiki(Function<Request, Response> handler) throws IOException {
+  public FakeMediaWiki(Function<Request, Response> handler) throws IOException {
     server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     server.createContext(
         "/api.php",
@@ -81,11 +81,11 @@ final class FakeMediaWiki implements AutoCloseable {
     return request -> list.get(Math.min(next.getAndIncrement(), list.size() - 1));
   }
 
-  URI apiUrl() {
+  public URI apiUrl() {
     return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api.php");
   }
 
-  List<Request> requests() {
+  public List<Request> requests() {
     return requests;
   }
 

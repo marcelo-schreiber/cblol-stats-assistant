@@ -24,7 +24,8 @@ leaguepedia:
   # Bot password from Special:BotPasswords (bot user is "User@BotName"). Empty = anonymous.
   bot-user: ${LEAGUEPEDIA_BOT_USER:}
   bot-password: ${LEAGUEPEDIA_BOT_PASSWORD:}
-  interval-logged-in: 2s
+  # Logged-in Cargo queries still hit "ratelimited" at 2s (seen 2026-12-08); 5s is gentler.
+  interval-logged-in: 5s
   interval-anonymous: 10s
   max-retries: 6
   initial-backoff: 30s

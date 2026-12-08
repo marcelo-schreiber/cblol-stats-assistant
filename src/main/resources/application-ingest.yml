@@ -1,0 +1,17 @@
+# Raw ingestion: ./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest
+spring:
+  main:
+    web-application-type: none
+
+ingest:
+  output-dir: raw/lta-south-2025
+  # In 2025 the Brazilian league ran as LTA South (there is no "CBLOL 2025" on Leaguepedia).
+  # The showmatch and the North+South LTA events are deliberately left out.
+  tournaments:
+    - LTA South/2025 Season/Split 1
+    - LTA South/2025 Season/Split 2
+    - LTA South/2025 Season/Split 2 Playoffs
+    - LTA South/2025 Season/Split 3
+  ddragon-url: https://ddragon.leagueoflegends.com
+  ddragon-languages: [en_US, pt_BR]
+  ddragon-files: [champion.json, item.json, runesReforged.json, summoner.json]

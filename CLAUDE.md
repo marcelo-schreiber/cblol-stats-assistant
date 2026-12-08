@@ -13,7 +13,8 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 - `./mvnw verify`: build completo com todos os quality gates (é o que o CI roda)
 - `./mvnw spotless:apply`: formata o código (google-java-format)
 - `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
-- `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal.
+- `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`: ingestão crua da LTA South 2025 em `raw/lta-south-2025/` (perfil `ingest`, sem servidor web; ~5 a 10 min na primeira vez, segundos depois por causa do cache). Pode ser interrompida e rodada de novo.
+- `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
 
@@ -58,11 +59,18 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 
 ## Cliente do Leaguepedia (`com.cblolanalista.leaguepedia`)
 
-- `MediaWikiApi`: transporte HTTP (JDK `HttpClient` + cookies). Aplica o intervalo mínimo entre requisições (2 s logado, 10 s anônimo) e tenta de novo com espera exponencial (30 s, 60 s... até 5 min, 6 tentativas) em `ratelimited`, HTTP 429/5xx e erros de I/O, respeitando o `Retry-After`. Também cuida do login por Bot Password e o refaz se a sessão expirar (`assert=user` → `assertuserfailed`). Pede gzip nas respostas.
+- `MediaWikiApi`: transporte HTTP (JDK `HttpClient` + cookies). Aplica o intervalo mínimo entre requisições (5 s logado, 10 s anônimo; com 2 s logado o Cargo ainda devolveu `ratelimited`) e tenta de novo com espera exponencial (30 s, 60 s... até 5 min, 6 tentativas) em `ratelimited`, HTTP 429/5xx e erros de I/O, respeitando o `Retry-After`. Também cuida do login por Bot Password e o refaz se a sessão expirar (`assert=user` → `assertuserfailed`). Pede gzip nas respostas.
 - `LeaguepediaClient`: `cargoQuery(CargoQuery)` pagina por `offset` (exige `order_by` quando há mais de uma página) e `fetchPages(titles)` busca 10 páginas por requisição, seguindo o `continue` do MediaWiki.
 - Cache em `.cache/leaguepedia/` (gzip, ignorado pelo git): por página de resultados no Cargo e por título nas páginas. Uma segunda execução não faz nenhuma requisição. Para baixar de novo, basta apagar a pasta.
 - Credenciais: `LEAGUEPEDIA_BOT_USER` (`Usuario@NomeDoBot`) e `LEAGUEPEDIA_BOT_PASSWORD`, geradas em Special:BotPasswords com a permissão do Cargo (e alto volume). Sem elas, o cliente roda anônimo e mais devagar.
 - Os testes usam um servidor HTTP falso (`FakeMediaWiki`, com o `com.sun.net.httpserver` do JDK) e um relógio falso (`FakeTime`), então nenhuma espera é real e não há rede.
+
+## Ingestão crua (`com.cblolanalista.ingest`)
+
+- `RawIngestor` grava em `raw/lta-south-2025/`: `cargo/<tabela>.json` (tournaments, scoreboard_games, scoreboard_players, picks_and_bans, match_schedule, match_schedule_games, postgame_metadata, teams, players), `games/<id>.json.gz` (match-v5), `timelines/<id>.json.gz`, `ddragon/<versão>/<en_US|pt_BR>/*.json` e `manifest.json` (contagens, versões e páginas faltantes). O `<id>` vem da StatsPage (`V5 data:LOLTMNT01 191597` → `LOLTMNT01_191597`).
+- As consultas ficam em `IngestQueries`. Campos com `_` levam alias sem `_` (`DateTime_UTC=DateTimeUTC`), porque o Cargo troca `_` por espaço na saída; campos de lista usam `__full`. Times saem de `Teams` pelos nomes nos scoreboards, e jogadores de `PlayerRedirects` + `Players` pelo `Link`.
+- A versão do Data Dragon vem do `gameVersion` de cada partida (`15.2.652.6393` → a versão `15.2.x` mais recente). Os nomes de patch do Leaguepedia (`25.S1.x`) não servem para isso.
+- Escritas atômicas (arquivo temporário + move), então uma execução interrompida não deixa arquivo pela metade.
 
 ## Segurança do SQL gerado (testado com duckdb_jdbc 2.0.1.0)
 
@@ -82,7 +90,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 
 0. ✅ Esqueleto + quality gates + CI
 1. ✅ Cliente do Leaguepedia (ritmo, espera progressiva, cache, paginação, busca em lote, login por Bot Password)
-2. Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
+2. ✅ Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
 3. Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
 4. Transformação parte 2: eventos, frames, compras e picks/bans
 5. Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
