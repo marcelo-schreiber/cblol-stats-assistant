@@ -32,20 +32,20 @@ class TransformerTest {
 
     assertThat(report.warnings()).isZero();
     assertThat(report.rowCounts())
-        .containsEntry("partidas", 1L)
-        .containsEntry("times", 2L)
-        .containsEntry("jogadores", 10L)
-        .containsEntry("estatisticas_time_partida", 2L)
-        .containsEntry("estatisticas_jogador_partida", 10L);
+        .containsEntry("games", 1L)
+        .containsEntry("teams", 2L)
+        .containsEntry("players", 10L)
+        .containsEntry("team_game_stats", 2L)
+        .containsEntry("player_game_stats", 10L);
     assertThat(
             query(
                 db,
-                "SELECT p.liga, p.torneio, p.split, p.playoffs, p.melhor_de, p.duracao_segundos,"
-                    + " a.nome, v.nome, w.nome FROM partidas p JOIN times a ON a.id = p.time_azul_id"
-                    + " JOIN times v ON v.id = p.time_vermelho_id JOIN times w ON w.id = p.vencedor_id"))
+                "SELECT g.league, g.tournament, g.split, g.playoffs, g.best_of, g.duration_seconds,"
+                    + " b.name, r.name, w.name FROM games g JOIN teams b ON b.id = g.blue_team_id"
+                    + " JOIN teams r ON r.id = g.red_team_id JOIN teams w ON w.id = g.winner_team_id"))
         .containsExactly(
             List.of(
-                "LTA Sul",
+                "LTA South",
                 "LTA South 2025 Split 1",
                 "1",
                 "false",
@@ -64,19 +64,19 @@ class TransformerTest {
     assertThat(
             query(
                 db,
-                "SELECT j.nick, e.funcao, e.campeao, t.nome FROM estatisticas_jogador_partida e"
-                    + " JOIN jogadores j ON j.id = e.jogador_id JOIN times t ON t.id = e.time_id"
-                    + " WHERE e.primeiro_sangue_abate"))
+                "SELECT p.nickname, s.role, s.champion, t.name FROM player_game_stats s"
+                    + " JOIN players p ON p.id = s.player_id JOIN teams t ON t.id = s.team_id"
+                    + " WHERE s.first_blood_kill"))
         .containsExactly(List.of("TitaN", "adc", "Corki", "paiN Gaming"));
     assertThat(
             query(
                 db,
-                "SELECT e.campeao, e.lado, e.venceu, j.nome_real, j.funcao_principal,"
-                    + " len(e.itens) > 0, list_contains(e.feiticos, 'Flash')"
-                    + " FROM estatisticas_jogador_partida e JOIN jogadores j ON j.id = e.jogador_id"
-                    + " WHERE j.nick ILIKE 'tinowns'"))
-        .containsExactly(List.of("Azir", "azul", "true", "Thiago Sartori", "mid", "true", "true"));
-    assertThat(query(db, "SELECT campeao FROM estatisticas_jogador_partida WHERE funcao = 'top'"))
+                "SELECT s.champion, s.side, s.win, p.real_name, p.main_role,"
+                    + " len(s.items) > 0, list_contains(s.summoner_spells, 'Flash')"
+                    + " FROM player_game_stats s JOIN players p ON p.id = s.player_id"
+                    + " WHERE p.nickname ILIKE 'tinowns'"))
+        .containsExactly(List.of("Azir", "blue", "true", "Thiago Sartori", "mid", "true", "true"));
+    assertThat(query(db, "SELECT champion FROM player_game_stats WHERE role = 'top'"))
         .containsExactlyInAnyOrder(List.of("K'Sante"), List.of("Gnar"));
   }
 
@@ -88,12 +88,12 @@ class TransformerTest {
     assertThat(
             query(
                 db,
-                "SELECT lado, venceu, abates, mortes, dragoes, dragoes_anciao, alma_tipo, baroes,"
-                    + " vastilarvas, atakhans, primeiro_sangue FROM estatisticas_time_partida"
-                    + " ORDER BY lado"))
+                "SELECT side, win, kills, deaths, dragons, elder_dragons, dragon_soul, barons,"
+                    + " void_grubs, atakhans, first_blood FROM team_game_stats"
+                    + " ORDER BY side"))
         .containsExactly(
-            List.of("azul", "true", "19", "9", "3", "0", "null", "1", "2", "1", "false"),
-            List.of("vermelho", "false", "9", "19", "3", "0", "null", "0", "4", "0", "true"));
+            List.of("blue", "true", "19", "9", "3", "0", "null", "1", "2", "1", "false"),
+            List.of("red", "false", "9", "19", "3", "0", "null", "0", "4", "0", "true"));
   }
 
   @Test
@@ -114,7 +114,7 @@ class TransformerTest {
     transform(
         FIXTURE, db, List.of(new TransformProperties.Organization("paiN Gaming", "paiN Org")));
 
-    assertThat(query(db, "SELECT nome, organizacao FROM times ORDER BY nome"))
+    assertThat(query(db, "SELECT name, organization FROM teams ORDER BY name"))
         .containsExactly(List.of("LOUD", "LOUD"), List.of("paiN Gaming", "paiN Org"));
   }
 
@@ -140,7 +140,7 @@ class TransformerTest {
   static Transformer.Report transform(
       Path raw, Path db, List<TransformProperties.Organization> organizations) {
     return new Transformer(
-            new ObjectMapper(), new TransformProperties(raw, db, "LTA Sul", organizations))
+            new ObjectMapper(), new TransformProperties(raw, db, "LTA South", organizations))
         .run();
   }
 

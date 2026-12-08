@@ -14,12 +14,12 @@
 - id: first-bloods-split-2
   pergunta: Quem teve mais first bloods no split 2 de 2025?
   sql_referencia: |
-    SELECT j.nick, count(*) AS first_bloods
-    FROM estatisticas_jogador_partida e
-    JOIN jogadores j ON j.id = e.jogador_id
-    JOIN partidas p ON p.id = e.partida_id
-    WHERE p.ano = 2025 AND p.split = 2 AND e.primeiro_sangue_abate
-    GROUP BY j.nick
+    SELECT p.nickname, count(*) AS first_bloods
+    FROM player_game_stats s
+    JOIN players p ON p.id = s.player_id
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND g.split = 2 AND s.first_blood_kill
+    GROUP BY p.nickname
     QUALIFY rank() OVER (ORDER BY count(*) DESC) = 1
   ordem_importa: false
   conferido: true
@@ -32,30 +32,30 @@
 - id: isurus-vitorias-2025
   pergunta: Quantos jogos a Isurus ganhou em 2025?
   sql_referencia: |
-    SELECT count(*) AS vitorias
-    FROM estatisticas_time_partida e
-    JOIN times t ON t.id = e.time_id
-    JOIN partidas p ON p.id = e.partida_id
-    WHERE p.ano = 2025 AND t.organizacao = 'Isurus' AND e.venceu
+    SELECT count(*) AS wins
+    FROM team_game_stats s
+    JOIN teams t ON t.id = s.team_id
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND t.organization = 'Isurus' AND s.win
   ordem_importa: false
   conferido: true
   notas: >
     Armadilha: a Isurus jogou como 'Isurus Estral' (splits 1 e 2) e 'Isurus' (split 3). Filtrar só
-    times.nome = 'Isurus' dá 5 em vez de 23. Resposta no banco: 23 vitórias em 48 jogos. Conferido
+    teams.name = 'Isurus' dá 5 em vez de 23. Resposta no banco: 23 vitórias em 48 jogos. Conferido
     no gol.gg em 2026-12-08 (jogos x taxa de vitória por torneio): 5 + 6 + 7 + 5 = 23.
 
 - id: abates-pain-2025
   pergunta: Quantos abates a paiN Gaming fez em 2025?
   sql_referencia: |
-    SELECT sum(e.abates) AS abates
-    FROM estatisticas_jogador_partida e
-    JOIN times t ON t.id = e.time_id
-    JOIN partidas p ON p.id = e.partida_id
-    WHERE p.ano = 2025 AND t.nome = 'paiN Gaming'
+    SELECT sum(s.kills) AS kills
+    FROM player_game_stats s
+    JOIN teams t ON t.id = s.team_id
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND t.name = 'paiN Gaming'
   ordem_importa: false
   conferido: true
   notas: >
-    Armadilha: estatisticas_time_partida.abates dá 860, um a mais, porque conta a execução de um
+    Armadilha: team_game_stats.kills dá 860, um a mais, porque conta a execução de um
     jogador da LOUD (morto por torre ou tropa, sem jogador creditado) no split 1. A resposta
     esperada é a soma dos jogadores, 859, que é o número que os sites mostram. Conferido no gol.gg
     em 2026-12-08: 144 + 288 + 186 + 241 = 859.
@@ -63,12 +63,12 @@
 - id: jogo-mais-longo-split-3
   pergunta: Qual foi o jogo mais longo do split 3 e quem jogou?
   sql_referencia: |
-    SELECT a.nome AS time_azul, v.nome AS time_vermelho
-    FROM partidas p
-    JOIN times a ON a.id = p.time_azul_id
-    JOIN times v ON v.id = p.time_vermelho_id
-    WHERE p.ano = 2025 AND p.split = 3
-    QUALIFY rank() OVER (ORDER BY p.duracao_segundos DESC) = 1
+    SELECT b.name AS blue_team, r.name AS red_team
+    FROM games g
+    JOIN teams b ON b.id = g.blue_team_id
+    JOIN teams r ON r.id = g.red_team_id
+    WHERE g.year = 2025 AND g.split = 3
+    QUALIFY rank() OVER (ORDER BY g.duration_seconds DESC) = 1
   ordem_importa: false
   conferido: true
   notas: >
@@ -79,11 +79,11 @@
 - id: campeao-mais-escolhido-playoffs-split-2
   pergunta: Qual campeão foi mais escolhido nos playoffs do split 2?
   sql_referencia: |
-    SELECT e.campeao, count(*) AS escolhas
-    FROM estatisticas_jogador_partida e
-    JOIN partidas p ON p.id = e.partida_id
-    WHERE p.ano = 2025 AND p.split = 2 AND p.playoffs
-    GROUP BY e.campeao
+    SELECT s.champion, count(*) AS picks
+    FROM player_game_stats s
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND g.split = 2 AND g.playoffs
+    GROUP BY s.champion
     QUALIFY rank() OVER (ORDER BY count(*) DESC) = 1
   ordem_importa: false
   conferido: true

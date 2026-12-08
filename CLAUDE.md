@@ -19,7 +19,7 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 
 ## Convenções
 
-- **Idioma**: Java (classes, métodos, variáveis) em inglês. Banco (tabelas, colunas, COMMENTs), API (`/pergunta`, campos JSON), prompts, docs e este arquivo em português.
+- **Idioma**: Java (classes, métodos, variáveis) em inglês. **Nomes do banco em inglês, COMMENTs em português**: tabelas, colunas e valores de categoria (`side` = 'blue'/'red', `role` = 'support', `league` = 'LTA South') em inglês; os COMMENTs explicam cada coluna em português e traduzem os termos das perguntas ('suporte' = 'support'). API (`/pergunta`, campos JSON), prompts, docs, o dataset de evals e este arquivo em português.
 - **Commits**: em inglês, Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`...). Terminam com a linha `Co-Authored-By` do Claude.
 - **Testes**: `*Test`/`*Tests` são unitários (Surefire); `*IT` são de integração (Failsafe). Nenhum teste acessa a rede: Leaguepedia e LLM são simulados com fixtures.
 - **Segredos**: nunca no código. Tudo por variável de ambiente ou pelo `.env` na raiz (ignorado pelo git; o Spring importa via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`, e o código nunca registra senhas em log.
@@ -76,14 +76,14 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 
 ## Transformação (`com.cblolanalista.transform`)
 
-- O schema fica em `src/main/resources/db/schema.sql`, com um COMMENT por tabela e por coluna, escrito para o LLM: significado, unidade e valores possíveis (ex.: `funcao` em 'top'/'jungle'/'mid'/'adc'/'suporte'; `lado` em 'azul'/'vermelho'). Cada comando termina com `;` no fim da linha, e os textos de COMMENT não usam `;`.
+- O schema fica em `src/main/resources/db/schema.sql`, com um COMMENT por tabela e por coluna, escrito para o LLM: significado, unidade e valores possíveis (ex.: `role` em 'top'/'jungle'/'mid'/'adc'/'support'; `side` em 'blue'/'red'). Cada comando termina com `;` no fim da linha, e os textos de COMMENT não usam `;`.
 - `DuckDbWriter.insert(tabela, linhas)` lê as colunas e os tipos do próprio schema e rejeita linhas com colunas a mais ou a menos. Listas viram JSON e são convertidas com `CAST`.
 - Como as fontes se ligam: o participante da Riot de índice `(Side-1)*5 + RoleNumber-1` é o jogador do Leaguepedia, conferido pelo nome do campeão (comparando só as letras: `K'Sante` = `KSante`). O vencedor também é conferido. Times casam pelo nome sem diferenciar maiúsculas (`paiN Gaming` / página `PaiN Gaming`), e jogadores pelo `Link` contra `PlayerRedirects.AllName`, idem.
 - Os dragões vêm da timeline (elementais × Ancião). A alma é do primeiro time que chega a 4 elementais; o evento `DRAGON_SOUL_GIVEN` só informa o tipo (o `teamId` dele quase sempre é 0).
-- Times × organização: `times` tem uma linha por página do Leaguepedia (histórico real). `times.organizacao` agrupa o mesmo clube com nomes diferentes (`Isurus Estral` + `Isurus` = `Isurus`). O mapeamento fica em `transform.organizacoes`, porque o `Teams.OrganizationPage` do Leaguepedia vem vazio para esses times, e citar um time inexistente dá erro.
+- Times × organização: `teams` tem uma linha por página do Leaguepedia (histórico real). `teams.organization` agrupa o mesmo clube com nomes diferentes (`Isurus Estral` + `Isurus` = `Isurus`). O mapeamento fica em `transform.organizations`, porque o `Teams.OrganizationPage` do Leaguepedia vem vazio para esses times, e citar um time inexistente dá erro.
 - O abate do time pode ser 1 a mais que a soma dos jogadores, quando o inimigo morre executado (por torre ou tropa). Aconteceu em 6 das 388 linhas e está explicado no COMMENT. A resposta certa para "quantos abates o time fez" é a soma dos jogadores, que é o que os sites mostram.
 - Conferido contra o gol.gg (2026-12-08, os 4 torneios): jogos, vitórias, abates, mortes, torres, objetivos, durações e escolhas de campeão batem. Como o gol.gg calcula: "FB %" de jogador é participação (abate ou assistência), não só o abate; DRA% e NASH% são a média da porcentagem de cada jogo (o DRA% inclui o Ancião); abates e mortes não contam execuções.
-- A fixture de teste é `src/test/resources/fixtures/raw-mini` (um jogo real: LOUD x paiN, Split 1). É gerada por `make_raw_mini.py`, que fica na mesma pasta.
+- A fixture de teste é `src/test/resources/fixtures/raw-mini` (um jogo real: LOUD x paiN, Split 1). É gerada por `src/test/resources/fixtures/make_raw_mini.py`.
 
 ## Evals (`evals/dataset.yaml`)
 
@@ -112,6 +112,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 1. ✅ Cliente do Leaguepedia (ritmo, espera progressiva, cache, paginação, busca em lote, login por Bot Password)
 2. ✅ Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
 3. ✅ Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
+3.5. ✅ Schema renomeado para inglês (nomes e valores de categoria; COMMENTs continuam em português)
 4. Transformação parte 2: eventos, frames, compras e picks/bans
 5. Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
 6. Validação e execução seguras do SQL

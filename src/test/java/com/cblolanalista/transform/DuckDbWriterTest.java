@@ -22,17 +22,17 @@ class DuckDbWriterTest {
       writer.runScript("/db/schema.sql");
       Map<String, Object> champion = new LinkedHashMap<>();
       champion.put("id", 897);
-      champion.put("chave", "KSante");
-      champion.put("nome", "K'Sante");
-      champion.put("titulo", null);
+      champion.put("ddragon_key", "KSante");
+      champion.put("name", "K'Sante");
+      champion.put("title", null);
       champion.put("classes", List.of("Tank", "Fighter"));
-      writer.insert("campeoes", List.of(champion));
+      writer.insert("champions", List.of(champion));
       writer.checkpoint();
-      assertThat(writer.rowCounts()).containsEntry("campeoes", 1L);
+      assertThat(writer.rowCounts()).containsEntry("champions", 1L);
     }
 
     assertThat(
-            TransformerTest.query(db, "SELECT nome, list_contains(classes, 'Tank') FROM campeoes"))
+            TransformerTest.query(db, "SELECT name, list_contains(classes, 'Tank') FROM champions"))
         .containsExactly(List.of("K'Sante", "true"));
   }
 
@@ -42,10 +42,10 @@ class DuckDbWriterTest {
         new DuckDbWriter(dir.resolve("t.duckdb").toString(), new ObjectMapper())) {
       writer.runScript("/db/schema.sql");
 
-      assertThatThrownBy(() -> writer.insert("campeoes", List.of(Map.of("id", 1))))
+      assertThatThrownBy(() -> writer.insert("champions", List.of(Map.of("id", 1))))
           .isInstanceOf(IllegalArgumentException.class)
-          .hasMessageContaining("campeoes");
-      assertThatThrownBy(() -> writer.insert("nao_existe", List.of(Map.of("id", 1))))
+          .hasMessageContaining("champions");
+      assertThatThrownBy(() -> writer.insert("does_not_exist", List.of(Map.of("id", 1))))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("Unknown table");
     }

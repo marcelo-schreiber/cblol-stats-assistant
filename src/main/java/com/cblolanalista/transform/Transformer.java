@@ -36,7 +36,7 @@ public final class Transformer {
   private static final Logger log = LoggerFactory.getLogger(Transformer.class);
 
   private static final Map<String, String> ROLES =
-      Map.of("Top", "top", "Jungle", "jungle", "Mid", "mid", "Bot", "adc", "Support", "suporte");
+      Map.of("Top", "top", "Jungle", "jungle", "Mid", "mid", "Bot", "adc", "Support", "support");
 
   private final RawSnapshot raw;
   private final ObjectMapper json;
@@ -95,13 +95,13 @@ public final class Transformer {
       loadTeams();
       loadPlayers();
       loadGames();
-      db.insert("times", teams);
-      db.insert("jogadores", players);
-      db.insert("campeoes", champions.values());
-      db.insert("itens", items.values());
-      db.insert("partidas", games);
-      db.insert("estatisticas_time_partida", teamStats);
-      db.insert("estatisticas_jogador_partida", playerStats);
+      db.insert("teams", teams);
+      db.insert("players", players);
+      db.insert("champions", champions.values());
+      db.insert("items", items.values());
+      db.insert("games", games);
+      db.insert("team_game_stats", teamStats);
+      db.insert("player_game_stats", playerStats);
     }
 
     private void loadDataDragon() {
@@ -111,9 +111,9 @@ public final class Transformer {
       for (JsonNode champion : raw.ddragon(latest, "en_US", "champion.json").path("data")) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", Integer.parseInt(champion.path("key").asText()));
-        row.put("chave", champion.path("id").asText());
-        row.put("nome", champion.path("name").asText());
-        row.put("titulo", titles.path(champion.path("id").asText()).path("title").asText(null));
+        row.put("ddragon_key", champion.path("id").asText());
+        row.put("name", champion.path("name").asText());
+        row.put("title", titles.path(champion.path("id").asText()).path("title").asText(null));
         List<String> tags = new ArrayList<>();
         champion.path("tags").forEach(tag -> tags.add(tag.asText()));
         row.put("classes", tags);
@@ -129,13 +129,13 @@ public final class Transformer {
               Map<String, Object> row = new LinkedHashMap<>();
               row.put("id", Integer.parseInt(entry.getKey()));
               row.put(
-                  "nome",
+                  "name_pt",
                   portuguese
                       .path(entry.getKey())
                       .path("name")
                       .asText(entry.getValue().path("name").asText()));
-              row.put("nome_en", entry.getValue().path("name").asText());
-              row.put("preco_total", entry.getValue().path("gold").path("total").asInt());
+              row.put("name_en", entry.getValue().path("name").asText());
+              row.put("total_cost", entry.getValue().path("gold").path("total").asInt());
               items.put((Integer) row.get("id"), row);
             });
         for (JsonNode tree : raw.ddragon(version, "en_US", "runesReforged.json")) {
@@ -151,8 +151,8 @@ public final class Transformer {
 
     private void loadTeams() {
       Map<String, String> organizations = new HashMap<>();
-      for (TransformProperties.Organization mapping : properties.organizacoes()) {
-        organizations.put(lower(mapping.time()), mapping.organizacao());
+      for (TransformProperties.Organization mapping : properties.organizations()) {
+        organizations.put(lower(mapping.team()), mapping.organization());
       }
       List<Map<String, String>> rows = new ArrayList<>(raw.cargo("teams"));
       rows.sort(Comparator.comparing(row -> row.get("Name").toLowerCase(Locale.ROOT)));
@@ -160,12 +160,12 @@ public final class Transformer {
       for (Map<String, String> row : rows) {
         Map<String, Object> team = new LinkedHashMap<>();
         team.put("id", id);
-        team.put("nome", row.get("Name"));
-        team.put("sigla", blankToNull(row.get("Short")));
-        team.put("pais", blankToNull(row.get("Location")));
+        team.put("name", row.get("Name"));
+        team.put("short_name", blankToNull(row.get("Short")));
+        team.put("country", blankToNull(row.get("Location")));
         String organization = organizations.remove(lower(row.get("Name")));
-        team.put("organizacao", organization != null ? organization : row.get("Name"));
-        team.put("pagina_leaguepedia", row.get("OverviewPage"));
+        team.put("organization", organization != null ? organization : row.get("Name"));
+        team.put("leaguepedia_page", row.get("OverviewPage"));
         teams.add(team);
         teamIds.put(lower(row.get("OverviewPage")), id);
         teamIds.putIfAbsent(lower(row.get("Name")), id);
@@ -173,7 +173,7 @@ public final class Transformer {
       }
       if (!organizations.isEmpty()) {
         throw new IllegalStateException(
-            "transform.organizacoes names teams that are not in the data: "
+            "transform.organizations names teams that are not in the data: "
                 + organizations.keySet());
       }
     }
@@ -216,20 +216,20 @@ public final class Transformer {
         }
         Map<String, Object> player = new LinkedHashMap<>();
         player.put("id", id);
-        player.put("nick", info != null && !info.get("ID").isBlank() ? info.get("ID") : page);
-        player.put("nome_real", info == null ? null : blankToNull(unescapeHtml(info.get("Name"))));
-        player.put("pais", info == null ? null : blankToNull(info.get("Country")));
+        player.put("nickname", info != null && !info.get("ID").isBlank() ? info.get("ID") : page);
+        player.put("real_name", info == null ? null : blankToNull(unescapeHtml(info.get("Name"))));
+        player.put("country", info == null ? null : blankToNull(info.get("Country")));
         String birth = info == null ? null : blankToNull(info.get("Birthdate"));
-        player.put("data_nascimento", birth == null ? null : LocalDate.parse(birth));
+        player.put("birth_date", birth == null ? null : LocalDate.parse(birth));
         player.put(
-            "funcao_principal",
+            "main_role",
             rolesByPage.get(page).entrySet().stream()
                 .max(
                     Map.Entry.<String, Long>comparingByValue()
                         .thenComparing(Map.Entry.comparingByKey()))
                 .orElseThrow()
                 .getKey());
-        player.put("pagina_leaguepedia", page);
+        player.put("leaguepedia_page", page);
         players.add(player);
         idByPage.put(page, id++);
       }
@@ -283,22 +283,22 @@ public final class Transformer {
 
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("id", id);
-      row.put("serie_id", game.get("MatchId"));
-      row.put("jogo_na_serie", Integer.parseInt(game.get("NGameInMatch")));
-      row.put("melhor_de", serie == null ? null : parseIntOrNull(serie.get("BestOf")));
-      row.put("liga", properties.liga());
-      row.put("torneio", tournament.get("Name"));
-      row.put("ano", Integer.parseInt(tournament.get("Year")));
+      row.put("series_id", game.get("MatchId"));
+      row.put("game_in_series", Integer.parseInt(game.get("NGameInMatch")));
+      row.put("best_of", serie == null ? null : parseIntOrNull(serie.get("BestOf")));
+      row.put("league", properties.league());
+      row.put("tournament", tournament.get("Name"));
+      row.put("year", Integer.parseInt(tournament.get("Year")));
       row.put("split", Integer.parseInt(tournament.get("SplitNumber")));
       row.put("playoffs", "1".equals(tournament.get("IsPlayoffs")));
-      row.put("rodada", serie == null ? null : blankToNull(serie.get("Tab")));
-      row.put("data_hora_utc", game.get("DateTimeUTC"));
+      row.put("round_name", serie == null ? null : blankToNull(serie.get("Tab")));
+      row.put("start_time_utc", game.get("DateTimeUTC"));
       row.put("patch", blankToNull(game.get("Patch")));
-      row.put("versao_jogo", riot.path("gameVersion").asText(null));
-      row.put("duracao_segundos", requiredInt(riot, "gameDuration"));
-      row.put("time_azul_id", blue);
-      row.put("time_vermelho_id", red);
-      row.put("vencedor_id", blueWon ? blue : red);
+      row.put("game_version", riot.path("gameVersion").asText(null));
+      row.put("duration_seconds", requiredInt(riot, "gameDuration"));
+      row.put("blue_team_id", blue);
+      row.put("red_team_id", red);
+      row.put("winner_team_id", blueWon ? blue : red);
       games.add(row);
 
       Dragons dragons = Dragons.from(timeline);
@@ -344,30 +344,30 @@ public final class Transformer {
                     objectives.path("dragon").path("kills").asInt()));
       }
       Map<String, Object> row = new LinkedHashMap<>();
-      row.put("partida_id", gameId);
-      row.put("time_id", team);
-      row.put("adversario_id", opponent);
-      row.put("lado", riotTeamId == 100 ? "azul" : "vermelho");
-      row.put("venceu", riotTeam(riot, riotTeamId).path("win").asBoolean());
-      row.put("abates", objectives.path("champion").path("kills").asInt());
-      row.put("mortes", deaths);
-      row.put("assistencias", assists);
-      row.put("ouro", gold);
-      row.put("torres", objectives.path("tower").path("kills").asInt());
-      row.put("inibidores", objectives.path("inhibitor").path("kills").asInt());
-      row.put("dragoes", elemental);
-      row.put("dragoes_anciao", elder);
-      row.put("alma_tipo", dragons.soulTeam == riotTeamId ? dragons.soulName : null);
-      row.put("baroes", objectives.path("baron").path("kills").asInt());
-      row.put("arautos", objectives.path("riftHerald").path("kills").asInt());
-      row.put("vastilarvas", objectives.path("horde").path("kills").asInt());
+      row.put("game_id", gameId);
+      row.put("team_id", team);
+      row.put("opponent_team_id", opponent);
+      row.put("side", riotTeamId == 100 ? "blue" : "red");
+      row.put("win", riotTeam(riot, riotTeamId).path("win").asBoolean());
+      row.put("kills", objectives.path("champion").path("kills").asInt());
+      row.put("deaths", deaths);
+      row.put("assists", assists);
+      row.put("gold", gold);
+      row.put("towers", objectives.path("tower").path("kills").asInt());
+      row.put("inhibitors", objectives.path("inhibitor").path("kills").asInt());
+      row.put("dragons", elemental);
+      row.put("elder_dragons", elder);
+      row.put("dragon_soul", dragons.soulTeam == riotTeamId ? dragons.soulName : null);
+      row.put("barons", objectives.path("baron").path("kills").asInt());
+      row.put("rift_heralds", objectives.path("riftHerald").path("kills").asInt());
+      row.put("void_grubs", objectives.path("horde").path("kills").asInt());
       // Atakhan only exists from 2025; absent means none.
       row.put("atakhans", objectives.path("atakhan").path("kills").asInt(0));
-      row.put("primeiro_sangue", objectives.path("champion").path("first").asBoolean());
-      row.put("primeira_torre", objectives.path("tower").path("first").asBoolean());
-      row.put("primeiro_dragao", objectives.path("dragon").path("first").asBoolean());
-      row.put("primeiro_barao", objectives.path("baron").path("first").asBoolean());
-      row.put("primeiro_inibidor", objectives.path("inhibitor").path("first").asBoolean());
+      row.put("first_blood", objectives.path("champion").path("first").asBoolean());
+      row.put("first_tower", objectives.path("tower").path("first").asBoolean());
+      row.put("first_dragon", objectives.path("dragon").path("first").asBoolean());
+      row.put("first_baron", objectives.path("baron").path("first").asBoolean());
+      row.put("first_inhibitor", objectives.path("inhibitor").path("first").asBoolean());
       return row;
     }
 
@@ -378,7 +378,7 @@ public final class Transformer {
       if (champion == null) {
         throw new IllegalStateException("Unknown champion id " + championId);
       }
-      String championName = (String) champion.get("nome");
+      String championName = (String) champion.get("name");
       if (!letters(championName).equals(letters(player.get("Champion")))) {
         throw new IllegalStateException(
             "Riot has %s where Leaguepedia has %s for %s (%s)"
@@ -395,71 +395,70 @@ public final class Transformer {
         }
       }
       Map<String, Object> row = new LinkedHashMap<>();
-      row.put("partida_id", gameId);
-      row.put("jogador_id", playerIdByLink.get(player.get("Link")));
-      row.put("time_id", team);
-      row.put("adversario_id", opponent);
-      row.put("funcao", role(player.get("Role")));
-      row.put("lado", "1".equals(player.get("Side")) ? "azul" : "vermelho");
-      row.put("venceu", p.path("win").asBoolean());
-      row.put("campeao_id", championId);
-      row.put("campeao", championName);
-      row.put("abates", requiredInt(p, "kills"));
-      row.put("mortes", requiredInt(p, "deaths"));
-      row.put("assistencias", requiredInt(p, "assists"));
-      row.put("ouro", requiredInt(p, "goldEarned"));
-      row.put("ouro_gasto", requiredInt(p, "goldSpent"));
+      row.put("game_id", gameId);
+      row.put("player_id", playerIdByLink.get(player.get("Link")));
+      row.put("team_id", team);
+      row.put("opponent_team_id", opponent);
+      row.put("role", role(player.get("Role")));
+      row.put("side", "1".equals(player.get("Side")) ? "blue" : "red");
+      row.put("win", p.path("win").asBoolean());
+      row.put("champion_id", championId);
+      row.put("champion", championName);
+      row.put("kills", requiredInt(p, "kills"));
+      row.put("deaths", requiredInt(p, "deaths"));
+      row.put("assists", requiredInt(p, "assists"));
+      row.put("gold", requiredInt(p, "goldEarned"));
+      row.put("gold_spent", requiredInt(p, "goldSpent"));
       row.put("cs", requiredInt(p, "totalMinionsKilled") + requiredInt(p, "neutralMinionsKilled"));
-      row.put("cs_selva", requiredInt(p, "neutralMinionsKilled"));
-      row.put("nivel", requiredInt(p, "champLevel"));
-      row.put("dano_campeoes", requiredInt(p, "totalDamageDealtToChampions"));
-      row.put("dano_fisico_campeoes", requiredInt(p, "physicalDamageDealtToChampions"));
-      row.put("dano_magico_campeoes", requiredInt(p, "magicDamageDealtToChampions"));
-      row.put("dano_verdadeiro_campeoes", requiredInt(p, "trueDamageDealtToChampions"));
-      row.put("dano_total", requiredInt(p, "totalDamageDealt"));
-      row.put("dano_recebido", requiredInt(p, "totalDamageTaken"));
-      row.put("dano_mitigado", requiredInt(p, "damageSelfMitigated"));
-      row.put("dano_torres", requiredInt(p, "damageDealtToTurrets"));
-      row.put("dano_objetivos", requiredInt(p, "damageDealtToObjectives"));
-      row.put("cura", requiredInt(p, "totalHeal"));
-      row.put("cura_aliados", requiredInt(p, "totalHealsOnTeammates"));
-      row.put("escudo_aliados", requiredInt(p, "totalDamageShieldedOnTeammates"));
-      row.put("tempo_cc_segundos", requiredInt(p, "timeCCingOthers"));
-      row.put("placar_visao", requiredInt(p, "visionScore"));
-      row.put("wards_colocadas", requiredInt(p, "wardsPlaced"));
-      row.put("wards_destruidas", requiredInt(p, "wardsKilled"));
-      row.put("control_wards_compradas", requiredInt(p, "visionWardsBoughtInGame"));
-      row.put("abates_duplos", requiredInt(p, "doubleKills"));
-      row.put("abates_triplos", requiredInt(p, "tripleKills"));
-      row.put("abates_quadruplos", requiredInt(p, "quadraKills"));
-      row.put("pentakills", requiredInt(p, "pentaKills"));
-      row.put("maior_sequencia_abates", requiredInt(p, "largestKillingSpree"));
-      row.put("abates_solo", optionalInt(challenges, "soloKills"));
-      row.put("primeiro_sangue_abate", requiredBoolean(p, "firstBloodKill"));
-      row.put("primeiro_sangue_assistencia", requiredBoolean(p, "firstBloodAssist"));
-      row.put("primeira_torre_abate", requiredBoolean(p, "firstTowerKill"));
-      row.put("primeira_torre_assistencia", requiredBoolean(p, "firstTowerAssist"));
-      row.put("torres_destruidas", requiredInt(p, "turretKills"));
-      row.put("placas_torre", optionalInt(challenges, "turretPlatesTaken"));
-      row.put("objetivos_roubados", requiredInt(p, "objectivesStolen"));
+      row.put("jungle_cs", requiredInt(p, "neutralMinionsKilled"));
+      row.put("champion_level", requiredInt(p, "champLevel"));
+      row.put("damage_to_champions", requiredInt(p, "totalDamageDealtToChampions"));
+      row.put("physical_damage_to_champions", requiredInt(p, "physicalDamageDealtToChampions"));
+      row.put("magic_damage_to_champions", requiredInt(p, "magicDamageDealtToChampions"));
+      row.put("true_damage_to_champions", requiredInt(p, "trueDamageDealtToChampions"));
+      row.put("total_damage", requiredInt(p, "totalDamageDealt"));
+      row.put("damage_taken", requiredInt(p, "totalDamageTaken"));
+      row.put("damage_mitigated", requiredInt(p, "damageSelfMitigated"));
+      row.put("damage_to_towers", requiredInt(p, "damageDealtToTurrets"));
+      row.put("damage_to_objectives", requiredInt(p, "damageDealtToObjectives"));
+      row.put("healing", requiredInt(p, "totalHeal"));
+      row.put("ally_healing", requiredInt(p, "totalHealsOnTeammates"));
+      row.put("ally_shielding", requiredInt(p, "totalDamageShieldedOnTeammates"));
+      row.put("cc_time_seconds", requiredInt(p, "timeCCingOthers"));
+      row.put("vision_score", requiredInt(p, "visionScore"));
+      row.put("wards_placed", requiredInt(p, "wardsPlaced"));
+      row.put("wards_killed", requiredInt(p, "wardsKilled"));
+      row.put("control_wards_bought", requiredInt(p, "visionWardsBoughtInGame"));
+      row.put("double_kills", requiredInt(p, "doubleKills"));
+      row.put("triple_kills", requiredInt(p, "tripleKills"));
+      row.put("quadra_kills", requiredInt(p, "quadraKills"));
+      row.put("penta_kills", requiredInt(p, "pentaKills"));
+      row.put("largest_killing_spree", requiredInt(p, "largestKillingSpree"));
+      row.put("solo_kills", optionalInt(challenges, "soloKills"));
+      row.put("first_blood_kill", requiredBoolean(p, "firstBloodKill"));
+      row.put("first_blood_assist", requiredBoolean(p, "firstBloodAssist"));
+      row.put("first_tower_kill", requiredBoolean(p, "firstTowerKill"));
+      row.put("first_tower_assist", requiredBoolean(p, "firstTowerAssist"));
+      row.put("turret_kills", requiredInt(p, "turretKills"));
+      row.put("turret_plates", optionalInt(challenges, "turretPlatesTaken"));
+      row.put("objectives_stolen", requiredInt(p, "objectivesStolen"));
       row.put(
-          "participacao_abates",
+          "kill_participation",
           challenges.path("killParticipation").isNumber()
               ? challenges.path("killParticipation").asDouble()
               : null);
-      row.put("vantagem_maxima_cs", optionalInt(challenges, "maxCsAdvantageOnLaneOpponent"));
-      row.put("tempo_morto_segundos", requiredInt(p, "totalTimeSpentDead"));
-      row.put("itens", inventory);
+      row.put("max_cs_advantage", optionalInt(challenges, "maxCsAdvantageOnLaneOpponent"));
+      row.put("time_dead_seconds", requiredInt(p, "totalTimeSpentDead"));
+      row.put("items", inventory);
       int trinket = requiredInt(p, "item6");
       row.put("trinket", trinket == 0 ? null : trinket);
       row.put(
-          "runa_principal",
-          runes.get(styles.path(0).path("selections").path(0).path("perk").asInt()));
-      row.put("arvore_primaria", runes.get(styles.path(0).path("style").asInt()));
-      row.put("arvore_secundaria", runes.get(styles.path(1).path("style").asInt()));
+          "keystone", runes.get(styles.path(0).path("selections").path(0).path("perk").asInt()));
+      row.put("primary_rune_tree", runes.get(styles.path(0).path("style").asInt()));
+      row.put("secondary_rune_tree", runes.get(styles.path(1).path("style").asInt()));
       String spells = blankToNull(player.get("SummonerSpells"));
       row.put(
-          "feiticos",
+          "summoner_spells",
           spells == null ? null : Arrays.stream(spells.split(",")).map(String::strip).toList());
       return row;
     }
