@@ -1,0 +1,376 @@
+package com.cblolz.query;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Decides whether generated SQL may run, using DuckDB's own parser ({@code json_serialize_sql}),
+ * not regular expressions. Accepted: exactly one SELECT (UNION and non-recursive CTEs included)
+ * that reads only the schema's tables, calls only the functions in {@link #ALLOWED_FUNCTIONS}, and
+ * uses no table function besides {@code unnest}. The result is the canonical SQL regenerated from
+ * the parse tree ({@code json_deserialize_sql}): no comments, normalized, and exactly what was
+ * checked.
+ */
+public final class SqlValidator {
+
+  private static final Set<String> TOP_NODES = Set.of("SELECT_NODE", "SET_OPERATION_NODE");
+
+  /** The only table function: expanding a list. range and generate_series can amplify rows. */
+  private static final Set<String> ALLOWED_TABLE_FUNCTIONS = Set.of("unnest");
+
+  /**
+   * Functions and operators a query may call, as the parser names them. An allowlist, not a
+   * denylist: DuckDB's memory_limit does not cover a single function building a giant value
+   * (repeat('a', 2e9) reached 4 GB, a scalar range(3e8) 21 GB, list_resize 25 GB, none stopped by
+   * the timeout), so nothing whose output size comes from an argument is here (repeat, lpad, rpad,
+   * range, generate_series, list_resize, format, printf, bar, replace), and nothing that reads the
+   * environment, settings, files or databases (getenv, current_setting, duckdb_*, read_*).
+   */
+  static final Set<String> ALLOWED_FUNCTIONS =
+      Set.of(
+          // operators
+          "+",
+          "-",
+          "*",
+          "/",
+          "//",
+          "%",
+          "^",
+          "**",
+          "||",
+          "~~",
+          "!~~",
+          "~~*",
+          "!~~*",
+          // aggregates
+          "count",
+          "count_star",
+          "count_if",
+          "countif",
+          "sum",
+          "avg",
+          "mean",
+          "min",
+          "max",
+          "median",
+          "mode",
+          "quantile",
+          "quantile_cont",
+          "quantile_disc",
+          "stddev",
+          "stddev_samp",
+          "stddev_pop",
+          "variance",
+          "var_samp",
+          "var_pop",
+          "arg_max",
+          "arg_min",
+          "argmax",
+          "argmin",
+          "max_by",
+          "min_by",
+          "any_value",
+          "first",
+          "last",
+          "bool_and",
+          "bool_or",
+          "string_agg",
+          "group_concat",
+          "list",
+          "array_agg",
+          "corr",
+          // window
+          "rank",
+          "dense_rank",
+          "row_number",
+          "percent_rank",
+          "cume_dist",
+          "ntile",
+          "lag",
+          "lead",
+          "first_value",
+          "last_value",
+          "nth_value",
+          // math
+          "abs",
+          "round",
+          "floor",
+          "ceil",
+          "ceiling",
+          "trunc",
+          "sqrt",
+          "power",
+          "pow",
+          "ln",
+          "log",
+          "log10",
+          "log2",
+          "exp",
+          "greatest",
+          "least",
+          "sign",
+          // conditionals
+          "coalesce",
+          "ifnull",
+          "nullif",
+          "if",
+          "iif",
+          // text
+          "lower",
+          "upper",
+          "lcase",
+          "ucase",
+          "length",
+          "len",
+          "strlen",
+          "concat",
+          "concat_ws",
+          "left",
+          "right",
+          "substring",
+          "substr",
+          "trim",
+          "ltrim",
+          "rtrim",
+          "contains",
+          "starts_with",
+          "ends_with",
+          "prefix",
+          "suffix",
+          "strpos",
+          "position",
+          "instr",
+          "split_part",
+          "string_split",
+          "regexp_matches",
+          "regexp_extract",
+          "strip_accents",
+          // dates and times
+          "date_part",
+          "datepart",
+          "date_diff",
+          "datediff",
+          "date_sub",
+          "date_trunc",
+          "datetrunc",
+          "date_add",
+          "strftime",
+          "year",
+          "month",
+          "day",
+          "hour",
+          "minute",
+          "second",
+          "dayofweek",
+          "isodow",
+          "dayname",
+          "monthname",
+          "week",
+          "weekofyear",
+          "quarter",
+          "epoch",
+          "make_date",
+          "today",
+          "current_date",
+          "now",
+          "current_timestamp",
+          "age",
+          "to_seconds",
+          "to_minutes",
+          "to_hours",
+          "to_days",
+          // lists and structs
+          "list_contains",
+          "list_has",
+          "array_contains",
+          "array_has",
+          "list_has_any",
+          "list_has_all",
+          "array_has_any",
+          "array_has_all",
+          "list_position",
+          "list_indexof",
+          "array_position",
+          "list_extract",
+          "array_extract",
+          "list_element",
+          "array_length",
+          "list_distinct",
+          "array_distinct",
+          "list_sort",
+          "array_sort",
+          "list_reverse_sort",
+          "list_slice",
+          "array_slice",
+          "list_value",
+          "list_transform",
+          "array_transform",
+          "list_apply",
+          "list_filter",
+          "array_filter",
+          "list_aggregate",
+          "list_aggr",
+          "list_sum",
+          "list_min",
+          "list_max",
+          "list_avg",
+          "list_count",
+          "list_unique",
+          "flatten",
+          "unnest",
+          "list_concat",
+          "array_concat",
+          "list_cat",
+          "array_cat",
+          "struct_pack",
+          "struct_extract",
+          "row");
+
+  private final ObjectMapper json;
+  private final int maxSqlLength;
+
+  public SqlValidator(ObjectMapper json, int maxSqlLength) {
+    this.json = json;
+    this.maxSqlLength = maxSqlLength;
+  }
+
+  /**
+   * Validates {@code sql} on {@code connection} (only parsed there, never executed) and returns the
+   * canonical SQL to run.
+   *
+   * @param tables tables and views the query may read, lower case
+   * @throws QueryRejectedException with a reason the LLM can act on
+   */
+  String validate(Connection connection, String sql, Set<String> tables) throws SQLException {
+    if (sql == null || sql.isBlank()) {
+      throw new QueryRejectedException("A consulta está vazia.");
+    }
+    if (sql.length() > maxSqlLength) {
+      throw new QueryRejectedException(
+          "A consulta tem %d caracteres; o máximo é %d.".formatted(sql.length(), maxSqlLength));
+    }
+    String serialized = scalar(connection, "SELECT json_serialize_sql(?)::VARCHAR", sql);
+    JsonNode tree;
+    try {
+      tree = json.readTree(serialized);
+    } catch (IOException e) {
+      throw new IllegalStateException("DuckDB returned invalid JSON for a parse tree", e);
+    }
+    if (tree.path("error").asBoolean()) {
+      if ("parser".equals(tree.path("error_type").asText())) {
+        throw new QueryRejectedException("Erro de sintaxe: " + tree.path("error_message").asText());
+      }
+      throw new QueryRejectedException(
+          "Só é permitida uma consulta SELECT (leitura). Comandos que alteram dados, configuração"
+              + " ou arquivos não são aceitos.");
+    }
+    JsonNode statements = tree.path("statements");
+    if (statements.size() != 1) {
+      throw new QueryRejectedException(
+          "Envie exatamente uma consulta SELECT; vieram " + statements.size() + ".");
+    }
+    String top = statements.path(0).path("node").path("type").asText();
+    if (!TOP_NODES.contains(top)) {
+      throw new QueryRejectedException("Só é permitida uma consulta SELECT (tipo " + top + ").");
+    }
+
+    Set<String> cteNames = new HashSet<>();
+    collectCteNames(tree, cteNames);
+    List<String> problems = new ArrayList<>();
+    check(tree, tables, cteNames, problems);
+    if (!problems.isEmpty()) {
+      throw new QueryRejectedException(String.join(" ", new LinkedHashSet<>(problems)));
+    }
+    return scalar(connection, "SELECT json_deserialize_sql(CAST(? AS JSON))", serialized);
+  }
+
+  private static void collectCteNames(JsonNode node, Set<String> names) {
+    if (node.isObject()) {
+      for (JsonNode entry : node.path("cte_map").path("map")) {
+        names.add(entry.path("key").asText().toLowerCase(Locale.ROOT));
+      }
+    }
+    if (node.isContainerNode()) {
+      node.forEach(child -> collectCteNames(child, names));
+    }
+  }
+
+  private static void check(
+      JsonNode node, Set<String> tables, Set<String> cteNames, List<String> problems) {
+    if (node.isObject()) {
+      switch (node.path("type").asText()) {
+        case "BASE_TABLE" -> checkTable(node, tables, cteNames, problems);
+        case "TABLE_FUNCTION" -> {
+          String name = lower(node.path("function").path("function_name").asText());
+          if (!ALLOWED_TABLE_FUNCTIONS.contains(name)) {
+            problems.add(
+                "A função de tabela %s não é permitida; leia só as tabelas do schema (unnest pode)."
+                    .formatted(name));
+          }
+        }
+        case "FUNCTION" -> checkFunction(node, problems);
+        case "RECURSIVE_CTE_NODE" ->
+            problems.add("WITH RECURSIVE não é permitido; escreva a consulta sem recursão.");
+        default -> {
+          if (node.path("type").asText().startsWith("WINDOW_")) {
+            checkFunction(node, problems);
+          }
+        }
+      }
+    }
+    if (node.isContainerNode()) {
+      node.forEach(child -> check(child, tables, cteNames, problems));
+    }
+  }
+
+  private static void checkTable(
+      JsonNode node, Set<String> tables, Set<String> cteNames, List<String> problems) {
+    String name = lower(node.path("table_name").asText());
+    String schema = lower(node.path("schema_name").asText());
+    String catalog = node.path("catalog_name").asText();
+    boolean qualified = !catalog.isEmpty() || !(schema.isEmpty() || "main".equals(schema));
+    boolean known = tables.contains(name) || (schema.isEmpty() && cteNames.contains(name));
+    if (qualified || !known) {
+      String shown = schema.isEmpty() ? name : schema + "." + name;
+      problems.add("A tabela %s não existe ou não é permitida.".formatted(shown));
+    }
+  }
+
+  private static void checkFunction(JsonNode node, List<String> problems) {
+    String name = lower(node.path("function_name").asText());
+    boolean qualified =
+        !node.path("schema").asText().isEmpty() || !node.path("catalog").asText().isEmpty();
+    if (qualified || !ALLOWED_FUNCTIONS.contains(name)) {
+      problems.add(
+          ("A função %s não está entre as funções permitidas (agregações, janelas, matemática,"
+                  + " texto, datas e listas comuns).")
+              .formatted(name));
+    }
+  }
+
+  private static String scalar(Connection connection, String sql, String argument)
+      throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setString(1, argument);
+      try (ResultSet rs = statement.executeQuery()) {
+        rs.next();
+        return rs.getString(1);
+      }
+    }
+  }
+
+  private static String lower(String value) {
+    return value.toLowerCase(Locale.ROOT);
+  }
+}

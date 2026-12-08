@@ -48,7 +48,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - **Publicação via GitHub Releases** (cru comprimido + `.duckdb`): grátis, público, sem segredo no CI. Tag dos dados: `data-lta-south-2025-vN`. O usuário cria o Release pela web, com os arquivos de `dist/` e o texto de `dist/RELEASE.md`.
 - **Licenças**: código em MIT (`LICENSE`); dados em CC BY-SA 3.0, por serem derivados do Leaguepedia (share-alike), com crédito no README e no Release, mais o aviso padrão de projeto de fã da Riot.
 - **Escopo dos dados: só LTA South 2025** (Split 1, Split 2, Split 2 Playoffs, Split 3; 194 jogos). Não existe "CBLOL 2025": em 2025 a liga brasileira fez parte da LTA. Inclui Isurus Estral e Leviatán, que não são brasileiros. O CBLOL volta em `CBLOL/2026 Season/...`.
-- **Schema completo no prompt** (11 tabelas). Escolher só as tabelas relevantes por pergunta fica para depois, e só entra se os evals mostrarem ganho.
+- **Schema completo no prompt** (11 tabelas). A etapa 7 também deve informar ao LLM a lista de funções permitidas (`SqlValidator.ALLOWED_FUNCTIONS`). Escolher só as tabelas relevantes por pergunta fica para depois, e só entra se os evals mostrarem ganho.
 
 ## Fatos verificados do Leaguepedia (2026-12-08)
 
@@ -100,13 +100,28 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - `conferido: true` só depois de conferir a resposta numa fonte independente (Leaguepedia, Oracle's Elixir), nunca só pelo próprio banco. Quem marca é o usuário.
 - O `EvalDatasetTest` valida o arquivo a cada build: ids únicos, campos conhecidos, e toda `sql_referencia` executa no schema atual (sobre a fixture).
 
-## Segurança do SQL gerado (testado com duckdb_jdbc 2.0.1.0)
+## Segurança do SQL gerado (`com.cblolz.query`, testado com duckdb_jdbc 2.0.1.0)
 
-- Validação: `json_serialize_sql(?)` (parser do próprio DuckDB) rejeita o que não é SELECT e lista os comandos; exigir exatamente 1.
-- Conexão: `duckdb.read_only=true`, `enable_external_access=false`, `autoinstall_known_extensions=false`, `autoload_known_extensions=false`, `memory_limit`, `threads`, e por fim `lock_configuration=true`. Isso bloqueia INSERT/CREATE, leitura de arquivos, HTTP, COPY, ATTACH, extensões e SET.
-- Tempo: `Statement.setQueryTimeout` funciona (interrompe com `INTERRUPT Error`).
-- **`setMaxRows` é ignorado pelo driver**: o LIMIT tem que ser aplicado no código (embrulhar a consulta e parar de ler na linha N).
-- `CREATE TEMP TABLE` passa no modo somente leitura; quem barra é a validação de SELECT único.
+A segurança não depende do prompt. `SafeQueryExecutor.run(sql)`, em ordem:
+
+1. **Vaga**: semáforo de `query.max-concurrent` (2); sem vaga em `busy-wait` (2 s), devolve "servidor ocupado". Com 0,1 CPU, consultas pesadas em paralelo travariam o servidor.
+2. **Validação** (`SqlValidator`), pelo parser do próprio DuckDB (`json_serialize_sql`), nunca por regex:
+   - exatamente 1 statement, do tipo `SELECT_NODE` ou `SET_OPERATION_NODE` (UNION); sem `WITH RECURSIVE` (`RECURSIVE_CTE_NODE`);
+   - tabelas por lista permitida: só as do schema `main` (lidas do banco) ou CTEs da consulta; barra `information_schema`, `pg_catalog`, `sqlite_master`, outro catálogo;
+   - funções de tabela: só `unnest`;
+   - **funções por lista permitida** (`SqlValidator.ALLOWED_FUNCTIONS`, ~150 nomes, incluindo operadores como `+`, `||`, `~~` e funções de janela `WINDOW_*`). Motivo medido: o `memory_limit` do DuckDB **não cobre** um valor gigante criado por uma única função, e o timeout não a interrompe: `repeat('a', 2e9)` chegou a 4 GB de RAM, `range(3e8)` escalar a 21 GB, `list_resize` a 25 GB. Então nada cujo tamanho vem de um argumento (repeat, lpad, rpad, range, generate_series, list_resize, format, printf, bar, replace) nem nada que leia ambiente, configuração, arquivos ou bancos (getenv, current_setting, duckdb_*, read_*, glob, query). Agregações rastreadas (string_agg gigante) estouram o `memory_limit` com erro, sem derrubar o processo.
+   - `getenv` **não existe** no driver JDBC (só no CLI), mas está fora da lista mesmo assim. `duckdb_databases()` **existe e devolve o caminho absoluto do banco**: só a validação barra.
+   - Saída: o SQL canônico (`json_deserialize_sql`), sem comentários. Um `SELECT 1 -- top 5` não engole o parêntese do embrulho.
+3. **Tipos das colunas** preparando a consulta (sem executar).
+4. **Embrulho**: `SELECT ... FROM (<canônico>) AS q(c1, c2...) LIMIT max-rows+1`. Aliases por posição (nomes repetidos funcionam). Texto → `left(c, 2001)`; lista de escalares → `list_slice(c, 1, 101)`; outros tipos complexos → `left(CAST(c AS VARCHAR), 2001)`. Um valor grande é cortado dentro do DuckDB, antes de chegar à JVM.
+5. **O embrulho é validado de novo**; roda exatamente o que foi validado.
+6. **Execução** com `setQueryTimeout` (5 s); lê até 200 linhas e para em 256 KB de resposta. `QueryResult.truncations` diz o que foi cortado (linhas, texto, lista, tamanho).
+
+Conexão (`ReadOnlyDatabase`, aberta uma vez e preguiçosamente; uma conexão duplicada por consulta): `duckdb.read_only`, `enable_external_access=false`, `autoinstall/autoload_known_extensions=false`, `memory_limit=128MB`, `threads=1`, `jdbc_stream_results=true` e por último `lock_configuration=true`. Sozinha, sem a validação, ela já barra escrita, SET, arquivos, rede, COPY, ATTACH e extensões (testado). `setMaxRows` é ignorado pelo driver; `CREATE TEMP TABLE` passa no read-only (a validação barra).
+
+Erros (`QueryRejectedException`, `QueryFailedException` com `kind` ERROR/TIMEOUT/BUSY/UNAVAILABLE) trazem duas mensagens: `detailForModel` (o motivo do parser/DuckDB, sem caminhos absolutos nem o SQL embrulhado, para o LLM corrigir) e `userMessage` (genérica, em português). O detalhe completo só vai para o log.
+
+Risco residual, coberto pela etapa 6.5: repetir no SQL muitas vezes um valor intermediário grande (ex.: `s || s || s...` sobre um `string_agg` de até 128 MB) ainda aloca fora do `memory_limit`.
 
 ## Fluxo de trabalho
 
@@ -123,9 +138,10 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 3.5. ✅ Schema renomeado para inglês (nomes e valores de categoria; COMMENTs continuam em português)
 4. ✅ Transformação parte 2: eventos, frames, compras e picks/bans
 5. ✅ Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
-6. Validação e execução seguras do SQL
+6. ✅ Validação e execução seguras do SQL
+6.5. Consultas num processo filho com limite de memória do sistema operacional (RLIMIT): se uma consulta estourar, só o filho morre e é recriado. Decidido depois de medir que funções como `repeat` e `range` passam do `memory_limit` (o usuário escolheu lista de funções permitidas + processo isolado).
 7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente)
-8. `POST /pergunta`
+8. `POST /pergunta`, com **rate limit por IP** (protege o servidor e o gasto com o LLM, o recurso mais caro), somado ao semáforo do executor
 9. Evals (`evals/dataset.yaml`, runner, relatório)
 10. CI com evals e acurácia mínima
 11. Dockerfile multi-stage + teste com `docker run -m 512m`
