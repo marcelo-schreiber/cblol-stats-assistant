@@ -48,15 +48,17 @@
   pergunta: Quantos abates a paiN Gaming fez em 2025?
   sql_referencia: |
     SELECT sum(e.abates) AS abates
-    FROM estatisticas_time_partida e
+    FROM estatisticas_jogador_partida e
     JOIN times t ON t.id = e.time_id
     JOIN partidas p ON p.id = e.partida_id
     WHERE p.ano = 2025 AND t.nome = 'paiN Gaming'
   ordem_importa: false
-  conferido: false
+  conferido: true
   notas: >
-    Armadilha: somar estatisticas_jogador_partida.abates dá 859, um a menos, porque um abate foi
-    execução (sem jogador creditado). O total do time é 860.
+    Armadilha: estatisticas_time_partida.abates dá 860, um a mais, porque conta a execução de um
+    jogador da LOUD (morto por torre ou tropa, sem jogador creditado) no split 1. A resposta
+    esperada é a soma dos jogadores, 859, que é o número que os sites mostram. Conferido no gol.gg
+    em 2026-12-08: 144 + 288 + 186 + 241 = 859.
 
 - id: jogo-mais-longo-split-3
   pergunta: Qual foi o jogo mais longo do split 3 e quem jogou?

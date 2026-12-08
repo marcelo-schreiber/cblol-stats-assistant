@@ -132,8 +132,8 @@ COMMENT ON COLUMN estatisticas_time_partida.time_id IS 'Time desta linha (refere
 COMMENT ON COLUMN estatisticas_time_partida.adversario_id IS 'Time adversário no jogo (referencia times.id).';
 COMMENT ON COLUMN estatisticas_time_partida.lado IS 'Lado do mapa: ''azul'' ou ''vermelho''.';
 COMMENT ON COLUMN estatisticas_time_partida.venceu IS 'true se este time venceu o jogo.';
-COMMENT ON COLUMN estatisticas_time_partida.abates IS 'Abates de campeões do time (igual às mortes do adversário). Pode ser 1 a mais que a soma dos abates dos jogadores quando um inimigo morre executado (por torre ou tropa).';
-COMMENT ON COLUMN estatisticas_time_partida.mortes IS 'Mortes de campeões do time.';
+COMMENT ON COLUMN estatisticas_time_partida.abates IS 'Abates de campeões do time (igual às mortes do adversário). Pode ser 1 a mais que a soma dos abates dos jogadores quando um inimigo morre executado (por torre ou tropa). Para responder quantos abates um time fez, some estatisticas_jogador_partida.abates dos jogadores do time: é o número que sites como gol.gg mostram.';
+COMMENT ON COLUMN estatisticas_time_partida.mortes IS 'Mortes de campeões do time, incluindo as execuções (morte para torre ou tropa).';
 COMMENT ON COLUMN estatisticas_time_partida.assistencias IS 'Soma das assistências dos jogadores do time.';
 COMMENT ON COLUMN estatisticas_time_partida.ouro IS 'Ouro total ganho pelo time.';
 COMMENT ON COLUMN estatisticas_time_partida.torres IS 'Torres destruídas pelo time.';
