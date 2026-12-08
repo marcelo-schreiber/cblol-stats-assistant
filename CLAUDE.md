@@ -1,6 +1,6 @@
-# CLAUDE.md — cblol-analista
+# CLAUDE.md — cblolz
 
-Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API devolve `{resposta, sql, suposicoes, dados}`.
+cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API devolve `{resposta, sql, suposicoes, dados}`.
 
 ## Stack (versões fixas)
 
@@ -14,7 +14,7 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 - `./mvnw spotless:apply`: formata o código (google-java-format)
 - `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`: ingestão crua da LTA South 2025 em `raw/lta-south-2025/` (perfil `ingest`, sem servidor web; ~5 a 10 min na primeira vez, segundos depois por causa do cache). Pode ser interrompida e rodada de novo.
-- `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblol.duckdb` (~15 MB, 11 tabelas) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
+- `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblolz.duckdb` (~15 MB, 11 tabelas) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
 - `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
@@ -23,14 +23,14 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 - **Commits**: em inglês, Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`...). Terminam com a linha `Co-Authored-By` do Claude.
 - **Testes**: `*Test`/`*Tests` são unitários (Surefire); `*IT` são de integração (Failsafe). Nenhum teste acessa a rede: Leaguepedia e LLM são simulados com fixtures.
 - **Segredos**: nunca no código. Tudo por variável de ambiente ou pelo `.env` na raiz (ignorado pelo git; o Spring importa via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`, e o código nunca registra senhas em log.
-- **Pacote base**: `com.cblolanalista`.
+- **Pacote base**: `com.cblolz`.
 
 ## Quality gates (todos em `./mvnw verify`, exceto o gitleaks)
 
 1. Formatação: Spotless + google-java-format (`spotless:check`).
 2. Compilação: `-Xlint:all -Xlint:-processing -Werror`.
 3. Testes unitários e de integração.
-4. Cobertura de linhas ≥ `coverage.minLines` (padrão 0.70), via JaCoCo; `CblolAnalistaApplication` fica de fora.
+4. Cobertura de linhas ≥ `coverage.minLines` (padrão 0.70), via JaCoCo; `CblolzApplication` fica de fora.
 5. Ambiente: enforcer exige Java ≥ 21 e Maven ≥ 3.9.
 6. Segredos: gitleaks em todo o histórico (job `secrets` no CI, binário com SHA-256 fixado).
 7. Toda tabela, view e coluna com COMMENT (`SchemaCommentsTest`).
@@ -41,7 +41,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 ## Decisões (e o porquê)
 
 - **DuckDB embutido em vez de Postgres/Neon**: a carga é analítica (OLAP: somas, médias e rankings sobre muitos jogos). Sem servidor de banco e sem limite de 1 GB; os testes ficam simples.
-- **O JSON cru do Leaguepedia é a fonte da verdade** (`raw/`, gzip). O `cblol.duckdb` é derivado e gerado de novo de forma determinística sempre que o transformador muda. Sem Parquet por enquanto: o `.duckdb` guarda COMMENTs, views e tipos.
+- **O JSON cru do Leaguepedia é a fonte da verdade** (`raw/`, gzip). O `cblolz.duckdb` é derivado e gerado de novo de forma determinística sempre que o transformador muda. Sem Parquet por enquanto: o `.duckdb` guarda COMMENTs, views e tipos.
 - **O `.duckdb` vai dentro da imagem Docker**: sem download no cold start, sem credenciais na API, e compatível com `enable_external_access=false`.
 - **Publicação via GitHub Releases** (cru comprimido + `.duckdb`): grátis, público, sem segredo no CI. O dado é CC BY-SA, então o README precisa dar o crédito ao Leaguepedia.
 - **Escopo dos dados: só LTA South 2025** (Split 1, Split 2, Split 2 Playoffs, Split 3; 194 jogos). Não existe "CBLOL 2025": em 2025 a liga brasileira fez parte da LTA. Inclui Isurus Estral e Leviatán, que não são brasileiros. O CBLOL volta em `CBLOL/2026 Season/...`.
@@ -61,7 +61,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - `PicksAndBansS7`: o Team1 é sempre o lado azul (194 de 194). Bans e picks vêm na ordem de cada time (`Team1Ban1..5`, `Team1Pick1..5`, com `Team1RoleN` sendo a função de `Team1PickN`); a ordem do draft profissional é montada no código. Ban perdido aparece como `None` (9 casos).
 - Timeline da Riot: um frame por minuto (atraso de até ~1 s), e o último frame é o fim do jogo, no meio de um minuto. Em `BUILDING_KILL` e `TURRET_PLATE_DESTROYED`, o `teamId` é o time que **perdeu** a estrutura. `killerId` 0 é execução (em `CHAMPION_KILL`) ou tropa (em estruturas). `ITEM_UNDO` com `beforeId` = item e `afterId` = 0 desfaz uma compra; com `beforeId` = 0, desfaz uma venda.
 
-## Cliente do Leaguepedia (`com.cblolanalista.leaguepedia`)
+## Cliente do Leaguepedia (`com.cblolz.leaguepedia`)
 
 - `MediaWikiApi`: transporte HTTP (JDK `HttpClient` + cookies). Aplica o intervalo mínimo entre requisições (5 s logado, 10 s anônimo; com 2 s logado o Cargo ainda devolveu `ratelimited`) e tenta de novo com espera exponencial (30 s, 60 s... até 5 min, 6 tentativas) em `ratelimited`, HTTP 429/5xx e erros de I/O, respeitando o `Retry-After`. Também cuida do login por Bot Password e o refaz se a sessão expirar (`assert=user` → `assertuserfailed`). Pede gzip nas respostas.
 - `LeaguepediaClient`: `cargoQuery(CargoQuery)` pagina por `offset` (exige `order_by` quando há mais de uma página) e `fetchPages(titles)` busca 10 páginas por requisição, seguindo o `continue` do MediaWiki.
@@ -69,14 +69,14 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - Credenciais: `LEAGUEPEDIA_BOT_USER` (`Usuario@NomeDoBot`) e `LEAGUEPEDIA_BOT_PASSWORD`, geradas em Special:BotPasswords com a permissão do Cargo (e alto volume). Sem elas, o cliente roda anônimo e mais devagar.
 - Os testes usam um servidor HTTP falso (`FakeMediaWiki`, com o `com.sun.net.httpserver` do JDK) e um relógio falso (`FakeTime`), então nenhuma espera é real e não há rede.
 
-## Ingestão crua (`com.cblolanalista.ingest`)
+## Ingestão crua (`com.cblolz.ingest`)
 
 - `RawIngestor` grava em `raw/lta-south-2025/`: `cargo/<tabela>.json` (tournaments, scoreboard_games, scoreboard_players, picks_and_bans, match_schedule, match_schedule_games, postgame_metadata, teams, players), `games/<id>.json.gz` (match-v5), `timelines/<id>.json.gz`, `ddragon/<versão>/<en_US|pt_BR>/*.json` e `manifest.json` (contagens, versões e páginas faltantes). O `<id>` vem da StatsPage (`V5 data:LOLTMNT01 191597` → `LOLTMNT01_191597`).
 - As consultas ficam em `IngestQueries`. Campos com `_` levam alias sem `_` (`DateTime_UTC=DateTimeUTC`), porque o Cargo troca `_` por espaço na saída; campos de lista usam `__full`. Times saem de `Teams` pelos nomes nos scoreboards, e jogadores de `PlayerRedirects` + `Players` pelo `Link`.
 - A versão do Data Dragon vem do `gameVersion` de cada partida (`15.2.652.6393` → a versão `15.2.x` mais recente). Os nomes de patch do Leaguepedia (`25.S1.x`) não servem para isso.
 - Escritas atômicas (arquivo temporário + move), então uma execução interrompida não deixa arquivo pela metade.
 
-## Transformação (`com.cblolanalista.transform`)
+## Transformação (`com.cblolz.transform`)
 
 - O schema fica em `src/main/resources/db/schema.sql`, com um COMMENT por tabela e por coluna, escrito para o LLM: significado, unidade e valores possíveis (ex.: `role` em 'top'/'jungle'/'mid'/'adc'/'support'; `side` em 'blue'/'red'). Cada comando termina com `;` no fim da linha, e os textos de COMMENT não usam `;`.
 - `DuckDbWriter.insert(tabela, linhas)` lê as colunas e os tipos do próprio schema e rejeita linhas com colunas a mais ou a menos. Grava pelo Appender do DuckDB, que não converte tipos: cada valor tem que ter o tipo da coluna (`Integer` para INTEGER, `List` para listas; TIMESTAMP aceita o texto do Leaguepedia). Um lote JDBC fazia um INSERT por linha e levava ~45 s para as ~130 mil linhas da timeline; com o Appender, a transformação inteira leva ~5 s.

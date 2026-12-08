@@ -5,7 +5,7 @@ spring:
 
 transform:
   raw-dir: raw/lta-south-2025
-  output: data/cblol.duckdb
+  output: data/cblolz.duckdb
   # Shown to the LLM as games.league. In 2025 the Brazilian league ran as LTA South.
   league: LTA South
   # Same club under different Leaguepedia team pages (Teams.OrganizationPage is empty for them).

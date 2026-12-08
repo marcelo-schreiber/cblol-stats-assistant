@@ -1,7 +1,7 @@
-# Dataset de evals do analista.
+# Dataset de evals do cblolz.
 #
 # Cada item é uma pergunta em português e uma SQL de referência. O runner (etapa 9) executa a SQL
-# gerada pelo LLM e a de referência no cblol.duckdb e compara os RESULTADOS, não o texto da query:
+# gerada pelo LLM e a de referência no cblolz.duckdb e compara os RESULTADOS, não o texto da query:
 #   - a ordem das linhas só importa com ordem_importa: true;
 #   - a SQL gerada pode trazer colunas a mais (ex.: o número junto do nome);
 #   - números são comparados com 2 casas decimais.

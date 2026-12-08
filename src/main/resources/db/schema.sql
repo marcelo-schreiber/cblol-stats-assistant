@@ -1,4 +1,4 @@
--- Schema do cblol.duckdb. Nomes de tabelas, colunas e valores de categoria em inglês; COMMENTs em
+-- Schema do cblolz.duckdb. Nomes de tabelas, colunas e valores de categoria em inglês; COMMENTs em
 -- português. Os COMMENTs vão para o prompt do LLM: descrevem o significado, a unidade e os valores
 -- possíveis de cada coluna, e traduzem os termos que o usuário usa nas perguntas. Um teste falha se
 -- alguma coluna ficar sem COMMENT.

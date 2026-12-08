@@ -1,6 +1,6 @@
 spring:
   application:
-    name: cblol-analista
+    name: cblolz
   config:
     # Local secrets live in the gitignored .env (KEY=value lines); each key becomes a property.
     import: optional:file:.env[.properties]
@@ -20,7 +20,7 @@ management:
 
 leaguepedia:
   api-url: https://lol.fandom.com/api.php
-  user-agent: "cblol-analista/0.1 (portfolio project; Leaguepedia Cargo API client)"
+  user-agent: "cblolz/0.1 (portfolio project; Leaguepedia Cargo API client)"
   # Bot password from Special:BotPasswords (bot user is "User@BotName"). Empty = anonymous.
   bot-user: ${LEAGUEPEDIA_BOT_USER:}
   bot-password: ${LEAGUEPEDIA_BOT_PASSWORD:}

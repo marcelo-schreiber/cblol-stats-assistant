@@ -11,11 +11,11 @@
     <relativePath/>
   </parent>
 
-  <groupId>com.cblolanalista</groupId>
-  <artifactId>cblol-analista</artifactId>
+  <groupId>com.cblolz</groupId>
+  <artifactId>cblolz</artifactId>
   <version>0.1.0-SNAPSHOT</version>
-  <name>cblol-analista</name>
-  <description>Analista de bolso do CBLOL: perguntas em portugues viram SQL sobre DuckDB.</description>
+  <name>cblolz</name>
+  <description>cblolz, analista de bolso do CBLOL: perguntas em portugues viram SQL sobre DuckDB.</description>
 
   <properties>
     <java.version>21</java.version>
@@ -155,7 +155,7 @@
         <version>${jacoco-maven-plugin.version}</version>
         <configuration>
           <excludes>
-            <exclude>**/CblolAnalistaApplication.class</exclude>
+            <exclude>**/CblolzApplication.class</exclude>
           </excludes>
         </configuration>
         <executions>
