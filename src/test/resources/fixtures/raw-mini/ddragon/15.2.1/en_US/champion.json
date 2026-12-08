@@ -1,0 +1,506 @@
+{
+ "type": "champion",
+ "format": "standAloneComplex",
+ "version": "15.2.1",
+ "data": {
+  "Alistar": {
+   "version": "15.2.1",
+   "id": "Alistar",
+   "key": "12",
+   "name": "Alistar",
+   "title": "the Minotaur",
+   "blurb": "Always a mighty warrior with a fearsome reputation, Alistar seeks revenge for the death of his clan at the hands of the Noxian empire. Though he was enslaved and forced into the life of a gladiator, his unbreakable will was what kept him from truly...",
+   "info": {
+    "attack": 6,
+    "defense": 9,
+    "magic": 5,
+    "difficulty": 7
+   },
+   "image": {
+    "full": "Alistar.png",
+    "sprite": "champion0.png",
+    "group": "champion",
+    "x": 192,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Tank",
+    "Support"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 685,
+    "hpperlevel": 120,
+    "mp": 350,
+    "mpperlevel": 40,
+    "movespeed": 330,
+    "armor": 47,
+    "armorperlevel": 4.7,
+    "spellblock": 32,
+    "spellblockperlevel": 2.05,
+    "attackrange": 125,
+    "hpregen": 8.5,
+    "hpregenperlevel": 0.85,
+    "mpregen": 8.5,
+    "mpregenperlevel": 0.8,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 62,
+    "attackdamageperlevel": 3.75,
+    "attackspeedperlevel": 2.125,
+    "attackspeed": 0.625
+   }
+  },
+  "Azir": {
+   "version": "15.2.1",
+   "id": "Azir",
+   "key": "268",
+   "name": "Azir",
+   "title": "the Emperor of the Sands",
+   "blurb": "Azir was a mortal emperor of Shurima in a far distant age, a proud man who stood at the cusp of immortality. His hubris saw him betrayed and murdered at the moment of his greatest triumph, but now, millennia later, he has been reborn as an Ascended...",
+   "info": {
+    "attack": 6,
+    "defense": 3,
+    "magic": 8,
+    "difficulty": 9
+   },
+   "image": {
+    "full": "Azir.png",
+    "sprite": "champion0.png",
+    "group": "champion",
+    "x": 144,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Mage",
+    "Marksman"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 550,
+    "hpperlevel": 119,
+    "mp": 320,
+    "mpperlevel": 40,
+    "movespeed": 335,
+    "armor": 25,
+    "armorperlevel": 5,
+    "spellblock": 30,
+    "spellblockperlevel": 1.3,
+    "attackrange": 525,
+    "hpregen": 7,
+    "hpregenperlevel": 0.75,
+    "mpregen": 8,
+    "mpregenperlevel": 0.8,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 56,
+    "attackdamageperlevel": 3.5,
+    "attackspeedperlevel": 6,
+    "attackspeed": 0.625
+   }
+  },
+  "Corki": {
+   "version": "15.2.1",
+   "id": "Corki",
+   "key": "42",
+   "name": "Corki",
+   "title": "the Daring Bombardier",
+   "blurb": "The yordle pilot Corki loves two things above all others: flying, and his glamorous mustache... though not necessarily in that order. After leaving Bandle City, he settled in Piltover and fell in love with the wondrous machines he found there. He...",
+   "info": {
+    "attack": 8,
+    "defense": 3,
+    "magic": 6,
+    "difficulty": 6
+   },
+   "image": {
+    "full": "Corki.png",
+    "sprite": "champion0.png",
+    "group": "champion",
+    "x": 192,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Marksman",
+    "Mage"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 610,
+    "hpperlevel": 100,
+    "mp": 350,
+    "mpperlevel": 40,
+    "movespeed": 325,
+    "armor": 30,
+    "armorperlevel": 4.5,
+    "spellblock": 30,
+    "spellblockperlevel": 1.3,
+    "attackrange": 550,
+    "hpregen": 5.5,
+    "hpregenperlevel": 0.55,
+    "mpregen": 7.4,
+    "mpregenperlevel": 0.7,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 52,
+    "attackdamageperlevel": 2,
+    "attackspeedperlevel": 2.8,
+    "attackspeed": 0.644
+   }
+  },
+  "Ezreal": {
+   "version": "15.2.1",
+   "id": "Ezreal",
+   "key": "81",
+   "name": "Ezreal",
+   "title": "the Prodigal Explorer",
+   "blurb": "A dashing adventurer, unknowingly gifted in the magical arts, Ezreal raids long-lost catacombs, tangles with ancient curses, and overcomes seemingly impossible odds with ease. His courage and bravado knowing no bounds, he prefers to improvise his way...",
+   "info": {
+    "attack": 7,
+    "defense": 2,
+    "magic": 6,
+    "difficulty": 7
+   },
+   "image": {
+    "full": "Ezreal.png",
+    "sprite": "champion1.png",
+    "group": "champion",
+    "x": 96,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Marksman",
+    "Mage"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 600,
+    "hpperlevel": 102,
+    "mp": 375,
+    "mpperlevel": 70,
+    "movespeed": 325,
+    "armor": 24,
+    "armorperlevel": 4.7,
+    "spellblock": 30,
+    "spellblockperlevel": 1.3,
+    "attackrange": 550,
+    "hpregen": 4,
+    "hpregenperlevel": 0.65,
+    "mpregen": 8.5,
+    "mpregenperlevel": 1,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 60,
+    "attackdamageperlevel": 2.75,
+    "attackspeedperlevel": 2.5,
+    "attackspeed": 0.625
+   }
+  },
+  "Gnar": {
+   "version": "15.2.1",
+   "id": "Gnar",
+   "key": "150",
+   "name": "Gnar",
+   "title": "the Missing Link",
+   "blurb": "Gnar is a primeval yordle whose playful antics can erupt into a toddler's outrage in an instant, transforming him into a massive beast bent on destruction. Frozen in True Ice for millennia, the curious creature broke free and now hops about a changed...",
+   "info": {
+    "attack": 6,
+    "defense": 5,
+    "magic": 5,
+    "difficulty": 8
+   },
+   "image": {
+    "full": "Gnar.png",
+    "sprite": "champion1.png",
+    "group": "champion",
+    "x": 432,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Fighter",
+    "Tank"
+   ],
+   "partype": "Rage",
+   "stats": {
+    "hp": 540,
+    "hpperlevel": 79,
+    "mp": 100,
+    "mpperlevel": 0,
+    "movespeed": 335,
+    "armor": 32,
+    "armorperlevel": 3.7,
+    "spellblock": 30,
+    "spellblockperlevel": 1.3,
+    "attackrange": 175,
+    "hpregen": 4.5,
+    "hpregenperlevel": 1.25,
+    "mpregen": 0,
+    "mpregenperlevel": 0,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 60,
+    "attackdamageperlevel": 3.2,
+    "attackspeedperlevel": 6,
+    "attackspeed": 0.625
+   }
+  },
+  "KSante": {
+   "version": "15.2.1",
+   "id": "KSante",
+   "key": "897",
+   "name": "K'Sante",
+   "title": "the Pride of Nazumah",
+   "blurb": "Defiant and courageous, K'Sante battles colossal beasts and ruthless Ascended to protect his home of Nazumah, a coveted oasis amid the sands of Shurima. But after a falling-out with his former partner, K'Sante realizes that in order to become a warrior...",
+   "info": {
+    "attack": 8,
+    "defense": 8,
+    "magic": 7,
+    "difficulty": 9
+   },
+   "image": {
+    "full": "KSante.png",
+    "sprite": "champion2.png",
+    "group": "champion",
+    "x": 384,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Tank",
+    "Fighter"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 625,
+    "hpperlevel": 120,
+    "mp": 320,
+    "mpperlevel": 60,
+    "movespeed": 330,
+    "armor": 36,
+    "armorperlevel": 5.2,
+    "spellblock": 30,
+    "spellblockperlevel": 2.1,
+    "attackrange": 150,
+    "hpregen": 9.5,
+    "hpregenperlevel": 1,
+    "mpregen": 7,
+    "mpregenperlevel": 1,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 64,
+    "attackdamageperlevel": 3.5,
+    "attackspeedperlevel": 2.5,
+    "attackspeed": 0.688
+   }
+  },
+  "Nocturne": {
+   "version": "15.2.1",
+   "id": "Nocturne",
+   "key": "56",
+   "name": "Nocturne",
+   "title": "the Eternal Nightmare",
+   "blurb": "A demonic amalgamation drawn from the nightmares that haunt every sentient mind, the thing known as Nocturne has become a primordial force of pure evil. It is liquidly chaotic in aspect, a faceless shadow with cold eyes and armed with wicked-looking...",
+   "info": {
+    "attack": 9,
+    "defense": 5,
+    "magic": 2,
+    "difficulty": 4
+   },
+   "image": {
+    "full": "Nocturne.png",
+    "sprite": "champion3.png",
+    "group": "champion",
+    "x": 192,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Fighter",
+    "Assassin"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 655,
+    "hpperlevel": 109,
+    "mp": 275,
+    "mpperlevel": 35,
+    "movespeed": 345,
+    "armor": 38,
+    "armorperlevel": 4.7,
+    "spellblock": 32,
+    "spellblockperlevel": 1.55,
+    "attackrange": 125,
+    "hpregen": 7,
+    "hpregenperlevel": 0.75,
+    "mpregen": 7,
+    "mpregenperlevel": 0.45,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 62,
+    "attackdamageperlevel": 2.6,
+    "attackspeedperlevel": 2.7,
+    "attackspeed": 0.721
+   }
+  },
+  "Orianna": {
+   "version": "15.2.1",
+   "id": "Orianna",
+   "key": "61",
+   "name": "Orianna",
+   "title": "the Lady of Clockwork",
+   "blurb": "Once a curious girl of flesh and blood, Orianna is now a technological marvel comprised entirely of clockwork. She became gravely ill after an accident in the lower districts of Zaun, and her failing body had to be replaced with exquisite artifice...",
+   "info": {
+    "attack": 4,
+    "defense": 3,
+    "magic": 9,
+    "difficulty": 7
+   },
+   "image": {
+    "full": "Orianna.png",
+    "sprite": "champion3.png",
+    "group": "champion",
+    "x": 336,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Mage",
+    "Support"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 585,
+    "hpperlevel": 110,
+    "mp": 418,
+    "mpperlevel": 25,
+    "movespeed": 325,
+    "armor": 20,
+    "armorperlevel": 4.2,
+    "spellblock": 26,
+    "spellblockperlevel": 1.3,
+    "attackrange": 525,
+    "hpregen": 7,
+    "hpregenperlevel": 0.55,
+    "mpregen": 8,
+    "mpregenperlevel": 0.8,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 44,
+    "attackdamageperlevel": 2.6,
+    "attackspeedperlevel": 3.5,
+    "attackspeed": 0.658
+   }
+  },
+  "Rell": {
+   "version": "15.2.1",
+   "id": "Rell",
+   "key": "526",
+   "name": "Rell",
+   "title": "the Iron Maiden",
+   "blurb": "The product of brutal experimentation at the hands of the Black Rose, Rell is a defiant, living weapon determined to topple Noxus. Her childhood was one of misery and horror, enduring unspeakable procedures to perfect and weaponize her magical control...",
+   "info": {
+    "attack": 0,
+    "defense": 0,
+    "magic": 0,
+    "difficulty": 0
+   },
+   "image": {
+    "full": "Rell.png",
+    "sprite": "champion3.png",
+    "group": "champion",
+    "x": 336,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Tank",
+    "Support"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 640,
+    "hpperlevel": 104,
+    "mp": 320,
+    "mpperlevel": 40,
+    "movespeed": 315,
+    "armor": 30,
+    "armorperlevel": 4.3,
+    "spellblock": 28,
+    "spellblockperlevel": 1.8,
+    "attackrange": 175,
+    "hpregen": 7.5,
+    "hpregenperlevel": 0.85,
+    "mpregen": 7,
+    "mpregenperlevel": 0.7,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 55,
+    "attackdamageperlevel": 3,
+    "attackspeedperlevel": 2,
+    "attackspeed": 0.625
+   }
+  },
+  "Sejuani": {
+   "version": "15.2.1",
+   "id": "Sejuani",
+   "key": "113",
+   "name": "Sejuani",
+   "title": "Fury of the North",
+   "blurb": "Sejuani is the brutal, unforgiving Iceborn warmother of the Winter's Claw, one of the most feared tribes of the Freljord. Her people's survival is a constant, desperate battle against the elements, forcing them to raid Noxians, Demacians, and Avarosans...",
+   "info": {
+    "attack": 5,
+    "defense": 7,
+    "magic": 6,
+    "difficulty": 4
+   },
+   "image": {
+    "full": "Sejuani.png",
+    "sprite": "champion3.png",
+    "group": "champion",
+    "x": 240,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "tags": [
+    "Tank"
+   ],
+   "partype": "Mana",
+   "stats": {
+    "hp": 630,
+    "hpperlevel": 114,
+    "mp": 400,
+    "mpperlevel": 40,
+    "movespeed": 340,
+    "armor": 34,
+    "armorperlevel": 5.45,
+    "spellblock": 32,
+    "spellblockperlevel": 2.05,
+    "attackrange": 150,
+    "hpregen": 8.5,
+    "hpregenperlevel": 1,
+    "mpregen": 7,
+    "mpregenperlevel": 0.7,
+    "crit": 0,
+    "critperlevel": 0,
+    "attackdamage": 66,
+    "attackdamageperlevel": 4,
+    "attackspeedperlevel": 3.5,
+    "attackspeed": 0.688
+   }
+  }
+ }
+}

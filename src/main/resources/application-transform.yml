@@ -1,0 +1,10 @@
+# Build the database: ./mvnw spring-boot:run -Dspring-boot.run.profiles=transform
+spring:
+  main:
+    web-application-type: none
+
+transform:
+  raw-dir: raw/lta-south-2025
+  output: data/cblol.duckdb
+  # Shown to the LLM as partidas.liga. In 2025 the Brazilian league ran as LTA South.
+  liga: LTA Sul

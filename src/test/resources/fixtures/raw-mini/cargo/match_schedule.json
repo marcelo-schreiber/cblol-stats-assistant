@@ -1,0 +1,23 @@
+[
+ {
+  "MatchId": "LTA South/2025 Season/Split 1_Round 1_1",
+  "OverviewPage": "LTA South/2025 Season/Split 1",
+  "DateTimeUTC": "2025-01-25 16:00:00",
+  "Team1": "paiN Gaming",
+  "Team2": "LOUD",
+  "Winner": "1",
+  "Team1Score": "2",
+  "Team2Score": "1",
+  "BestOf": "3",
+  "Round": "",
+  "Phase": "",
+  "Tab": "Round 1",
+  "MatchDay": "1",
+  "IsTiebreaker": "0",
+  "FF": "",
+  "MVP": "TitaN",
+  "Patch": "25.S1.2",
+  "ShownName": "LTA South 2025 Split 1",
+  "DateTimeUTC__precision": "0"
+ }
+]

@@ -19,6 +19,7 @@
 
   <properties>
     <java.version>21</java.version>
+    <duckdb.version>2.0.1.0</duckdb.version>
 
     <!-- Quality gates -->
     <coverage.minLines>0.70</coverage.minLines>
@@ -29,8 +30,8 @@
 
     <!-- Filled by jacoco:prepare-agent; empty default keeps @{argLine} valid when JaCoCo is skipped -->
     <argLine/>
-    <!-- Mockito as a static agent: dynamic self-attach will be blocked by future JDKs -->
-    <test.argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off</test.argLine>
+    <!-- Mockito as a static agent (dynamic self-attach will be blocked by future JDKs); DuckDB needs native access -->
+    <test.argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off --enable-native-access=ALL-UNNAMED</test.argLine>
   </properties>
 
   <dependencies>
@@ -41,6 +42,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.duckdb</groupId>
+      <artifactId>duckdb_jdbc</artifactId>
+      <version>${duckdb.version}</version>
     </dependency>
 
     <dependency>
@@ -192,6 +199,10 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <!-- DuckDB loads a native library -->
+          <jvmArguments>--enable-native-access=ALL-UNNAMED</jvmArguments>
+        </configuration>
       </plugin>
     </plugins>
   </build>

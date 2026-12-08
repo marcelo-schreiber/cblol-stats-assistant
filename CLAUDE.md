@@ -14,6 +14,7 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 - `./mvnw spotless:apply`: formata o código (google-java-format)
 - `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`: ingestão crua da LTA South 2025 em `raw/lta-south-2025/` (perfil `ingest`, sem servidor web; ~5 a 10 min na primeira vez, segundos depois por causa do cache). Pode ser interrompida e rodada de novo.
+- `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblol.duckdb` (~7 MB) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
 - `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
@@ -32,7 +33,8 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 4. Cobertura de linhas ≥ `coverage.minLines` (padrão 0.70), via JaCoCo; `CblolAnalistaApplication` fica de fora.
 5. Ambiente: enforcer exige Java ≥ 21 e Maven ≥ 3.9.
 6. Segredos: gitleaks em todo o histórico (job `secrets` no CI, binário com SHA-256 fixado).
-7. A adicionar: toda coluna com COMMENT (etapa 3) e acurácia mínima dos evals (etapa 10).
+7. Toda tabela, view e coluna com COMMENT (`SchemaCommentsTest`).
+8. A adicionar: acurácia mínima dos evals (etapa 10).
 
 Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexação dinâmica será bloqueada em JDKs futuros.
 
@@ -72,6 +74,15 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - A versão do Data Dragon vem do `gameVersion` de cada partida (`15.2.652.6393` → a versão `15.2.x` mais recente). Os nomes de patch do Leaguepedia (`25.S1.x`) não servem para isso.
 - Escritas atômicas (arquivo temporário + move), então uma execução interrompida não deixa arquivo pela metade.
 
+## Transformação (`com.cblolanalista.transform`)
+
+- O schema fica em `src/main/resources/db/schema.sql`, com um COMMENT por tabela e por coluna, escrito para o LLM: significado, unidade e valores possíveis (ex.: `funcao` em 'top'/'jungle'/'mid'/'adc'/'suporte'; `lado` em 'azul'/'vermelho'). Cada comando termina com `;` no fim da linha, e os textos de COMMENT não usam `;`.
+- `DuckDbWriter.insert(tabela, linhas)` lê as colunas e os tipos do próprio schema e rejeita linhas com colunas a mais ou a menos. Listas viram JSON e são convertidas com `CAST`.
+- Como as fontes se ligam: o participante da Riot de índice `(Side-1)*5 + RoleNumber-1` é o jogador do Leaguepedia, conferido pelo nome do campeão (comparando só as letras: `K'Sante` = `KSante`). O vencedor também é conferido. Times casam pelo nome sem diferenciar maiúsculas (`paiN Gaming` / página `PaiN Gaming`), e jogadores pelo `Link` contra `PlayerRedirects.AllName`, idem.
+- Os dragões vêm da timeline (elementais × Ancião). A alma é do primeiro time que chega a 4 elementais; o evento `DRAGON_SOUL_GIVEN` só informa o tipo (o `teamId` dele quase sempre é 0).
+- O abate do time pode ser 1 a mais que a soma dos jogadores, quando o inimigo morre executado (por torre ou tropa). Aconteceu em 6 das 388 linhas e está explicado no COMMENT.
+- A fixture de teste é `src/test/resources/fixtures/raw-mini` (um jogo real: LOUD x paiN, Split 1). É gerada por `make_raw_mini.py`, que fica na mesma pasta.
+
 ## Segurança do SQL gerado (testado com duckdb_jdbc 2.0.1.0)
 
 - Validação: `json_serialize_sql(?)` (parser do próprio DuckDB) rejeita o que não é SELECT e lista os comandos; exigir exatamente 1.
@@ -91,7 +102,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 0. ✅ Esqueleto + quality gates + CI
 1. ✅ Cliente do Leaguepedia (ritmo, espera progressiva, cache, paginação, busca em lote, login por Bot Password)
 2. ✅ Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
-3. Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
+3. ✅ Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
 4. Transformação parte 2: eventos, frames, compras e picks/bans
 5. Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
 6. Validação e execução seguras do SQL
