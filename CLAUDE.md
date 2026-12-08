@@ -1,0 +1,76 @@
+# CLAUDE.md — cblol-analista
+
+Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API devolve `{resposta, sql, suposicoes, dados}`.
+
+## Stack (versões fixas)
+- Java 21 (`--release 21`; CI em Temurin 21), Maven Wrapper 3.3.4 → Maven 3.10.2 (com SHA-256 fixado)
+- Spring Boot 3.5.16, Spring AI 1.1.8 (entra na etapa 7), duckdb_jdbc 2.0.1.0 (entra na etapa 3)
+- Deploy futuro: Render free (Docker, 512 MB RAM, 0,1 CPU): o app tem que ser leve
+
+## Comandos
+- `./mvnw verify`: build completo com todos os quality gates (é o que o CI roda)
+- `./mvnw spotless:apply`: formata o código (google-java-format)
+- `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
+
+## Convenções
+- **Idioma**: Java (classes, métodos, variáveis) em inglês. Banco (tabelas, colunas, COMMENTs), API (`/pergunta`, campos JSON), prompts, docs e este arquivo em português.
+- **Commits**: em inglês, Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`...). Terminam com a linha `Co-Authored-By` do Claude.
+- **Testes**: `*Test`/`*Tests` são unitários (Surefire); `*IT` são de integração (Failsafe). Nenhum teste acessa a rede: Leaguepedia e LLM são simulados com fixtures.
+- **Segredos**: nunca no código. Tudo por variável de ambiente; `.env` é ignorado pelo git.
+- **Pacote base**: `com.cblolanalista`.
+
+## Quality gates (todos em `./mvnw verify`, exceto o gitleaks)
+1. Formatação: Spotless + google-java-format (`spotless:check`).
+2. Compilação: `-Xlint:all -Xlint:-processing -Werror`.
+3. Testes unitários e de integração.
+4. Cobertura de linhas ≥ `coverage.minLines` (padrão 0.70), via JaCoCo; `CblolAnalistaApplication` fica de fora.
+5. Ambiente: enforcer exige Java ≥ 21 e Maven ≥ 3.9.
+6. Segredos: gitleaks em todo o histórico (job `secrets` no CI, binário com SHA-256 fixado).
+7. A adicionar: toda coluna com COMMENT (etapa 3) e acurácia mínima dos evals (etapa 10).
+
+Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexação dinâmica será bloqueada em JDKs futuros.
+
+## Decisões (e o porquê)
+- **DuckDB embutido em vez de Postgres/Neon**: a carga é analítica (OLAP: somas, médias e rankings sobre muitos jogos). Sem servidor de banco e sem limite de 1 GB; os testes ficam simples.
+- **O JSON cru do Leaguepedia é a fonte da verdade** (`raw/`, gzip). O `cblol.duckdb` é derivado e gerado de novo de forma determinística sempre que o transformador muda. Sem Parquet por enquanto: o `.duckdb` guarda COMMENTs, views e tipos.
+- **O `.duckdb` vai dentro da imagem Docker**: sem download no cold start, sem credenciais na API, e compatível com `enable_external_access=false`.
+- **Publicação via GitHub Releases** (cru comprimido + `.duckdb`): grátis, público, sem segredo no CI. O dado é CC BY-SA, então o README precisa dar o crédito ao Leaguepedia.
+- **Escopo dos dados: só LTA South 2025** (Split 1, Split 2, Split 2 Playoffs, Split 3; 194 jogos). Não existe "CBLOL 2025": em 2025 a liga brasileira fez parte da LTA. Inclui Isurus Estral e Leviatán, que não são brasileiros. O CBLOL volta em `CBLOL/2026 Season/...`.
+- **Schema completo no prompt** (11 tabelas). Escolher só as tabelas relevantes por pergunta fica para depois, e só entra se os evals mostrarem ganho.
+
+## Fatos verificados do Leaguepedia (2026-12-08)
+- Endpoint: `https://lol.fandom.com/api.php` (`action=cargoquery`, no máximo 500 linhas por consulta, paginação por `offset`). `wiki/...?action=raw` é bloqueado pelo Cloudflare para clientes automatizados.
+- **Rate limit**: em acesso anônimo veio `ratelimited` após ~15 requisições espaçadas por 2 s. A documentação recomenda **login com Bot Password e email confirmado** para consultas Cargo. Plano: ~10 s entre requisições, espera progressiva quando bloquear, cache em disco.
+- **Busca em lote**: `action=query&prop=revisions&rvprop=content&titles=A|B|...` devolve 10 JSONs por requisição.
+- JSON da Riot (match-v5) em `PostgameJsonMetadata.StatsPage` (`V5 data:<id>`, ~130 KB) e timeline em `TimelinePage` (`V5 data:<id>/Timeline`, ~875 KB, 64 KB em gzip). Cobertura de 100% na LTA South 2025.
+- **Não existe skin**: o JSON profissional não tem `championSkinId`, e a tabela `SkinsUsed` é por torneio, não por jogador.
+- **A função do jogador no JSON da Riot está errada** em jogo profissional (`teamPosition`, `individualPosition`, `role`, `lane`). A função vem de `ScoreboardPlayers.Role`, e o participante da Riot é ligado ao jogador do Leaguepedia por (jogo, lado, campeão).
+- A ordem completa do draft só existe em `PicksAndBansS7` (o JSON da Riot só tem a ordem dos bans). Os feitiços vêm de `ScoreboardPlayers.SummonerSpells` (o JSON não tem os IDs).
+- Campos do tipo lista precisam do sufixo `__full` (`SP.Items__full=Items`). Para jogadores, usar `PlayerRedirects` (eles mudam de nick); não confiar em nenhum campo como chave permanente.
+- First blood: `participants[].firstBloodKill/firstBloodAssist` no JSON, ou o evento `CHAMPION_SPECIAL_KILL` com `KILL_FIRST_BLOOD` na timeline.
+
+## Segurança do SQL gerado (testado com duckdb_jdbc 2.0.1.0)
+- Validação: `json_serialize_sql(?)` (parser do próprio DuckDB) rejeita o que não é SELECT e lista os comandos; exigir exatamente 1.
+- Conexão: `duckdb.read_only=true`, `enable_external_access=false`, `autoinstall_known_extensions=false`, `autoload_known_extensions=false`, `memory_limit`, `threads`, e por fim `lock_configuration=true`. Isso bloqueia INSERT/CREATE, leitura de arquivos, HTTP, COPY, ATTACH, extensões e SET.
+- Tempo: `Statement.setQueryTimeout` funciona (interrompe com `INTERRUPT Error`).
+- **`setMaxRows` é ignorado pelo driver**: o LIMIT tem que ser aplicado no código (embrulhar a consulta e parar de ler na linha N).
+- `CREATE TEMP TABLE` passa no modo somente leitura; quem barra é a validação de SELECT único.
+
+## Fluxo de trabalho
+- Uma etapa por vez; cada uma termina com `./mvnw verify` passando e um commit.
+- Na dúvida, perguntar em vez de assumir. Consultar antes de instalar algo ou mudar o plano.
+- Registrar aqui novas convenções e decisões conforme o projeto avança.
+
+## Roadmap
+0. ✅ Esqueleto + quality gates + CI
+1. Cliente do Leaguepedia (ritmo, espera progressiva, cache, paginação, busca em lote)
+2. Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
+3. Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
+4. Transformação parte 2: eventos, frames, compras e picks/bans
+5. Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
+6. Validação e execução seguras do SQL
+7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente)
+8. `POST /pergunta`
+9. Evals (`evals/dataset.yaml`, runner, relatório)
+10. CI com evals e acurácia mínima
+11. Dockerfile multi-stage + teste com `docker run -m 512m`

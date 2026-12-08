@@ -1,0 +1,21 @@
+# Build
+target/
+
+# Data: raw Leaguepedia cache and generated databases are published via GitHub Releases, never committed
+raw/
+*.duckdb
+*.duckdb.wal
+
+# Eval reports are CI artifacts
+evals/report*
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# IDEs / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store

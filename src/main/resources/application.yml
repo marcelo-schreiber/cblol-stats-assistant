@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: cblol-analista
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  # Render injects PORT; 8080 for local runs.
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
