@@ -150,6 +150,10 @@ public final class Transformer {
     }
 
     private void loadTeams() {
+      Map<String, String> organizations = new HashMap<>();
+      for (TransformProperties.Organization mapping : properties.organizacoes()) {
+        organizations.put(lower(mapping.time()), mapping.organizacao());
+      }
       List<Map<String, String>> rows = new ArrayList<>(raw.cargo("teams"));
       rows.sort(Comparator.comparing(row -> row.get("Name").toLowerCase(Locale.ROOT)));
       int id = 1;
@@ -159,11 +163,18 @@ public final class Transformer {
         team.put("nome", row.get("Name"));
         team.put("sigla", blankToNull(row.get("Short")));
         team.put("pais", blankToNull(row.get("Location")));
+        String organization = organizations.remove(lower(row.get("Name")));
+        team.put("organizacao", organization != null ? organization : row.get("Name"));
         team.put("pagina_leaguepedia", row.get("OverviewPage"));
         teams.add(team);
         teamIds.put(lower(row.get("OverviewPage")), id);
         teamIds.putIfAbsent(lower(row.get("Name")), id);
         id++;
+      }
+      if (!organizations.isEmpty()) {
+        throw new IllegalStateException(
+            "transform.organizacoes names teams that are not in the data: "
+                + organizations.keySet());
       }
     }
 

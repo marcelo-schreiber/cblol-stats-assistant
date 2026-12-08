@@ -80,8 +80,16 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - `DuckDbWriter.insert(tabela, linhas)` lê as colunas e os tipos do próprio schema e rejeita linhas com colunas a mais ou a menos. Listas viram JSON e são convertidas com `CAST`.
 - Como as fontes se ligam: o participante da Riot de índice `(Side-1)*5 + RoleNumber-1` é o jogador do Leaguepedia, conferido pelo nome do campeão (comparando só as letras: `K'Sante` = `KSante`). O vencedor também é conferido. Times casam pelo nome sem diferenciar maiúsculas (`paiN Gaming` / página `PaiN Gaming`), e jogadores pelo `Link` contra `PlayerRedirects.AllName`, idem.
 - Os dragões vêm da timeline (elementais × Ancião). A alma é do primeiro time que chega a 4 elementais; o evento `DRAGON_SOUL_GIVEN` só informa o tipo (o `teamId` dele quase sempre é 0).
+- Times × organização: `times` tem uma linha por página do Leaguepedia (histórico real). `times.organizacao` agrupa o mesmo clube com nomes diferentes (`Isurus Estral` + `Isurus` = `Isurus`). O mapeamento fica em `transform.organizacoes`, porque o `Teams.OrganizationPage` do Leaguepedia vem vazio para esses times, e citar um time inexistente dá erro.
 - O abate do time pode ser 1 a mais que a soma dos jogadores, quando o inimigo morre executado (por torre ou tropa). Aconteceu em 6 das 388 linhas e está explicado no COMMENT.
 - A fixture de teste é `src/test/resources/fixtures/raw-mini` (um jogo real: LOUD x paiN, Split 1). É gerada por `make_raw_mini.py`, que fica na mesma pasta.
+
+## Evals (`evals/dataset.yaml`)
+
+- O dataset começou cedo, na etapa 3: toda armadilha encontrada nos dados vira pergunta de teste quando aparece. As perguntas são do usuário; o Claude só escreveu os 5 exemplos iniciais.
+- Cada item tem `id`, `pergunta`, `sql_referencia`, `ordem_importa`, `conferido` e `notas`. O runner (etapa 9) compara os resultados: a ordem das linhas só conta com `ordem_importa: true`, a SQL gerada pode trazer colunas a mais, e os números são comparados com 2 casas.
+- `conferido: true` só depois de conferir a resposta numa fonte independente (Leaguepedia, Oracle's Elixir), nunca só pelo próprio banco. Quem marca é o usuário.
+- O `EvalDatasetTest` valida o arquivo a cada build: ids únicos, campos conhecidos, e toda `sql_referencia` executa no schema atual (sobre a fixture).
 
 ## Segurança do SQL gerado (testado com duckdb_jdbc 2.0.1.0)
 

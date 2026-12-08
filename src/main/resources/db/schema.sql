@@ -7,13 +7,15 @@ CREATE TABLE times (
   nome VARCHAR NOT NULL,
   sigla VARCHAR,
   pais VARCHAR,
+  organizacao VARCHAR NOT NULL,
   pagina_leaguepedia VARCHAR NOT NULL UNIQUE
 );
-COMMENT ON TABLE times IS 'Times que jogaram a liga. Isurus Estral (splits 1 e 2) e Isurus (split 3) são a mesma organização, mas aparecem como dois times, como no Leaguepedia.';
+COMMENT ON TABLE times IS 'Times que jogaram a liga, um por página do Leaguepedia. Um mesmo clube pode ter mais de um time ao longo do ano: Isurus Estral (splits 1 e 2) e Isurus (split 3) são a organização ''Isurus''. Para perguntas sobre um clube no ano todo, agrupe por organizacao.';
 COMMENT ON COLUMN times.id IS 'Identificador interno do time.';
 COMMENT ON COLUMN times.nome IS 'Nome do time, ex.: ''LOUD'', ''paiN Gaming'', ''FURIA'', ''Vivo Keyd Stars''. Compare com ILIKE para tolerar variações de grafia.';
 COMMENT ON COLUMN times.sigla IS 'Sigla oficial, ex.: ''LOUD'', ''PAIN'', ''FUR'', ''VKS'', ''RED'', ''FX'', ''LEV''.';
 COMMENT ON COLUMN times.pais IS 'País da organização, em inglês: ''Brazil'' ou ''Argentina''.';
+COMMENT ON COLUMN times.organizacao IS 'Clube a que o time pertence. Igual a nome, exceto quando o clube jogou com mais de um nome: ''Isurus'' reúne ''Isurus Estral'' e ''Isurus''. Use organizacao para totais de um clube no ano, ex.: WHERE t.organizacao ILIKE ''isurus''.';
 COMMENT ON COLUMN times.pagina_leaguepedia IS 'Título da página do time no Leaguepedia (lol.fandom.com).';
 
 CREATE TABLE jogadores (

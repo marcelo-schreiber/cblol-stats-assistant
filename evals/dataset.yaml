@@ -1,0 +1,86 @@
+# Dataset de evals do analista.
+#
+# Cada item é uma pergunta em português e uma SQL de referência. O runner (etapa 9) executa a SQL
+# gerada pelo LLM e a de referência no cblol.duckdb e compara os RESULTADOS, não o texto da query:
+#   - a ordem das linhas só importa com ordem_importa: true;
+#   - a SQL gerada pode trazer colunas a mais (ex.: o número junto do nome);
+#   - números são comparados com 2 casas decimais.
+#
+# conferido: true só depois de conferir a resposta numa fonte independente (Leaguepedia, Oracle's
+# Elixir, VOD), nunca só pelo próprio banco. Itens com conferido: false ainda servem de regressão.
+#
+# Campos: id (único, kebab-case), pergunta, sql_referencia, ordem_importa, conferido, notas.
+
+- id: first-bloods-split-2
+  pergunta: Quem teve mais first bloods no split 2 de 2025?
+  sql_referencia: |
+    SELECT j.nick, count(*) AS first_bloods
+    FROM estatisticas_jogador_partida e
+    JOIN jogadores j ON j.id = e.jogador_id
+    JOIN partidas p ON p.id = e.partida_id
+    WHERE p.ano = 2025 AND p.split = 2 AND e.primeiro_sangue_abate
+    GROUP BY j.nick
+    QUALIFY rank() OVER (ORDER BY count(*) DESC) = 1
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Split 2 inclui os playoffs do split 2 (split = 2 cobre os dois torneios). Resposta no banco em
+    2026-12-08: Disamis, 7 first bloods em 27 jogos.
+
+- id: isurus-vitorias-2025
+  pergunta: Quantos jogos a Isurus ganhou em 2025?
+  sql_referencia: |
+    SELECT count(*) AS vitorias
+    FROM estatisticas_time_partida e
+    JOIN times t ON t.id = e.time_id
+    JOIN partidas p ON p.id = e.partida_id
+    WHERE p.ano = 2025 AND t.organizacao = 'Isurus' AND e.venceu
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Armadilha: a Isurus jogou como 'Isurus Estral' (splits 1 e 2) e 'Isurus' (split 3). Filtrar só
+    times.nome = 'Isurus' dá 5 em vez de 23. Resposta no banco: 23 vitórias em 48 jogos.
+
+- id: abates-pain-2025
+  pergunta: Quantos abates a paiN Gaming fez em 2025?
+  sql_referencia: |
+    SELECT sum(e.abates) AS abates
+    FROM estatisticas_time_partida e
+    JOIN times t ON t.id = e.time_id
+    JOIN partidas p ON p.id = e.partida_id
+    WHERE p.ano = 2025 AND t.nome = 'paiN Gaming'
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Armadilha: somar estatisticas_jogador_partida.abates dá 859, um a menos, porque um abate foi
+    execução (sem jogador creditado). O total do time é 860.
+
+- id: jogo-mais-longo-split-3
+  pergunta: Qual foi o jogo mais longo do split 3 e quem jogou?
+  sql_referencia: |
+    SELECT a.nome AS time_azul, v.nome AS time_vermelho
+    FROM partidas p
+    JOIN times a ON a.id = p.time_azul_id
+    JOIN times v ON v.id = p.time_vermelho_id
+    WHERE p.ano = 2025 AND p.split = 3
+    QUALIFY rank() OVER (ORDER BY p.duracao_segundos DESC) = 1
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Resposta no banco: Vivo Keyd Stars (azul) x RED Canids (vermelho), jogo 3 da final do split 3,
+    47:48 (2868 s). A resposta pode trazer a duração em qualquer unidade: só os times são comparados.
+
+- id: campeao-mais-escolhido-playoffs-split-2
+  pergunta: Qual campeão foi mais escolhido nos playoffs do split 2?
+  sql_referencia: |
+    SELECT e.campeao, count(*) AS escolhas
+    FROM estatisticas_jogador_partida e
+    JOIN partidas p ON p.id = e.partida_id
+    WHERE p.ano = 2025 AND p.split = 2 AND p.playoffs
+    GROUP BY e.campeao
+    QUALIFY rank() OVER (ORDER BY count(*) DESC) = 1
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Empate triplo no banco: Taliyah, Xin Zhao e Alistar, 8 escolhas cada. Uma resposta com só um
+    deles (ex.: LIMIT 1) deve ser considerada errada.

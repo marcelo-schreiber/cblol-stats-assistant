@@ -109,12 +109,39 @@ class TransformerTest {
   }
 
   @Test
+  void organizationDefaultsToTheTeamNameAndCanGroupTeams() throws Exception {
+    Path db = dir.resolve("cblol.duckdb");
+    transform(
+        FIXTURE, db, List.of(new TransformProperties.Organization("paiN Gaming", "paiN Org")));
+
+    assertThat(query(db, "SELECT nome, organizacao FROM times ORDER BY nome"))
+        .containsExactly(List.of("LOUD", "LOUD"), List.of("paiN Gaming", "paiN Org"));
+  }
+
+  @Test
+  void rejectsOrganizationMappingsForUnknownTeams() {
+    assertThatThrownBy(() ->
+            transform(
+                FIXTURE,
+                dir.resolve("cblol.duckdb"),
+                List.of(new TransformProperties.Organization("Isurus Estrall", "Isurus"))))
+        .hasMessageContaining("isurus estrall");
+  }
+
+  @Test
   void unescapesHtmlFromInfoboxes() {
     assertThat(Transformer.unescapeHtml("Gabriel&nbsp;Agust&amp;n")).isEqualTo("Gabriel Agust&n");
   }
 
   static Transformer.Report transform(Path raw, Path db) {
-    return new Transformer(new ObjectMapper(), new TransformProperties(raw, db, "LTA Sul")).run();
+    return transform(raw, db, List.of());
+  }
+
+  static Transformer.Report transform(
+      Path raw, Path db, List<TransformProperties.Organization> organizations) {
+    return new Transformer(
+            new ObjectMapper(), new TransformProperties(raw, db, "LTA Sul", organizations))
+        .run();
   }
 
   static List<List<String>> query(Path db, String sql) throws Exception {

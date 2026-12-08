@@ -8,3 +8,7 @@ transform:
   output: data/cblol.duckdb
   # Shown to the LLM as partidas.liga. In 2025 the Brazilian league ran as LTA South.
   liga: LTA Sul
+  # Same club under different Leaguepedia team pages (Teams.OrganizationPage is empty for them).
+  organizacoes:
+    - time: Isurus Estral
+      organizacao: Isurus
