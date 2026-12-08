@@ -36,7 +36,14 @@ class TransformerTest {
         .containsEntry("teams", 2L)
         .containsEntry("players", 10L)
         .containsEntry("team_game_stats", 2L)
-        .containsEntry("player_game_stats", 10L);
+        .containsEntry("player_game_stats", 10L)
+        .containsEntry("picks_bans", 20L)
+        // 28 kills, 15 epic monsters, 15 structures, 8 turret plates.
+        .containsEntry("game_events", 66L)
+        // 37 complete minutes (0 to 36) x 10 players; the last frame is the game end.
+        .containsEntry("player_frames", 370L)
+        // 316 purchases, 4 of them undone.
+        .containsEntry("item_purchases", 312L);
     assertThat(
             query(
                 db,
@@ -98,7 +105,7 @@ class TransformerTest {
 
   @Test
   void refusesToBuildWhenLeaguepediaAndRiotDisagree() throws Exception {
-    Path raw = copyFixture();
+    Path raw = copyFixture(dir);
     Path players = raw.resolve("cargo/scoreboard_players.json");
     Files.writeString(players, Files.readString(players).replace("\"K'Sante\"", "\"Aatrox\""));
 
@@ -161,7 +168,7 @@ class TransformerTest {
     }
   }
 
-  private Path copyFixture() throws IOException {
+  static Path copyFixture(Path dir) throws IOException {
     Path target = dir.resolve("raw");
     try (Stream<Path> files = Files.walk(FIXTURE)) {
       for (Path source : files.toList()) {

@@ -29,7 +29,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Builds {@code cblol.duckdb} from a raw snapshot. Deterministic: the same snapshot always gives
  * the same database. Every game is cross-checked between Leaguepedia and the Riot JSON (champion
- * per role, winner); a mismatch stops the build instead of producing wrong rows.
+ * per role, winner, draft) and between the Riot timeline and the match totals (see {@link
+ * TimelineRows}); a mismatch stops the build instead of producing wrong rows.
  */
 public final class Transformer {
 
@@ -59,7 +60,7 @@ public final class Transformer {
       Files.deleteIfExists(tmp.resolveSibling(tmp.getFileName() + ".wal"));
       Build build = new Build();
       Map<String, Long> counts;
-      try (DuckDbWriter db = new DuckDbWriter(tmp.toString(), json)) {
+      try (DuckDbWriter db = new DuckDbWriter(tmp.toString())) {
         db.runScript("/db/schema.sql");
         build.writeTo(db);
         counts = db.rowCounts();
@@ -89,6 +90,11 @@ public final class Transformer {
     private final List<Map<String, Object>> games = new ArrayList<>();
     private final List<Map<String, Object>> teamStats = new ArrayList<>();
     private final List<Map<String, Object>> playerStats = new ArrayList<>();
+    private final List<Map<String, Object>> picksBans = new ArrayList<>();
+    private final List<Map<String, Object>> gameEvents = new ArrayList<>();
+    private final List<Map<String, Object>> playerFrames = new ArrayList<>();
+    private final List<Map<String, Object>> itemPurchases = new ArrayList<>();
+    private final Map<String, Integer> championIdByLetters = new HashMap<>();
 
     void writeTo(DuckDbWriter db) {
       loadDataDragon();
@@ -102,6 +108,10 @@ public final class Transformer {
       db.insert("games", games);
       db.insert("team_game_stats", teamStats);
       db.insert("player_game_stats", playerStats);
+      db.insert("picks_bans", picksBans);
+      db.insert("game_events", gameEvents);
+      db.insert("player_frames", playerFrames);
+      db.insert("item_purchases", itemPurchases);
     }
 
     private void loadDataDragon() {
@@ -118,6 +128,7 @@ public final class Transformer {
         champion.path("tags").forEach(tag -> tags.add(tag.asText()));
         row.put("classes", tags);
         champions.put((Integer) row.get("id"), row);
+        championIdByLetters.put(letters((String) row.get("name")), (Integer) row.get("id"));
       }
       // Oldest to newest, so each item keeps its most recent name and price.
       for (String version : versions) {
@@ -241,6 +252,7 @@ public final class Transformer {
           index(raw.cargo("tournaments"), "OverviewPage");
       Map<String, Map<String, String>> series = index(raw.cargo("match_schedule"), "MatchId");
       Map<String, Map<String, String>> postgame = index(raw.cargo("postgame_metadata"), "GameId");
+      Map<String, Map<String, String>> drafts = index(raw.cargo("picks_and_bans"), "GameId");
       Map<String, List<Map<String, String>>> scoreboard =
           raw.cargo("scoreboard_players").stream()
               .collect(Collectors.groupingBy(row -> row.get("GameId")));
@@ -257,6 +269,7 @@ public final class Transformer {
               required(tournaments, game.get("OverviewPage"), "tournament"),
               series.get(game.get("MatchId")),
               required(scoreboard, gameId, "scoreboard players"),
+              required(drafts, gameId, "picks and bans"),
               raw.game(id),
               raw.timeline(id));
         } catch (RuntimeException e) {
@@ -271,6 +284,7 @@ public final class Transformer {
         Map<String, String> tournament,
         Map<String, String> serie,
         List<Map<String, String>> scoreboard,
+        Map<String, String> draft,
         JsonNode riot,
         JsonNode timeline) {
       int blue = teamId(game.get("Team1"), "Team1");
@@ -306,17 +320,58 @@ public final class Transformer {
       teamStats.add(teamRow(id, riot, 200, red, blue, dragons));
 
       JsonNode participants = riot.path("participants");
+      Map<Integer, TimelineRows.Participant> byParticipantId = new TreeMap<>();
+      Map<String, DraftRows.Played> played = new HashMap<>();
       for (Map<String, String> player : scoreboard) {
         int side = Integer.parseInt(player.get("Side"));
         int index = (side - 1) * 5 + Integer.parseInt(player.get("RoleNumber")) - 1;
-        playerStats.add(
+        Map<String, Object> stats =
             playerRow(
                 id,
                 player,
                 participants.path(index),
                 side == 1 ? blue : red,
-                side == 1 ? red : blue));
+                side == 1 ? red : blue);
+        playerStats.add(stats);
+        int playerId = (Integer) stats.get("player_id");
+        String role = (String) stats.get("role");
+        byParticipantId.put(
+            requiredInt(participants.path(index), "participantId"),
+            new TimelineRows.Participant(playerId, (Integer) stats.get("team_id"), role));
+        played.put(
+            side + "/" + role, new DraftRows.Played(playerId, (Integer) stats.get("champion_id")));
       }
+      if (byParticipantId.size() != 10) {
+        throw new IllegalStateException(
+            "Expected 10 participants, the scoreboard gives " + byParticipantId.size());
+      }
+
+      picksBans.addAll(
+          DraftRows.rows(
+              id,
+              draft,
+              List.of(game.get("Team1"), game.get("Team2")),
+              List.of(blue, red),
+              this::championIdByName,
+              championId -> (String) champions.get(championId).get("name"),
+              played));
+
+      TimelineRows rows =
+          new TimelineRows(id, byParticipantId, Map.of(100, blue, 200, red)).read(timeline, riot);
+      if (rows.unmatchedUndos > 0) {
+        warn("Game %s: %d purchase undos without a purchase".formatted(id, rows.unmatchedUndos));
+      }
+      gameEvents.addAll(rows.events);
+      playerFrames.addAll(rows.frames);
+      itemPurchases.addAll(rows.purchases);
+    }
+
+    private Integer championIdByName(String name) {
+      Integer championId = championIdByLetters.get(letters(name));
+      if (championId == null) {
+        throw new IllegalStateException("Unknown champion " + name);
+      }
+      return championId;
     }
 
     private Map<String, Object> teamRow(
@@ -509,7 +564,7 @@ public final class Transformer {
     throw new IllegalStateException("Riot JSON has no team " + teamId);
   }
 
-  private static String role(String leaguepediaRole) {
+  static String role(String leaguepediaRole) {
     String role = ROLES.get(leaguepediaRole);
     if (role == null) {
       throw new IllegalStateException("Unknown role " + leaguepediaRole);
@@ -517,7 +572,7 @@ public final class Transformer {
     return role;
   }
 
-  private static int requiredInt(JsonNode node, String field) {
+  static int requiredInt(JsonNode node, String field) {
     JsonNode value = node.path(field);
     if (!value.isNumber()) {
       throw new IllegalStateException("Missing numeric field " + field);

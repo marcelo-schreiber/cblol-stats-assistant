@@ -105,6 +105,106 @@
   }
  },
  "data": {
+  "1001": {
+   "name": "Botas",
+   "description": "<mainText><stats><attention>25</attention> de Velocidade de Movimento</stats><br><br></mainText>",
+   "colloq": ";boot",
+   "plaintext": "Aumenta levemente a Velocidade de Movimento",
+   "into": [
+    "3005",
+    "3047",
+    "3006",
+    "3009",
+    "3010",
+    "3020",
+    "3111",
+    "3117",
+    "3158"
+   ],
+   "image": {
+    "full": "1001.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 300,
+    "purchasable": true,
+    "total": 300,
+    "sell": 210
+   },
+   "tags": [
+    "Boots"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMovementSpeedMod": 25
+   }
+  },
+  "1011": {
+   "name": "Cinto do Gigante",
+   "description": "<mainText><stats><attention>350</attention> de Vida</stats><br><br></mainText>",
+   "colloq": ";giant;belt",
+   "plaintext": "Aumenta drasticamente a Vida",
+   "from": [
+    "1028"
+   ],
+   "into": [
+    "4637",
+    "3084",
+    "2502",
+    "3083",
+    "3116",
+    "3119",
+    "3143",
+    "323119",
+    "3748",
+    "6665",
+    "6609",
+    "6667",
+    "8001"
+   ],
+   "image": {
+    "full": "1011.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 900,
+    "sell": 630
+   },
+   "tags": [
+    "Health"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 350
+   },
+   "depth": 2
+  },
   "1018": {
    "name": "Capa da Agilidade",
    "description": "<mainText><stats><attention>15%</attention> de Chance de Acerto Crítico</stats><br><br></mainText>",
@@ -212,6 +312,57 @@
     "FlatHPPoolMod": 150
    }
   },
+  "1029": {
+   "name": "Couraça de Pano",
+   "description": "<mainText><stats><attention>15</attention> de Armadura</stats><br><br></mainText>",
+   "colloq": ";cloth;armor;cloth armor",
+   "plaintext": "Aumenta levemente a Armadura",
+   "into": [
+    "2421",
+    "2420",
+    "1031",
+    "323190",
+    "2019",
+    "3193",
+    "3047",
+    "3024",
+    "3050",
+    "3023",
+    "3076",
+    "3082",
+    "3105",
+    "3190"
+   ],
+   "image": {
+    "full": "1029.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 384,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 300,
+    "purchasable": true,
+    "total": 300,
+    "sell": 210
+   },
+   "tags": [
+    "Armor"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatArmorMod": 15
+   }
+  },
   "1031": {
    "name": "Cota de Malha",
    "description": "<mainText><stats><attention>40</attention> de Armadura</stats><br><br></mainText>",
@@ -263,6 +414,174 @@
    },
    "depth": 2
   },
+  "1033": {
+   "name": "Manto Anula-Magia",
+   "description": "<mainText><stats><attention>20</attention> de Resistência Mágica</stats><br><br></mainText>",
+   "colloq": ";null;mantle;null-magic",
+   "plaintext": "Aumenta levemente a Resistência Mágica",
+   "into": [
+    "1057",
+    "3140",
+    "323190",
+    "3193",
+    "3050",
+    "3001",
+    "3155",
+    "3211",
+    "3105",
+    "3111",
+    "3190",
+    "4632"
+   ],
+   "image": {
+    "full": "1033.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 0,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 280
+   },
+   "tags": [
+    "SpellBlock"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatSpellBlockMod": 20
+   }
+  },
+  "1036": {
+   "name": "Espada Longa",
+   "description": "<mainText><stats><attention>10</attention> de Dano de Ataque</stats><br><br></mainText>",
+   "colloq": ";long sword;long;sword",
+   "plaintext": "Aumenta levemente o Dano de Ataque",
+   "into": [
+    "2015",
+    "1053",
+    "6701",
+    "2019",
+    "2021",
+    "6670",
+    "3133",
+    "323004",
+    "3142",
+    "3004",
+    "3032",
+    "3035",
+    "3044",
+    "3051",
+    "3155",
+    "4003",
+    "6690",
+    "3077",
+    "3123",
+    "3134",
+    "6699",
+    "6671",
+    "6692"
+   ],
+   "image": {
+    "full": "1036.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 96,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 350,
+    "purchasable": true,
+    "total": 350,
+    "sell": 245
+   },
+   "tags": [
+    "Damage",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 10
+   }
+  },
+  "1037": {
+   "name": "Picareta",
+   "description": "<mainText><stats><attention>25</attention> de Dano de Ataque</stats><br><br></mainText>",
+   "colloq": ";pickaxe",
+   "plaintext": "Aumenta moderadamente o Dano de Ataque",
+   "into": [
+    "3071",
+    "6333",
+    "2020",
+    "3031",
+    "6701",
+    "3153",
+    "3039",
+    "3053",
+    "3508",
+    "3072",
+    "3087",
+    "3124",
+    "3181",
+    "3139",
+    "3161",
+    "6029",
+    "6035",
+    "6673",
+    "6676",
+    "6692",
+    "6695"
+   ],
+   "image": {
+    "full": "1037.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 875,
+    "purchasable": true,
+    "total": 875,
+    "sell": 613
+   },
+   "tags": [
+    "Damage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 25
+   }
+  },
   "1038": {
    "name": "Espada G. p. C.",
    "description": "<mainText><stats><attention>40</attention> de Dano de Ataque</stats><br><br></mainText>",
@@ -306,6 +625,331 @@
    "stats": {
     "FlatPhysicalDamageMod": 40
    }
+  },
+  "1042": {
+   "name": "Adaga",
+   "description": "<mainText><stats><attention>10%</attention> de Velocidade de Ataque</stats><br><br></mainText>",
+   "colloq": ";dagger",
+   "plaintext": "Aumenta levemente a Velocidade de Ataque",
+   "into": [
+    "1043",
+    "3086",
+    "3006",
+    "3046",
+    "3051",
+    "3073",
+    "3131",
+    "3144",
+    "6631",
+    "6675",
+    "6677"
+   ],
+   "image": {
+    "full": "1042.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 336,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 250,
+    "sell": 175
+   },
+   "tags": [
+    "AttackSpeed"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "PercentAttackSpeedMod": 0.1
+   }
+  },
+  "1043": {
+   "name": "Arco Recurvo",
+   "description": "<mainText><stats><attention>15%</attention> de Velocidade de Ataque</stats><br><br><passive>Ferroada</passive><br>Os ataques causam <physicalDamage>15 de Dano Físico adicional</physicalDamage> <OnHit>ao contato</OnHit>.</mainText>",
+   "colloq": ";recurve;bow",
+   "plaintext": "Aumenta drasticamente a Velocidade de Ataque",
+   "from": [
+    "1042"
+   ],
+   "into": [
+    "3115",
+    "6672",
+    "3091",
+    "3153",
+    "3124",
+    "3302"
+   ],
+   "image": {
+    "full": "1043.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 384,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 700,
+    "sell": 490
+   },
+   "tags": [
+    "AttackSpeed",
+    "OnHit"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "PercentAttackSpeedMod": 0.15
+   },
+   "depth": 2
+  },
+  "1052": {
+   "name": "Tomo Amplificador",
+   "description": "<mainText><stats><attention>20</attention> de Poder de Habilidade</stats><br><br></mainText>",
+   "colloq": ";amptome;tome",
+   "plaintext": "Aumenta levemente o Poder de Habilidade",
+   "into": [
+    "2421",
+    "2420",
+    "3145",
+    "4642",
+    "4637",
+    "4628",
+    "3916",
+    "6656",
+    "3113",
+    "324005",
+    "3147",
+    "3802",
+    "2508",
+    "326616",
+    "3108",
+    "3116",
+    "3124",
+    "323504",
+    "4630",
+    "4635",
+    "4632",
+    "4644"
+   ],
+   "image": {
+    "full": "1052.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 432,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 280
+   },
+   "tags": [
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 20
+   }
+  },
+  "1054": {
+   "name": "Escudo de Doran",
+   "description": "<mainText><stats><attention>110</attention> de Vida</stats><br><br><passive>Foco Definitivo</passive><br>Restaura <healing>4 de Vida</healing> a cada 5s. <br>Após sofrer dano de um Campeão, restaura <healing>Vida</healing> ao longo de 8s.<br><br><passive>Ajudinha</passive><br>Ataques causam <physicalDamage>5 de Dano Físico adicional</physicalDamage> a tropas.</mainText>",
+   "colloq": ";dshield",
+   "plaintext": "Bom item iniciante defensivo",
+   "image": {
+    "full": "1054.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 48,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Health",
+    "HealthRegen",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 110,
+    "FlatHPRegenMod": 0.8
+   },
+   "effect": {
+    "Effect1Amount": "8",
+    "Effect2Amount": "5",
+    "Effect3Amount": "45",
+    "Effect4Amount": "0.66"
+   }
+  },
+  "1055": {
+   "name": "Lâmina de Doran",
+   "description": "<mainText><stats><attention>10</attention> de Dano de Ataque<br><attention>80</attention> de Vida<br><attention>3%</attention> de Roubo de Vida</stats><br><br></mainText>",
+   "colloq": ";dblade",
+   "plaintext": "Bom item iniciante para atacantes",
+   "image": {
+    "full": "1055.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 96,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Health",
+    "Damage",
+    "SpellVamp",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 80,
+    "FlatPhysicalDamageMod": 10,
+    "PercentLifeStealMod": 0.03
+   }
+  },
+  "1056": {
+   "name": "Anel de Doran",
+   "description": "<mainText><stats><attention>18</attention> de Poder de Habilidade<br><attention>90</attention> de Vida</stats><br><br><passive>Restauração</passive><br>Restaura <scaleMana>1.25 de Mana</scaleMana> a cada segundo. Caso você não possa receber Mana, restaura <scaleHealth>0.55 de Vida</scaleHealth>.<br><br><passive>Ajudinha</passive><br>Os ataques causam <physicalDamage>5 de Dano Físico</physicalDamage> adicional a tropas.</mainText>",
+   "colloq": ";dring",
+   "plaintext": "Bom item iniciante para conjuradores",
+   "image": {
+    "full": "1056.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 160
+   },
+   "tags": [
+    "Health",
+    "Lane",
+    "ManaRegen",
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 90,
+    "FlatMagicDamageMod": 18
+   }
+  },
+  "1057": {
+   "name": "Capa Negatron",
+   "description": "<mainText><stats><attention>45</attention> de Resistência Mágica</stats><br><br></mainText>",
+   "colloq": ";cloak;negatron cloak;",
+   "plaintext": "Aumenta moderadamente a Resistência Mágica",
+   "from": [
+    "1033"
+   ],
+   "into": [
+    "3091",
+    "2504",
+    "328020",
+    "6665",
+    "4401",
+    "8020"
+   ],
+   "image": {
+    "full": "1057.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 192,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 850,
+    "sell": 595
+   },
+   "tags": [
+    "SpellBlock"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatSpellBlockMod": 45
+   },
+   "depth": 2
   },
   "1058": {
    "name": "Bastão Desnecessariamente Grande",
@@ -351,6 +995,116 @@
    "stats": {
     "FlatMagicDamageMod": 65
    }
+  },
+  "1101": {
+   "name": "Filhote de Garrabrasa",
+   "description": "<mainText><stats></stats><br><br><passive>Companheiros da Selva</passive><br>Invoca um <font color='#DD2E2E'>Garrabrasa</font> para ajudar você contra monstros.<br><br><passive>Arranhão do Garrabrasa</passive><br>O companheiro cresce conforme você caça mais monstros, fortalecendo seu <spellName>Golpear</spellName>. Ao crescer completamente, ele imbui esporadicamente seu próximo Ataque ou Habilidade para queimar inimigos e causar <status>Lentidão</status> a eles. Abater monstros grandes ativa esse efeito imediatamente.</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "image": {
+    "full": "1101.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 384,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
+  },
+  "1102": {
+   "name": "Cria de Andabrisas",
+   "description": "<mainText><stats></stats><br><br><passive>Companheiros da Selva</passive><br>Invoca um <font color='#38A8E8'>Andabrisas</font> para ajudar você contra monstros.<br><br><passive>Marcha do Andabrisas</passive><br>O companheiro cresce conforme você caça mais monstros, fortalecendo seu <spellName>Golpear</spellName>. Ao crescer completamente, ele concede <speed>Velocidade de Movimento</speed> ao entrar em um arbusto, que aumenta ao abater monstros grandes.</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "image": {
+    "full": "1102.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 432,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "effect": {
+    "Effect1Amount": "60",
+    "Effect2Amount": "25",
+    "Effect3Amount": "5",
+    "Effect4Amount": "8"
+   }
+  },
+  "2003": {
+   "name": "Poção de Vida",
+   "description": "<mainText><stats></stats><br><br><active>Consumir</active><br>Restaura <healing>120 de Vida</healing> ao longo de 15s.</mainText>",
+   "colloq": ";pot;potion;health potion",
+   "plaintext": "Consuma para restaurar Vida ao longo do tempo",
+   "stacks": 5,
+   "consumed": true,
+   "image": {
+    "full": "2003.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 288,
+    "y": 240,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 50,
+    "purchasable": true,
+    "total": 50,
+    "sell": 20
+   },
+   "tags": [
+    "HealthRegen",
+    "Consumable",
+    "Lane",
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
   },
   "2019": {
    "name": "Sigilo de Aço",
@@ -400,6 +1154,143 @@
    },
    "depth": 2
   },
+  "2021": {
+   "name": "Tunelizador",
+   "description": "<mainText><stats><attention>15</attention> de Dano de Ataque<br><attention>250</attention> de Vida</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1036",
+    "1028"
+   ],
+   "into": [
+    "2501",
+    "3053",
+    "3073",
+    "3814",
+    "3181",
+    "3161",
+    "3748",
+    "6610"
+   ],
+   "image": {
+    "full": "2021.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 48,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 1150,
+    "sell": 805
+   },
+   "tags": [
+    "Health",
+    "Damage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 250,
+    "FlatPhysicalDamageMod": 15
+   },
+   "depth": 2
+  },
+  "2022": {
+   "name": "Partícula Brilhante",
+   "description": "<mainText><stats><attention>5</attention> de Aceleração de Habilidade</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "into": [
+    "2020",
+    "4642",
+    "3024",
+    "3133",
+    "3802",
+    "3057",
+    "3067",
+    "3108",
+    "3158",
+    "6660"
+   ],
+   "image": {
+    "full": "2022.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 96,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 250,
+    "sell": 175
+   },
+   "tags": [
+    "CooldownReduction"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
+  },
+  "2031": {
+   "name": "Poção com Refil",
+   "description": "<mainText><stats></stats><br><br><active>Ativo</active> (2 cargas)<br>Restaura <healing>100 de Vida</healing> ao longo de 12s. <br>Recarrega ao visitar a loja.</mainText>",
+   "colloq": ";refillable potion;",
+   "plaintext": "Restaura Vida ao longo do tempo. Recarrega na loja",
+   "into": [
+    "2033"
+   ],
+   "image": {
+    "full": "2031.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 150,
+    "purchasable": true,
+    "total": 150,
+    "sell": 60
+   },
+   "tags": [
+    "HealthRegen",
+    "Consumable",
+    "Active",
+    "Lane",
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
+  },
   "2055": {
    "name": "Sentinela de Controle",
    "description": "<mainText><stats></stats><br><br><active>Consumir</active><br>Posiciona uma Sentinela de Controle que concede visão e revela Sentinelas Invisíveis inimigas, armadilhas e inimigos <keywordStealth>Camuflados</keywordStealth>.</mainText>",
@@ -442,6 +1333,105 @@
     "Effect1Amount": "1",
     "Effect2Amount": "2"
    }
+  },
+  "2139": {
+   "name": "Elixir da Feitiçaria",
+   "description": "<mainText><stats></stats><br><br><active>Consumir</active><br>Concede <scaleAP>50 de Poder de Habilidade</scaleAP> e <scaleMana>15% de Regeneração de Mana</scaleMana> por 3min. Enquanto ativo, causar dano a um Campeão ou torre causa <trueDamage>25 de Dano Verdadeiro</trueDamage> adicional (5s contra Campeões).</mainText>",
+   "colloq": ";blue;azul",
+   "plaintext": "Temporariamente concede Poder de Habilidade e dano adicional a Campeões e torres",
+   "consumed": true,
+   "consumeOnFull": true,
+   "image": {
+    "full": "2139.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 336,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 500,
+    "sell": 200
+   },
+   "tags": [
+    "Consumable",
+    "ManaRegen",
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "effect": {
+    "Effect1Amount": "50",
+    "Effect2Amount": "50",
+    "Effect3Amount": "25",
+    "Effect4Amount": "3",
+    "Effect5Amount": "5",
+    "Effect6Amount": "3",
+    "Effect7Amount": "0",
+    "Effect8Amount": "9"
+   }
+  },
+  "2420": {
+   "name": "Armaguarda da Caçadora",
+   "description": "<mainText><stats><attention>40</attention> de Poder de Habilidade<br><attention>25</attention> de Armadura</stats><br><br><active>Tempo Paralisado</active> (uso único)<br>Entra em <keyword>Estase</keyword> por 2.5s.</mainText>",
+   "colloq": ";zhg;zonyas",
+   "plaintext": "Ative para ficar invencível, mas incapaz de realizar qualquer ação",
+   "from": [
+    "1052",
+    "1029",
+    "1052"
+   ],
+   "into": [
+    "3157",
+    "4003"
+   ],
+   "image": {
+    "full": "2420.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 0,
+    "y": 192,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 1600,
+    "sell": 640
+   },
+   "tags": [
+    "Armor",
+    "SpellDamage",
+    "Active"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 40,
+    "FlatArmorMod": 25
+   },
+   "effect": {
+    "Effect1Amount": "0",
+    "Effect2Amount": "2.5"
+   },
+   "depth": 2
   },
   "2421": {
    "name": "Armaguarda Despedaçada",
@@ -583,6 +1573,95 @@
    },
    "depth": 3
   },
+  "2508": {
+   "name": "Cinzas do Destino",
+   "description": "<mainText><stats><attention>30</attention> de Poder de Habilidade</stats><br><br><passive>Inflamar</passive><br>Habilidades de dano causam <magicDamage>15 de Dano Mágico adicional</magicDamage> ao longo de 3s.<br>Causa <magicDamage>45 de Dano Mágico adicional</magicDamage> contra monstros.</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1052"
+   ],
+   "into": [
+    "2503",
+    "6653"
+   ],
+   "image": {
+    "full": "2508.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 336,
+    "y": 192,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 900,
+    "sell": 630
+   },
+   "tags": [
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 30
+   },
+   "depth": 2
+  },
+  "3004": {
+   "name": "Manamune",
+   "description": "<mainText><stats><attention>35</attention> de Dano de Ataque<br><attention>500</attention> de Mana<br><attention>15</attention> de Aceleração de Habilidade</stats><br><br><passive>Fascínio</passive><br>Recebe <scaleAD>0 de Dano de Ataque adicional</scaleAD>.<br><br><passive>Fluxo de Mana</passive> (8s, máximo de 4 cargas)<br>Acertar Ataques e Habilidades concede <scaleMana>3 de Mana máximo</scaleMana> (o valor dobra contra Campeões).<br>Transforma-se em <rarityLegendary>Muramana</rarityLegendary> com <scaleMana>360 de Mana máximo</scaleMana>.</mainText>",
+   "colloq": "",
+   "plaintext": "Aumenta o Dano de Ataque com base na Mana máxima",
+   "from": [
+    "3070",
+    "3133",
+    "1036"
+   ],
+   "image": {
+    "full": "3004.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 48,
+    "y": 240,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 1100,
+    "purchasable": true,
+    "total": 2900,
+    "sell": 2030
+   },
+   "tags": [
+    "Damage",
+    "Mana",
+    "CooldownReduction",
+    "OnHit",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMPPoolMod": 500,
+    "FlatPhysicalDamageMod": 35
+   },
+   "depth": 3
+  },
   "3020": {
    "name": "Sapatos do Feiticeiro",
    "description": "<mainText><stats><attention>12</attention> de Penetração Mágica<br><attention>45</attention> de Velocidade de Movimento</stats><br><br></mainText>",
@@ -623,6 +1702,52 @@
    },
    "stats": {
     "FlatMovementSpeedMod": 45
+   },
+   "depth": 2
+  },
+  "3035": {
+   "name": "Último Sussurro",
+   "description": "<mainText><stats><attention>20</attention> de Dano de Ataque<br><attention>18%</attention> de Penetração de Armadura</stats><br><br></mainText>",
+   "colloq": ";lw;last whisper",
+   "plaintext": "Supera inimigos que têm muita Armadura",
+   "from": [
+    "1036",
+    "1036"
+   ],
+   "into": [
+    "3033",
+    "3036",
+    "6694"
+   ],
+   "image": {
+    "full": "3035.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 288,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 750,
+    "purchasable": true,
+    "total": 1450,
+    "sell": 1015
+   },
+   "tags": [
+    "ArmorPenetration",
+    "Damage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20
    },
    "depth": 2
   },
@@ -868,6 +1993,54 @@
    },
    "depth": 3
   },
+  "3051": {
+   "name": "Machado Termestre",
+   "description": "<mainText><stats><attention>20</attention> de Dano de Ataque<br><attention>20%</attention> de Velocidade de Ataque</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1036",
+    "1042",
+    "1036"
+   ],
+   "into": [
+    "3078",
+    "6672",
+    "3302"
+   ],
+   "image": {
+    "full": "3051.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 288,
+    "y": 336,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 1200,
+    "sell": 840
+   },
+   "tags": [
+    "Damage",
+    "AttackSpeed"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20,
+    "PercentAttackSpeedMod": 0.2
+   },
+   "depth": 2
+  },
   "3053": {
    "name": "Sinal de Sterak",
    "description": "<mainText><stats><attention>400</attention> de Vida<br><attention>20%</attention> de Tenacidade</stats><br><br><passive>Garras Caçadoras</passive><br>Recebe <scaleAD>Dano de Ataque adicional</scaleAD>.<br><br><passive>Salva-Vidas</passive><br>Ao sofrer dano que reduziria sua Vida a menos de 30%, concede um <shield>Escudo que decai</shield> por 4.5s.</mainText>",
@@ -910,6 +2083,50 @@
     "FlatHPPoolMod": 400
    },
    "depth": 3
+  },
+  "3057": {
+   "name": "Fulgor",
+   "description": "<mainText><stats><attention>10</attention> de Aceleração de Habilidade</stats><br><br><passive>Lâmina Arcana</passive><br>Após usar uma Habilidade, seu próximo Ataque causa <physicalDamage>Dano Físico adicional</physicalDamage> <OnHit>ao contato</OnHit>.<br></mainText>",
+   "colloq": ";sheen",
+   "plaintext": "Concede um efeito ao ataque básico feito após uma conjuração",
+   "from": [
+    "2022"
+   ],
+   "into": [
+    "3078",
+    "3100",
+    "6632",
+    "6662"
+   ],
+   "image": {
+    "full": "3057.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 384,
+    "y": 336,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 650,
+    "purchasable": true,
+    "total": 900,
+    "sell": 630
+   },
+   "tags": [
+    "OnHit",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "depth": 2
   },
   "3067": {
    "name": "Gema Ardente",
@@ -980,6 +2197,94 @@
    },
    "stats": {
     "FlatHPPoolMod": 200
+   },
+   "depth": 2
+  },
+  "3070": {
+   "name": "Lágrima da Deusa",
+   "description": "<mainText><stats><attention>240</attention> de Mana</stats><br><br><passive>Fluxo de Mana</passive> (8s, máximo de 4 cargas)<br>Acertar Habilidades concede <scaleMana>3 de Mana máximo</scaleMana> (o valor dobra contra Campeões), até <scaleMana>360</scaleMana>.<br><br><passive>Ajudinha</passive><br>Os ataques causam <physicalDamage>5 de Dano Físico</physicalDamage> adicional a tropas.</mainText>",
+   "colloq": "",
+   "plaintext": "Aumenta a Mana máxima conforme ela é gasta",
+   "into": [
+    "3003",
+    "3004",
+    "3119"
+   ],
+   "image": {
+    "full": "3070.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 144,
+    "y": 384,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 280
+   },
+   "tags": [
+    "Mana",
+    "ManaRegen"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMPPoolMod": 240
+   }
+  },
+  "3077": {
+   "name": "Tiamat",
+   "description": "<mainText><stats><attention>20</attention> de Dano de Ataque</stats><br><br><passive>Fenda</passive><br>Ataques causam <physicalDamage>Dano Físico</physicalDamage> a inimigos próximos.<br><active>Crescente</active><br>Causa <physicalDamage>Dano Físico</physicalDamage> a inimigos ao seu redor.</mainText>",
+   "colloq": ";tiamat",
+   "plaintext": "Ataques corpo a corpo atingem inimigos próximos",
+   "from": [
+    "1036",
+    "1036"
+   ],
+   "into": [
+    "3074",
+    "3748",
+    "6698",
+    "6631"
+   ],
+   "image": {
+    "full": "3077.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 0,
+    "y": 432,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 1200,
+    "sell": 840
+   },
+   "tags": [
+    "Damage",
+    "OnHit"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20
    },
    "depth": 2
   },
@@ -1218,6 +2523,67 @@
    },
    "depth": 2
   },
+  "3108": {
+   "name": "Códex Demoníaco",
+   "description": "<mainText><stats><attention>25</attention> de Poder de Habilidade<br><attention>10</attention> de Aceleração de Habilidade</stats><br><br></mainText>",
+   "colloq": ";fiendish;codex",
+   "plaintext": "Aumenta o Poder de Habilidade e a Redução do Tempo de Recarga",
+   "from": [
+    "1052",
+    "2022"
+   ],
+   "into": [
+    "4633",
+    "4636",
+    "4628",
+    "3115",
+    "323003",
+    "4629",
+    "324005",
+    "4005",
+    "3003",
+    "6616",
+    "326616",
+    "3128",
+    "3137",
+    "8010"
+   ],
+   "image": {
+    "full": "3108.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 288,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 200,
+    "purchasable": true,
+    "total": 850,
+    "sell": 595
+   },
+   "tags": [
+    "SpellDamage",
+    "CooldownReduction",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 25
+   },
+   "effect": {
+    "Effect1Amount": "-0.1"
+   },
+   "depth": 2
+  },
   "3109": {
    "name": "Juramento do Cavaleiro",
    "description": "<mainText><stats><attention>200</attention> de Vida<br><attention>40</attention> de Armadura<br><attention>10</attention> de Aceleração de Habilidade<br><attention>100%</attention> de Regeneração de Vida base</stats><br><br><passive>Sacrifício</passive><br>Enquanto seu aliado <attention>Digno</attention> estiver próximo, você sofre 12% do dano sofrido por ele e se <healing>cura em 10%</healing> do dano causado por ele a Campeões.<active>Pacto</active> (0s)<br>Designa um aliado como <attention>Digno</attention>.</mainText>",
@@ -1309,6 +2675,164 @@
    "stats": {
     "FlatSpellBlockMod": 20,
     "FlatMovementSpeedMod": 45
+   },
+   "depth": 2
+  },
+  "3133": {
+   "name": "Martelo de Guerra de Caulfield",
+   "description": "<mainText><stats><attention>20</attention> de Dano de Ataque<br><attention>10</attention> de Aceleração de Habilidade</stats><br><br></mainText>",
+   "colloq": ";caufield's warhammer",
+   "plaintext": "Dano de Ataque e Redução do Tempo de Recarga",
+   "stacks": 0,
+   "from": [
+    "1036",
+    "2022",
+    "1036"
+   ],
+   "into": [
+    "6333",
+    "126697",
+    "323004",
+    "3156",
+    "6693",
+    "6697",
+    "4402",
+    "3004",
+    "3508",
+    "3074",
+    "3179",
+    "6691",
+    "6609",
+    "6610",
+    "6632",
+    "6692",
+    "6694",
+    "6696"
+   ],
+   "image": {
+    "full": "3133.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 144,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 100,
+    "purchasable": true,
+    "total": 1050,
+    "sell": 735
+   },
+   "tags": [
+    "Damage",
+    "CooldownReduction",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20
+   },
+   "depth": 2
+  },
+  "3145": {
+   "name": "Alternador Hextec",
+   "description": "<mainText><stats><attention>45</attention> de Poder de Habilidade</stats><br><br><passive>Entusiasmo</passive><br>Causar dano a um Campeão causa <magicDamage>Dano Mágico adicional</magicDamage>.</mainText>",
+   "colloq": ";hextech revolver",
+   "plaintext": "Aumenta o Poder de Habilidade. Causa Dano Mágico adicional periodicamente ao atacar",
+   "from": [
+    "1052",
+    "1052"
+   ],
+   "into": [
+    "4646",
+    "4636",
+    "4645",
+    "6655",
+    "3152"
+   ],
+   "image": {
+    "full": "3145.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 96,
+    "y": 144,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 300,
+    "purchasable": true,
+    "total": 1100,
+    "sell": 770
+   },
+   "tags": [
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 45
+   },
+   "depth": 2
+  },
+  "3147": {
+   "name": "Máscara Assustadora",
+   "description": "<mainText><stats><attention>30</attention> de Poder de Habilidade<br><attention>200</attention> de Vida</stats><br><br><passive>Loucura</passive><br>Para cada segundo em combate contra Campeões inimigos, causa 2% de dano adicional, com limite de 6%. </mainText>",
+   "colloq": ";lethality;letalidade;duskblade",
+   "plaintext": "Causa Dano Físico adicional ao emboscar inimigos",
+   "from": [
+    "1052",
+    "1028"
+   ],
+   "into": [
+    "4633",
+    "8010",
+    "6653"
+   ],
+   "image": {
+    "full": "3147.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 192,
+    "y": 144,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 1300,
+    "sell": 910
+   },
+   "tags": [
+    "Health",
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 200,
+    "FlatMagicDamageMod": 30
    },
    "depth": 2
   },
@@ -1490,6 +3014,102 @@
    },
    "depth": 3
   },
+  "3211": {
+   "name": "Capuz do Espectro",
+   "description": "<mainText><stats><attention>200</attention> de Vida<br><attention>35</attention> de Resistência Mágica<br><attention>100%</attention> de Regeneração de Vida base</stats><br><br></mainText>",
+   "colloq": ";hat;chapeu;chapéu;spectre's cowl",
+   "plaintext": "Aprimora a defesa e concede regeneração ao receber dano",
+   "from": [
+    "1028",
+    "1033",
+    "1006"
+   ],
+   "into": [
+    "2504",
+    "3065",
+    "6664"
+   ],
+   "image": {
+    "full": "3211.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 288,
+    "y": 240,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 150,
+    "purchasable": true,
+    "total": 1250,
+    "sell": 875
+   },
+   "tags": [
+    "Health",
+    "HealthRegen",
+    "SpellBlock"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatSpellBlockMod": 35,
+    "FlatHPPoolMod": 200
+   },
+   "depth": 2
+  },
+  "3340": {
+   "name": "Sentinela Invisível",
+   "description": "<mainText><stats></stats><br><br><active>Ativo</active> (<scaleLevel>210s - 120s</scaleLevel>, máximo de 2 cargas)<br>Posiciona uma <keyword>Sentinela Invisível</keyword> que concede visão por <scaleLevel>90s - 120s</scaleLevel>.</mainText>",
+   "colloq": "amarelo; totem; amuleto;warding totem",
+   "plaintext": "Periodicamente posiciona uma Sentinela Invisível",
+   "image": {
+    "full": "3340.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 48,
+    "y": 384,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 0,
+    "purchasable": true,
+    "total": 0,
+    "sell": 0
+   },
+   "tags": [
+    "Active",
+    "Jungle",
+    "Lane",
+    "Trinket",
+    "Vision"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "effect": {
+    "Effect1Amount": "90",
+    "Effect2Amount": "0",
+    "Effect3Amount": "120",
+    "Effect4Amount": "0",
+    "Effect5Amount": "2",
+    "Effect6Amount": "9",
+    "Effect7Amount": "30",
+    "Effect8Amount": "120"
+   }
+  },
   "3363": {
    "name": "Alteração Vidente",
    "description": "<mainText><stats></stats><br><br><active>Ativo</active> (<scaleLevel>198s - 99s</scaleLevel>)<br>Revela uma área distante por 2s e deixa uma Sentinela que expira ao avistar um Campeão inimigo.</mainText>",
@@ -1586,6 +3206,149 @@
     "Effect7Amount": "30",
     "Effect8Amount": "120",
     "Effect9Amount": "60"
+   }
+  },
+  "3801": {
+   "name": "Braçadeira Cristalina",
+   "description": "<mainText><stats><attention>200</attention> de Vida<br><attention>100%</attention> de Regeneração de Vida base</stats><br><br></mainText>",
+   "colloq": ";Crystalline Bracer",
+   "plaintext": "Concede Vida e Regeneração de Vida",
+   "from": [
+    "1028",
+    "1006"
+   ],
+   "into": [
+    "3084",
+    "3083"
+   ],
+   "image": {
+    "full": "3801.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 240,
+    "y": 432,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 100,
+    "purchasable": true,
+    "total": 800,
+    "sell": 560
+   },
+   "tags": [
+    "Health",
+    "HealthRegen"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 200
+   },
+   "depth": 2
+  },
+  "3802": {
+   "name": "Capítulo Perdido",
+   "description": "<mainText><stats><attention>40</attention> de Poder de Habilidade<br><attention>300</attention> de Mana<br><attention>10</attention> de Aceleração de Habilidade</stats><br><br><passive>Iluminar</passive><br>Subir de nível restaura <scaleMana>20% do Mana máximo</scaleMana> ao longo de 3s.</mainText>",
+   "colloq": ";duskblade;draktharr;lost chapter;",
+   "plaintext": "Restaura Mana ao subir de nível",
+   "from": [
+    "1052",
+    "1027",
+    "2022"
+   ],
+   "into": [
+    "6656",
+    "323003",
+    "3003",
+    "6655",
+    "2503",
+    "3118",
+    "4644"
+   ],
+   "image": {
+    "full": "3802.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 288,
+    "y": 432,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 1200,
+    "sell": 840
+   },
+   "tags": [
+    "SpellDamage",
+    "Mana",
+    "ManaRegen",
+    "CooldownReduction",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMPPoolMod": 300,
+    "FlatMagicDamageMod": 40
+   },
+   "depth": 2
+  },
+  "3865": {
+   "name": "Atlas Mundial",
+   "description": "",
+   "colloq": "",
+   "plaintext": "",
+   "image": {
+    "full": "3865.png",
+    "sprite": "item4.png",
+    "group": "item",
+    "x": 48,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 160
+   },
+   "tags": [
+    "Health",
+    "SpellDamage",
+    "ManaRegen",
+    "Vision",
+    "GoldPer",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": false,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 30
+   },
+   "effect": {
+    "Effect1Amount": "3"
    }
   },
   "3869": {
@@ -2039,6 +3802,53 @@
     "FlatArmorMod": 45
    },
    "depth": 3
+  },
+  "6670": {
+   "name": "Aljava Vespertina",
+   "description": "<mainText><stats><attention>15</attention> de Dano de Ataque<br><attention>20%</attention> de Chance de Acerto Crítico</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1036",
+    "1018"
+   ],
+   "into": [
+    "3036",
+    "3095",
+    "6673"
+   ],
+   "image": {
+    "full": "6670.png",
+    "sprite": "item5.png",
+    "group": "item",
+    "x": 48,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 350,
+    "purchasable": true,
+    "total": 1300,
+    "sell": 910
+   },
+   "tags": [
+    "Damage",
+    "CriticalStrike"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatCritChanceMod": 0.2,
+    "FlatPhysicalDamageMod": 15
+   },
+   "depth": 2
   },
   "6694": {
    "name": "Rancor de Serylda",

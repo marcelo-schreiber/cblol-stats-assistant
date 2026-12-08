@@ -269,3 +269,103 @@ COMMENT ON COLUMN player_game_stats.keystone IS 'Runa principal (keystone), em i
 COMMENT ON COLUMN player_game_stats.primary_rune_tree IS 'Árvore de runas primária, em inglês: ''Precision'', ''Domination'', ''Sorcery'', ''Resolve'', ''Inspiration''.';
 COMMENT ON COLUMN player_game_stats.secondary_rune_tree IS 'Árvore de runas secundária, mesmos valores de primary_rune_tree.';
 COMMENT ON COLUMN player_game_stats.summoner_spells IS 'Feitiços de invocador, em inglês, ex.: [''Flash'', ''Teleport'']. Use list_contains(summoner_spells, ''Ignite'').';
+
+CREATE TABLE picks_bans (
+  game_id VARCHAR NOT NULL REFERENCES games (id),
+  draft_order INTEGER NOT NULL,
+  action VARCHAR NOT NULL,
+  draft_phase INTEGER NOT NULL,
+  team_id INTEGER NOT NULL REFERENCES teams (id),
+  side VARCHAR NOT NULL,
+  champion_id INTEGER REFERENCES champions (id),
+  champion VARCHAR,
+  role VARCHAR,
+  player_id INTEGER REFERENCES players (id),
+  PRIMARY KEY (game_id, draft_order)
+);
+COMMENT ON TABLE picks_bans IS 'Draft (seleção de campeões): uma linha por ação, 20 por jogo (10 bans e 10 picks), na ordem oficial do draft profissional. Ordem: 1 a 6 bans alternados começando pelo azul, 7 a 12 picks (azul 7, vermelho 8 e 9, azul 10 e 11, vermelho 12), 13 a 16 bans (vermelho 13, azul 14, vermelho 15, azul 16), 17 a 20 picks (vermelho 17, azul 18 e 19, vermelho 20). Para contar picks também se pode usar player_game_stats (um campeão jogado = um pick).';
+COMMENT ON COLUMN picks_bans.game_id IS 'Jogo (referencia games.id).';
+COMMENT ON COLUMN picks_bans.draft_order IS 'Posição da ação no draft, de 1 a 20. O primeiro pick do jogo (first pick) é draft_order = 7, sempre do lado azul. A primeira escolha de cada time é o menor draft_order com action = ''pick'' daquele time.';
+COMMENT ON COLUMN picks_bans.action IS 'Tipo da ação: ''ban'' (banimento) ou ''pick'' (escolha).';
+COMMENT ON COLUMN picks_bans.draft_phase IS 'Fase do draft: 1 (draft_order 1 a 12: 3 bans e 3 picks de cada time) ou 2 (draft_order 13 a 20: 2 bans e 2 picks de cada time).';
+COMMENT ON COLUMN picks_bans.team_id IS 'Time que fez a ação (referencia teams.id).';
+COMMENT ON COLUMN picks_bans.side IS 'Lado do time que fez a ação: ''blue'' (azul) ou ''red'' (vermelho).';
+COMMENT ON COLUMN picks_bans.champion_id IS 'Campeão escolhido ou banido (referencia champions.id). NULL quando o time perdeu o ban (não baniu ninguém).';
+COMMENT ON COLUMN picks_bans.champion IS 'Nome do campeão, igual a champions.name. NULL quando o time perdeu o ban. Para contar bans de um campeão: WHERE action = ''ban'' AND champion = ''Azir''.';
+COMMENT ON COLUMN picks_bans.role IS 'Só em picks: função de quem jogou o campeão, ''top'', ''jungle'', ''mid'', ''adc'' ou ''support''. NULL em bans.';
+COMMENT ON COLUMN picks_bans.player_id IS 'Só em picks: jogador que jogou o campeão (referencia players.id). NULL em bans.';
+
+CREATE TABLE game_events (
+  game_id VARCHAR NOT NULL REFERENCES games (id),
+  game_time_seconds INTEGER NOT NULL,
+  event_type VARCHAR NOT NULL,
+  subtype VARCHAR,
+  team_id INTEGER NOT NULL REFERENCES teams (id),
+  player_id INTEGER REFERENCES players (id),
+  victim_player_id INTEGER REFERENCES players (id),
+  assisting_player_ids INTEGER[] NOT NULL,
+  lane VARCHAR,
+  first_blood BOOLEAN NOT NULL,
+  bounty_gold INTEGER,
+  shutdown_gold INTEGER,
+  position_x INTEGER,
+  position_y INTEGER
+);
+COMMENT ON TABLE game_events IS 'Eventos importantes de cada jogo, com o momento em que aconteceram (da timeline da Riot): abates de campeão, objetivos épicos, torres, inibidores e placas. Use para perguntas com tempo (antes dos 15 minutos, primeiro Barão, abate mais rápido) ou sobre quem matou quem. Totais por jogo já estão em team_game_stats e player_game_stats. Sentinelas, subidas de nível e habilidades não estão no banco.';
+COMMENT ON COLUMN game_events.game_id IS 'Jogo (referencia games.id).';
+COMMENT ON COLUMN game_events.game_time_seconds IS 'Momento do evento, em segundos de jogo desde o início. Ex.: antes dos 15 minutos = game_time_seconds < 900.';
+COMMENT ON COLUMN game_events.event_type IS 'Tipo do evento: ''kill'' (abate de campeão), ''dragon'' (dragão, inclusive Ancião), ''baron'' (Barão), ''rift_herald'' (Arauto), ''void_grub'' (vastilarva), ''atakhan'' (Atakhan), ''tower'' (torre), ''inhibitor'' (inibidor) ou ''turret_plate'' (placa de torre).';
+COMMENT ON COLUMN game_events.subtype IS 'Detalhe do evento. Para ''dragon'': ''Infernal'', ''Mountain'' (montanha), ''Ocean'' (oceano), ''Cloud'' (nuvens), ''Hextech'', ''Chemtech'' ou ''Elder'' (Ancião). Para ''tower'': ''outer'' (primeira torre da rota), ''inner'' (segunda), ''base'' (torre do inibidor) ou ''nexus''. NULL nos demais.';
+COMMENT ON COLUMN game_events.team_id IS 'Time que fez o evento: quem matou, abateu o objetivo ou destruiu a estrutura (referencia teams.id). Em placas e estruturas destruídas por tropas também é o time que ganhou.';
+COMMENT ON COLUMN game_events.player_id IS 'Jogador que deu o golpe final (referencia players.id). NULL quando não foi um jogador: abate por execução (vítima morta por torre ou tropa) ou estrutura destruída por tropas.';
+COMMENT ON COLUMN game_events.victim_player_id IS 'Só em ''kill'': jogador abatido (referencia players.id). NULL nos demais.';
+COMMENT ON COLUMN game_events.assisting_player_ids IS 'Lista de players.id de quem deu assistência no evento (lista vazia se ninguém). É uma lista: para filtrar use list_contains(assisting_player_ids, p.id), ex.: abates com assistência do jogador = WHERE event_type = ''kill'' AND list_contains(e.assisting_player_ids, p.id). Para contar assistências por jogador, abra a lista com unnest numa subconsulta e agrupe fora dela (o DuckDB não aceita GROUP BY no mesmo SELECT do unnest): SELECT a.player_id, count(*) FROM (SELECT unnest(assisting_player_ids) AS player_id FROM game_events WHERE event_type = ''kill'') a GROUP BY a.player_id. Nunca compare a lista com = nem use IN direto nela.';
+COMMENT ON COLUMN game_events.lane IS 'Rota da estrutura em ''tower'', ''inhibitor'' e ''turret_plate'': ''top'' (topo), ''mid'' (meio) ou ''bot'' (inferior). As torres do nexus ficam como ''mid''. NULL nos demais.';
+COMMENT ON COLUMN game_events.first_blood IS 'true só no abate que foi o primeiro do jogo (first blood). false em todos os outros eventos.';
+COMMENT ON COLUMN game_events.bounty_gold IS 'Só em ''kill'': ouro da recompensa pelo abate. NULL nos demais.';
+COMMENT ON COLUMN game_events.shutdown_gold IS 'Só em ''kill'': ouro extra de shutdown (encerrar a sequência de um inimigo que estava fortalecido), 0 quando não houve. NULL nos demais.';
+COMMENT ON COLUMN game_events.position_x IS 'Coordenada X do evento no mapa (0 a cerca de 15000, da base azul à base vermelha). NULL se a Riot não informou.';
+COMMENT ON COLUMN game_events.position_y IS 'Coordenada Y do evento no mapa (0 a cerca de 15000). NULL se a Riot não informou.';
+
+CREATE TABLE player_frames (
+  game_id VARCHAR NOT NULL REFERENCES games (id),
+  player_id INTEGER NOT NULL REFERENCES players (id),
+  team_id INTEGER NOT NULL REFERENCES teams (id),
+  role VARCHAR NOT NULL,
+  minute INTEGER NOT NULL,
+  total_gold INTEGER NOT NULL,
+  current_gold INTEGER NOT NULL,
+  xp INTEGER NOT NULL,
+  level INTEGER NOT NULL,
+  cs INTEGER NOT NULL,
+  jungle_cs INTEGER NOT NULL,
+  damage_to_champions INTEGER NOT NULL,
+  PRIMARY KEY (game_id, player_id, minute)
+);
+COMMENT ON TABLE player_frames IS 'Estado de cada jogador minuto a minuto (da timeline da Riot): uma linha por jogador por minuto completo de jogo, do minuto 0 ao último minuto completo. Os valores são acumulados até aquele minuto. O estado no fim do jogo está em player_game_stats. Diferença de ouro aos 15 minutos contra o oponente de rota: junte a tabela com ela mesma pelo mesmo game_id, minute e role, com times diferentes, ex.: SELECT a.player_id, a.total_gold - b.total_gold FROM player_frames a JOIN player_frames b ON b.game_id = a.game_id AND b.minute = a.minute AND b.role = a.role AND b.team_id <> a.team_id WHERE a.minute = 15. Jogos que acabaram antes do minuto pedido não têm a linha.';
+COMMENT ON COLUMN player_frames.game_id IS 'Jogo (referencia games.id).';
+COMMENT ON COLUMN player_frames.player_id IS 'Jogador (referencia players.id).';
+COMMENT ON COLUMN player_frames.team_id IS 'Time do jogador neste jogo (referencia teams.id).';
+COMMENT ON COLUMN player_frames.role IS 'Função do jogador neste jogo: ''top'', ''jungle'', ''mid'', ''adc'' ou ''support''. Igual a player_game_stats.role.';
+COMMENT ON COLUMN player_frames.minute IS 'Minuto de jogo, a partir de 0 (início). Ex.: minute = 15 é o estado aos 15:00.';
+COMMENT ON COLUMN player_frames.total_gold IS 'Ouro total ganho até este minuto (inclui o ouro já gasto). É a base de ''diferença de ouro'' (gold diff).';
+COMMENT ON COLUMN player_frames.current_gold IS 'Ouro não gasto que o jogador tinha naquele minuto.';
+COMMENT ON COLUMN player_frames.xp IS 'Experiência acumulada até este minuto. Base de ''diferença de XP''.';
+COMMENT ON COLUMN player_frames.level IS 'Nível do campeão naquele minuto (1 a 18).';
+COMMENT ON COLUMN player_frames.cs IS 'Creep score até este minuto: tropas + monstros neutros. Base de ''diferença de CS''.';
+COMMENT ON COLUMN player_frames.jungle_cs IS 'Monstros neutros (selva) abatidos até este minuto, já incluídos em cs.';
+COMMENT ON COLUMN player_frames.damage_to_champions IS 'Dano a campeões inimigos acumulado até este minuto.';
+
+CREATE TABLE item_purchases (
+  game_id VARCHAR NOT NULL REFERENCES games (id),
+  player_id INTEGER NOT NULL REFERENCES players (id),
+  team_id INTEGER NOT NULL REFERENCES teams (id),
+  game_time_seconds INTEGER NOT NULL,
+  item_id INTEGER NOT NULL REFERENCES items (id)
+);
+COMMENT ON TABLE item_purchases IS 'Compras de itens: uma linha por item comprado, com o momento da compra (da timeline da Riot). Compras desfeitas na loja (undo) já foram removidas. Inclui consumíveis (poções, sentinelas de controle) e trocas de trinket. O nome do item está em items: JOIN items i ON i.id = c.item_id e filtre por i.name_pt ou i.name_en. Inventário final em player_game_stats.items. Vendas de itens, itens destruídos e itens consumidos NÃO estão no banco: perguntas sobre venda de itens não têm resposta aqui, então diga isso em vez de estimar.';
+COMMENT ON COLUMN item_purchases.game_id IS 'Jogo (referencia games.id).';
+COMMENT ON COLUMN item_purchases.player_id IS 'Jogador que comprou (referencia players.id).';
+COMMENT ON COLUMN item_purchases.team_id IS 'Time do jogador neste jogo (referencia teams.id).';
+COMMENT ON COLUMN item_purchases.game_time_seconds IS 'Momento da compra, em segundos de jogo. Compras na base no início do jogo ficam perto de 0.';
+COMMENT ON COLUMN item_purchases.item_id IS 'Item comprado (referencia items.id).';

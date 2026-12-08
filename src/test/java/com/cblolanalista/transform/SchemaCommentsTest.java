@@ -2,7 +2,6 @@ package com.cblolanalista.transform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,7 +18,7 @@ class SchemaCommentsTest {
   @Test
   void everyTableViewAndColumnHasAComment() throws Exception {
     Path db = dir.resolve("schema.duckdb");
-    try (DuckDbWriter writer = new DuckDbWriter(db.toString(), new ObjectMapper())) {
+    try (DuckDbWriter writer = new DuckDbWriter(db.toString())) {
       writer.runScript("/db/schema.sql");
     }
 

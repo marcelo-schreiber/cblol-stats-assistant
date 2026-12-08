@@ -14,7 +14,7 @@ Analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais f
 - `./mvnw spotless:apply`: formata o código (google-java-format)
 - `./mvnw verify -Dcoverage.minLines=0.8`: muda o mínimo de cobertura numa execução
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`: ingestão crua da LTA South 2025 em `raw/lta-south-2025/` (perfil `ingest`, sem servidor web; ~5 a 10 min na primeira vez, segundos depois por causa do cache). Pode ser interrompida e rodada de novo.
-- `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblol.duckdb` (~7 MB) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
+- `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblol.duckdb` (~15 MB, 11 tabelas) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
 - `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
@@ -58,6 +58,8 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - A ordem completa do draft só existe em `PicksAndBansS7` (o JSON da Riot só tem a ordem dos bans). Os feitiços vêm de `ScoreboardPlayers.SummonerSpells` (o JSON não tem os IDs).
 - Campos do tipo lista precisam do sufixo `__full` (`SP.Items__full=Items`). Para jogadores, usar `PlayerRedirects` (eles mudam de nick); não confiar em nenhum campo como chave permanente.
 - First blood: `participants[].firstBloodKill/firstBloodAssist` no JSON, ou o evento `CHAMPION_SPECIAL_KILL` com `KILL_FIRST_BLOOD` na timeline.
+- `PicksAndBansS7`: o Team1 é sempre o lado azul (194 de 194). Bans e picks vêm na ordem de cada time (`Team1Ban1..5`, `Team1Pick1..5`, com `Team1RoleN` sendo a função de `Team1PickN`); a ordem do draft profissional é montada no código. Ban perdido aparece como `None` (9 casos).
+- Timeline da Riot: um frame por minuto (atraso de até ~1 s), e o último frame é o fim do jogo, no meio de um minuto. Em `BUILDING_KILL` e `TURRET_PLATE_DESTROYED`, o `teamId` é o time que **perdeu** a estrutura. `killerId` 0 é execução (em `CHAMPION_KILL`) ou tropa (em estruturas). `ITEM_UNDO` com `beforeId` = item e `afterId` = 0 desfaz uma compra; com `beforeId` = 0, desfaz uma venda.
 
 ## Cliente do Leaguepedia (`com.cblolanalista.leaguepedia`)
 
@@ -77,13 +79,16 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 ## Transformação (`com.cblolanalista.transform`)
 
 - O schema fica em `src/main/resources/db/schema.sql`, com um COMMENT por tabela e por coluna, escrito para o LLM: significado, unidade e valores possíveis (ex.: `role` em 'top'/'jungle'/'mid'/'adc'/'support'; `side` em 'blue'/'red'). Cada comando termina com `;` no fim da linha, e os textos de COMMENT não usam `;`.
-- `DuckDbWriter.insert(tabela, linhas)` lê as colunas e os tipos do próprio schema e rejeita linhas com colunas a mais ou a menos. Listas viram JSON e são convertidas com `CAST`.
+- `DuckDbWriter.insert(tabela, linhas)` lê as colunas e os tipos do próprio schema e rejeita linhas com colunas a mais ou a menos. Grava pelo Appender do DuckDB, que não converte tipos: cada valor tem que ter o tipo da coluna (`Integer` para INTEGER, `List` para listas; TIMESTAMP aceita o texto do Leaguepedia). Um lote JDBC fazia um INSERT por linha e levava ~45 s para as ~130 mil linhas da timeline; com o Appender, a transformação inteira leva ~5 s.
 - Como as fontes se ligam: o participante da Riot de índice `(Side-1)*5 + RoleNumber-1` é o jogador do Leaguepedia, conferido pelo nome do campeão (comparando só as letras: `K'Sante` = `KSante`). O vencedor também é conferido. Times casam pelo nome sem diferenciar maiúsculas (`paiN Gaming` / página `PaiN Gaming`), e jogadores pelo `Link` contra `PlayerRedirects.AllName`, idem.
 - Os dragões vêm da timeline (elementais × Ancião). A alma é do primeiro time que chega a 4 elementais; o evento `DRAGON_SOUL_GIVEN` só informa o tipo (o `teamId` dele quase sempre é 0).
 - Times × organização: `teams` tem uma linha por página do Leaguepedia (histórico real). `teams.organization` agrupa o mesmo clube com nomes diferentes (`Isurus Estral` + `Isurus` = `Isurus`). O mapeamento fica em `transform.organizations`, porque o `Teams.OrganizationPage` do Leaguepedia vem vazio para esses times, e citar um time inexistente dá erro.
+- `DraftRows` monta `picks_bans` na ordem profissional (1-6 bans, 7-12 picks, 13-16 bans, 17-20 picks) e confere cada pick contra o campeão que o jogador daquela função jogou.
+- `TimelineRows` monta `game_events` (abates, objetivos épicos, torres, inibidores, placas), `player_frames` (um por jogador por minuto completo; o frame final é descartado, porque o estado final já está em `player_game_stats`) e `item_purchases` (compras desfeitas são removidas; vendas não entram). Antes de aceitar o jogo, confere a timeline contra o JSON da partida: abates, mortes e assistências por jogador, objetivos e estruturas por time e quem fez o first blood. Ficam só no `raw/`: sentinelas, subidas de nível, habilidades, vendas e pausas.
+- Exemplos de SQL completos dentro de COMMENTs são testados literalmente (`TimelineAndDraftTest`). Isso pegou um erro: o DuckDB não aceita `GROUP BY` no mesmo SELECT de um `unnest` ("Cannot group on an UNNEST"), então o exemplo abre a lista numa subconsulta.
 - O abate do time pode ser 1 a mais que a soma dos jogadores, quando o inimigo morre executado (por torre ou tropa). Aconteceu em 6 das 388 linhas e está explicado no COMMENT. A resposta certa para "quantos abates o time fez" é a soma dos jogadores, que é o que os sites mostram.
-- Conferido contra o gol.gg (2026-12-08, os 4 torneios): jogos, vitórias, abates, mortes, torres, objetivos, durações e escolhas de campeão batem. Como o gol.gg calcula: "FB %" de jogador é participação (abate ou assistência), não só o abate; DRA% e NASH% são a média da porcentagem de cada jogo (o DRA% inclui o Ancião); abates e mortes não contam execuções.
-- A fixture de teste é `src/test/resources/fixtures/raw-mini` (um jogo real: LOUD x paiN, Split 1). É gerada por `src/test/resources/fixtures/make_raw_mini.py`.
+- Conferido contra o gol.gg (2026-12-08, os 4 torneios): jogos, vitórias, abates, mortes, torres, objetivos, durações e escolhas de campeão batem. GD@15 dos times e GD/CSD/XPD@15 dos junglers no split 2, calculados de `player_frames`, também batem. Como o gol.gg calcula: "FB %" de jogador é participação (abate ou assistência), não só o abate; DRA% e NASH% são a média da porcentagem de cada jogo (o DRA% inclui o Ancião); abates e mortes não contam execuções.
+- A fixture de teste é `src/test/resources/fixtures/raw-mini` (um jogo real: LOUD x paiN, Split 1, com timeline e draft). É gerada por `src/test/resources/fixtures/make_raw_mini.py`, que guarda do Data Dragon só os campeões jogados ou banidos e os itens do inventário final ou comprados.
 
 ## Evals (`evals/dataset.yaml`)
 
@@ -113,7 +118,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 2. ✅ Ingestão crua (tabelas Cargo, JSON da partida, timeline, Data Dragon) em `raw/`
 3. ✅ Transformação parte 1: dimensões, partidas e estatísticas de time e de jogador, mais o gate de COMMENT
 3.5. ✅ Schema renomeado para inglês (nomes e valores de categoria; COMMENTs continuam em português)
-4. Transformação parte 2: eventos, frames, compras e picks/bans
+4. ✅ Transformação parte 2: eventos, frames, compras e picks/bans
 5. Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
 6. Validação e execução seguras do SQL
 7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente)

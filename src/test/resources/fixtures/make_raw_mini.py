@@ -1,5 +1,6 @@
 """Builds fixtures/raw-mini from a full raw snapshot: one real game (LOUD x paiN, LTA South 2025
-Split 1, game 1) with only the Data Dragon entries it uses. Run from the repository root:
+Split 1, game 1) with only the Data Dragon entries it uses (champions played or banned, items held
+or bought). Run from the repository root:
 
     python3 src/test/resources/fixtures/make_raw_mini.py raw/lta-south-2025
 """
@@ -34,8 +35,13 @@ for kind in ["games", "timelines"]:
     shutil.copy(f"{SRC}/{kind}/{GAME}.json.gz", f"{DST}/{kind}/{GAME}.json.gz")
 
 match = json.load(gzip.open(f"{SRC}/games/{GAME}.json.gz"))
+timeline = json.load(gzip.open(f"{SRC}/timelines/{GAME}.json.gz"))
+# Champions played and banned; items in the final inventories and every item bought.
 champ_ids = {str(p["championId"]) for p in match["participants"]}
+champ_ids |= {str(b["championId"]) for t in match["teams"] for b in t["bans"]}
 item_ids = {str(p[f"item{i}"]) for p in match["participants"] for i in range(7)}
+item_ids |= {str(e["itemId"]) for f in timeline["frames"] for e in f["events"]
+             if e["type"] == "ITEM_PURCHASED"}
 version = match["gameVersion"].split(".")[0] + "." + match["gameVersion"].split(".")[1] + ".1"
 for lang in ["en_US", "pt_BR"]:
     base = f"{SRC}/ddragon/{version}/{lang}"

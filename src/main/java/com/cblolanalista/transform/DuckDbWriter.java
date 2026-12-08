@@ -2,8 +2,6 @@ package com.cblolanalista.transform;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -13,25 +11,28 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import org.duckdb.DuckDBAppender;
+import org.duckdb.DuckDBConnection;
 
 /**
  * Writes rows into a new DuckDB file. Rows are maps from column name to value; the column list and
- * types come from the schema itself, so a misspelled or missing column fails loudly.
+ * types come from the schema itself, so a misspelled or missing column fails loudly. Rows go in
+ * through the DuckDB appender: a JDBC batch runs one INSERT per row, which is too slow for the
+ * ~130k timeline rows.
  */
 final class DuckDbWriter implements AutoCloseable {
 
   private final Connection connection;
-  private final ObjectMapper json;
 
-  DuckDbWriter(String jdbcPath, ObjectMapper json) throws SQLException {
+  DuckDbWriter(String jdbcPath) throws SQLException {
     this.connection = DriverManager.getConnection("jdbc:duckdb:" + jdbcPath);
-    this.json = json;
   }
 
   /** Runs a script whose statements each end with ";" at the end of a line. */
@@ -66,30 +67,21 @@ final class DuckDbWriter implements AutoCloseable {
       return;
     }
     Map<String, String> columns = columnTypes(table);
-    String placeholders =
-        columns.values().stream()
-            .map(type ->
-                type.endsWith("[]")
-                    ? "CAST(CAST(? AS JSON) AS " + type + ")"
-                    : "CAST(? AS " + type + ")")
-            .collect(Collectors.joining(", "));
-    String sql =
-        "INSERT INTO %s (%s) VALUES (%s)"
-            .formatted(table, String.join(", ", columns.keySet()), placeholders);
-    try (PreparedStatement insert = connection.prepareStatement(sql)) {
+    try (DuckDBAppender appender =
+        connection.unwrap(DuckDBConnection.class).createAppender("main", table)) {
       for (Map<String, Object> row : rows) {
         if (!row.keySet().equals(columns.keySet())) {
           throw new IllegalArgumentException(
               "Row for %s has columns %s, schema has %s"
                   .formatted(table, row.keySet(), columns.keySet()));
         }
-        int index = 1;
-        for (String column : columns.keySet()) {
-          insert.setObject(index++, bindable(row.get(column)));
+        appender.beginRow();
+        for (Map.Entry<String, String> column : columns.entrySet()) {
+          append(appender, row.get(column.getKey()), column.getValue(), table, column.getKey());
         }
-        insert.addBatch();
+        appender.endRow();
       }
-      insert.executeBatch();
+      appender.flush();
     } catch (SQLException e) {
       throw new IllegalStateException("Insert into " + table + " failed: " + e.getMessage(), e);
     }
@@ -116,18 +108,26 @@ final class DuckDbWriter implements AutoCloseable {
     connection.close();
   }
 
-  private Object bindable(Object value) {
-    if (value instanceof List<?> list) {
-      try {
-        return json.writeValueAsString(list);
-      } catch (JsonProcessingException e) {
-        throw new IllegalArgumentException(e);
-      }
+  /** The appender does not convert types: each value must match its column's type. */
+  private static void append(
+      DuckDBAppender appender, Object value, String type, String table, String column)
+      throws SQLException {
+    switch (value) {
+      case null -> appender.appendNull();
+      case Integer number when "INTEGER".equals(type) -> appender.append(number.intValue());
+      case Double number when "DOUBLE".equals(type) -> appender.append(number.doubleValue());
+      case Boolean flag when "BOOLEAN".equals(type) -> appender.append(flag.booleanValue());
+      case String text when "VARCHAR".equals(type) -> appender.append(text);
+      // Leaguepedia times look like "2025-01-25 17:00:00".
+      case String text when "TIMESTAMP".equals(type) ->
+          appender.append(LocalDateTime.parse(text.strip().replace(' ', 'T')));
+      case LocalDate date when "DATE".equals(type) -> appender.append(date);
+      case List<?> list when type.endsWith("[]") -> appender.append(list);
+      default ->
+          throw new IllegalArgumentException(
+              "%s.%s is %s, cannot store %s %s"
+                  .formatted(table, column, type, value.getClass().getSimpleName(), value));
     }
-    if (value instanceof java.time.temporal.Temporal) {
-      return value.toString().replace('T', ' ');
-    }
-    return value;
   }
 
   private Map<String, String> columnTypes(String table) {

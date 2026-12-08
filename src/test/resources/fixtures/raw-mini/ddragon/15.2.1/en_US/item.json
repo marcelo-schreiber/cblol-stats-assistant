@@ -105,6 +105,106 @@
   }
  },
  "data": {
+  "1001": {
+   "name": "Boots",
+   "description": "<mainText><stats><attention>25</attention> Move Speed</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Slightly increases Move Speed",
+   "into": [
+    "3005",
+    "3047",
+    "3006",
+    "3009",
+    "3010",
+    "3020",
+    "3111",
+    "3117",
+    "3158"
+   ],
+   "image": {
+    "full": "1001.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 300,
+    "purchasable": true,
+    "total": 300,
+    "sell": 210
+   },
+   "tags": [
+    "Boots"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMovementSpeedMod": 25
+   }
+  },
+  "1011": {
+   "name": "Giant's Belt",
+   "description": "<mainText><stats><attention>350</attention> Health</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Greatly increases Health",
+   "from": [
+    "1028"
+   ],
+   "into": [
+    "4637",
+    "3084",
+    "2502",
+    "3083",
+    "3116",
+    "3119",
+    "3143",
+    "323119",
+    "3748",
+    "6665",
+    "6609",
+    "6667",
+    "8001"
+   ],
+   "image": {
+    "full": "1011.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 900,
+    "sell": 630
+   },
+   "tags": [
+    "Health"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 350
+   },
+   "depth": 2
+  },
   "1018": {
    "name": "Cloak of Agility",
    "description": "<mainText><stats><attention>15%</attention> Critical Strike Chance</stats><br><br></mainText>",
@@ -212,6 +312,57 @@
     "FlatHPPoolMod": 150
    }
   },
+  "1029": {
+   "name": "Cloth Armor",
+   "description": "<mainText><stats><attention>15</attention> Armor</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Slightly increases Armor",
+   "into": [
+    "2421",
+    "2420",
+    "1031",
+    "323190",
+    "2019",
+    "3193",
+    "3047",
+    "3024",
+    "3050",
+    "3023",
+    "3076",
+    "3082",
+    "3105",
+    "3190"
+   ],
+   "image": {
+    "full": "1029.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 384,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 300,
+    "purchasable": true,
+    "total": 300,
+    "sell": 210
+   },
+   "tags": [
+    "Armor"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatArmorMod": 15
+   }
+  },
   "1031": {
    "name": "Chain Vest",
    "description": "<mainText><stats><attention>40</attention> Armor</stats><br><br></mainText>",
@@ -263,6 +414,174 @@
    },
    "depth": 2
   },
+  "1033": {
+   "name": "Null-Magic Mantle",
+   "description": "<mainText><stats><attention>20</attention> Magic Resist</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Slightly increases Magic Resist",
+   "into": [
+    "1057",
+    "3140",
+    "323190",
+    "3193",
+    "3050",
+    "3001",
+    "3155",
+    "3211",
+    "3105",
+    "3111",
+    "3190",
+    "4632"
+   ],
+   "image": {
+    "full": "1033.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 0,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 280
+   },
+   "tags": [
+    "SpellBlock"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatSpellBlockMod": 20
+   }
+  },
+  "1036": {
+   "name": "Long Sword",
+   "description": "<mainText><stats><attention>10</attention> Attack Damage</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Slightly increases Attack Damage",
+   "into": [
+    "2015",
+    "1053",
+    "6701",
+    "2019",
+    "2021",
+    "6670",
+    "3133",
+    "323004",
+    "3142",
+    "3004",
+    "3032",
+    "3035",
+    "3044",
+    "3051",
+    "3155",
+    "4003",
+    "6690",
+    "3077",
+    "3123",
+    "3134",
+    "6699",
+    "6671",
+    "6692"
+   ],
+   "image": {
+    "full": "1036.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 96,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 350,
+    "purchasable": true,
+    "total": 350,
+    "sell": 245
+   },
+   "tags": [
+    "Damage",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 10
+   }
+  },
+  "1037": {
+   "name": "Pickaxe",
+   "description": "<mainText><stats><attention>25</attention> Attack Damage</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Moderately increases Attack Damage",
+   "into": [
+    "3071",
+    "6333",
+    "2020",
+    "3031",
+    "6701",
+    "3153",
+    "3039",
+    "3053",
+    "3508",
+    "3072",
+    "3087",
+    "3124",
+    "3181",
+    "3139",
+    "3161",
+    "6029",
+    "6035",
+    "6673",
+    "6676",
+    "6692",
+    "6695"
+   ],
+   "image": {
+    "full": "1037.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 875,
+    "purchasable": true,
+    "total": 875,
+    "sell": 613
+   },
+   "tags": [
+    "Damage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 25
+   }
+  },
   "1038": {
    "name": "B. F. Sword",
    "description": "<mainText><stats><attention>40</attention> Attack Damage</stats><br><br></mainText>",
@@ -306,6 +625,331 @@
    "stats": {
     "FlatPhysicalDamageMod": 40
    }
+  },
+  "1042": {
+   "name": "Dagger",
+   "description": "<mainText><stats><attention>10%</attention> Attack Speed</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Slightly increases Attack Speed",
+   "into": [
+    "1043",
+    "3086",
+    "3006",
+    "3046",
+    "3051",
+    "3073",
+    "3131",
+    "3144",
+    "6631",
+    "6675",
+    "6677"
+   ],
+   "image": {
+    "full": "1042.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 336,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 250,
+    "sell": 175
+   },
+   "tags": [
+    "AttackSpeed"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "PercentAttackSpeedMod": 0.1
+   }
+  },
+  "1043": {
+   "name": "Recurve Bow",
+   "description": "<mainText><stats><attention>15%</attention> Attack Speed</stats><br><br><passive>Sting</passive><br>Attacks deal <physicalDamage>15 bonus physical damage</physicalDamage> <OnHit>On-Hit</OnHit>.</mainText>",
+   "colloq": ";",
+   "plaintext": "Greatly increases Attack Speed",
+   "from": [
+    "1042"
+   ],
+   "into": [
+    "3115",
+    "6672",
+    "3091",
+    "3153",
+    "3124",
+    "3302"
+   ],
+   "image": {
+    "full": "1043.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 384,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 700,
+    "sell": 490
+   },
+   "tags": [
+    "AttackSpeed",
+    "OnHit"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "PercentAttackSpeedMod": 0.15
+   },
+   "depth": 2
+  },
+  "1052": {
+   "name": "Amplifying Tome",
+   "description": "<mainText><stats><attention>20</attention> Ability Power</stats><br><br></mainText>",
+   "colloq": ";amptome",
+   "plaintext": "Slightly increases Ability Power",
+   "into": [
+    "2421",
+    "2420",
+    "3145",
+    "4642",
+    "4637",
+    "4628",
+    "3916",
+    "6656",
+    "3113",
+    "324005",
+    "3147",
+    "3802",
+    "2508",
+    "326616",
+    "3108",
+    "3116",
+    "3124",
+    "323504",
+    "4630",
+    "4635",
+    "4632",
+    "4644"
+   ],
+   "image": {
+    "full": "1052.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 432,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 280
+   },
+   "tags": [
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 20
+   }
+  },
+  "1054": {
+   "name": "Doran's Shield",
+   "description": "<mainText><stats><attention>110</attention> Health</stats><br><br><passive>Enduring Focus</passive><br>Restore <healing>4 Health</healing> every 5 seconds. <br>After taking damage from a champion, restore <healing>Health</healing> over 8 seconds.<br><br><passive>Helping Hand</passive><br>Attacks deal <physicalDamage>5 bonus physical damage</physicalDamage> to minions.</mainText>",
+   "colloq": ";dshield",
+   "plaintext": "Good defensive starting item",
+   "image": {
+    "full": "1054.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 48,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Health",
+    "HealthRegen",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 110,
+    "FlatHPRegenMod": 0.8
+   },
+   "effect": {
+    "Effect1Amount": "8",
+    "Effect2Amount": "5",
+    "Effect3Amount": "45",
+    "Effect4Amount": "0.66"
+   }
+  },
+  "1055": {
+   "name": "Doran's Blade",
+   "description": "<mainText><stats><attention>10</attention> Attack Damage<br><attention>80</attention> Health<br><attention>3%</attention> Life Steal</stats><br><br></mainText>",
+   "colloq": ";dblade",
+   "plaintext": "Good starting item for attackers",
+   "image": {
+    "full": "1055.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 96,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Health",
+    "Damage",
+    "SpellVamp",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 80,
+    "FlatPhysicalDamageMod": 10,
+    "PercentLifeStealMod": 0.03
+   }
+  },
+  "1056": {
+   "name": "Doran's Ring",
+   "description": "<mainText><stats><attention>18</attention> Ability Power<br><attention>90</attention> Health</stats><br><br><passive>Restoration</passive><br>Restore <scaleMana>1.25 Mana</scaleMana> every second. If you can't gain Mana, restore <scaleHealth>0.55 Health</scaleHealth> instead.<br><br><passive>Helping Hand</passive><br>Attacks deal <physicalDamage>5 bonus physical damage</physicalDamage> to minions.</mainText>",
+   "colloq": ";dring",
+   "plaintext": "Good starting item for casters",
+   "image": {
+    "full": "1056.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 160
+   },
+   "tags": [
+    "Health",
+    "Lane",
+    "ManaRegen",
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 90,
+    "FlatMagicDamageMod": 18
+   }
+  },
+  "1057": {
+   "name": "Negatron Cloak",
+   "description": "<mainText><stats><attention>45</attention> Magic Resist</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Moderately increases Magic Resist",
+   "from": [
+    "1033"
+   ],
+   "into": [
+    "3091",
+    "2504",
+    "328020",
+    "6665",
+    "4401",
+    "8020"
+   ],
+   "image": {
+    "full": "1057.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 192,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 850,
+    "sell": 595
+   },
+   "tags": [
+    "SpellBlock"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatSpellBlockMod": 45
+   },
+   "depth": 2
   },
   "1058": {
    "name": "Needlessly Large Rod",
@@ -351,6 +995,116 @@
    "stats": {
     "FlatMagicDamageMod": 65
    }
+  },
+  "1101": {
+   "name": "Scorchclaw Pup",
+   "description": "<mainText><stats></stats><br><br><passive>Jungle Companions</passive><br>Summon a <font color='#DD2E2E'>Scorchclaw</font> that assists you against monsters.<br><br><passive>Scorchclaw's Slash</passive><br>The companion grows as you hunt monsters, empowering your <spellName>Smite</spellName>. When fully grown, it periodically imbues your next Attack or Ability to burn enemies and <status>Slow</status> them. Killing large monsters readies this immediately.</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "image": {
+    "full": "1101.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 384,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
+  },
+  "1102": {
+   "name": "Gustwalker Hatchling",
+   "description": "<mainText><stats></stats><br><br><passive>Jungle Companions</passive><br>Summon a <font color='#38A8E8'>Gustwalker</font> that assists you against monsters.<br><br><passive>Gustwalker's Gait</passive><br>The companion grows as you hunt monsters, empowering your <spellName>Smite</spellName>. When fully grown, it grants <speed>Move Speed</speed> upon entering brush, increased when killing large monsters.</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "image": {
+    "full": "1102.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 432,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 450,
+    "purchasable": true,
+    "total": 450,
+    "sell": 180
+   },
+   "tags": [
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "effect": {
+    "Effect1Amount": "60",
+    "Effect2Amount": "25",
+    "Effect3Amount": "5",
+    "Effect4Amount": "8"
+   }
+  },
+  "2003": {
+   "name": "Health Potion",
+   "description": "<mainText><stats></stats><br><br><active>Consume</active><br>Restores <healing>120 Health</healing> over 15 seconds.</mainText>",
+   "colloq": ";",
+   "plaintext": "Consume to restore Health over time",
+   "stacks": 5,
+   "consumed": true,
+   "image": {
+    "full": "2003.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 288,
+    "y": 240,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 50,
+    "purchasable": true,
+    "total": 50,
+    "sell": 20
+   },
+   "tags": [
+    "HealthRegen",
+    "Consumable",
+    "Lane",
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
   },
   "2019": {
    "name": "Steel Sigil",
@@ -400,6 +1154,143 @@
    },
    "depth": 2
   },
+  "2021": {
+   "name": "Tunneler",
+   "description": "<mainText><stats><attention>15</attention> Attack Damage<br><attention>250</attention> Health</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1036",
+    "1028"
+   ],
+   "into": [
+    "2501",
+    "3053",
+    "3073",
+    "3814",
+    "3181",
+    "3161",
+    "3748",
+    "6610"
+   ],
+   "image": {
+    "full": "2021.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 48,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 1150,
+    "sell": 805
+   },
+   "tags": [
+    "Health",
+    "Damage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 250,
+    "FlatPhysicalDamageMod": 15
+   },
+   "depth": 2
+  },
+  "2022": {
+   "name": "Glowing Mote",
+   "description": "<mainText><stats><attention>5</attention> Ability Haste</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "into": [
+    "2020",
+    "4642",
+    "3024",
+    "3133",
+    "3802",
+    "3057",
+    "3067",
+    "3108",
+    "3158",
+    "6660"
+   ],
+   "image": {
+    "full": "2022.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 96,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 250,
+    "sell": 175
+   },
+   "tags": [
+    "CooldownReduction"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
+  },
+  "2031": {
+   "name": "Refillable Potion",
+   "description": "<mainText><stats></stats><br><br><active>Active</active> (2 charges)<br>Restores <healing>100 Health</healing> over 12 seconds. <br>Refills upon visiting the shop.</mainText>",
+   "colloq": ";",
+   "plaintext": "Restores Health over time. Refills at shop.",
+   "into": [
+    "2033"
+   ],
+   "image": {
+    "full": "2031.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 150,
+    "purchasable": true,
+    "total": 150,
+    "sell": 60
+   },
+   "tags": [
+    "HealthRegen",
+    "Consumable",
+    "Active",
+    "Lane",
+    "Jungle"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {}
+  },
   "2055": {
    "name": "Control Ward",
    "description": "<mainText><stats></stats><br><br><active>Consume</active><br>Places a Control Ward that grants vision and reveals enemy Stealth Wards, traps and <keywordStealth>Camouflaged</keywordStealth> enemies.</mainText>",
@@ -442,6 +1333,105 @@
     "Effect1Amount": "1",
     "Effect2Amount": "2"
    }
+  },
+  "2139": {
+   "name": "Elixir of Sorcery",
+   "description": "<mainText><stats></stats><br><br><active>Consume</active><br>Grants <scaleAP>50 Ability Power</scaleAP> and <scaleMana>15% Mana Regen</scaleMana> for 3 minutes. While active, damaging a champion or turret deals <trueDamage>25 bonus true damage</trueDamage> (5s against champions).</mainText>",
+   "colloq": ";blue",
+   "plaintext": "Temporarily grants Ability Power and Bonus Damage to champions and turrets.",
+   "consumed": true,
+   "consumeOnFull": true,
+   "image": {
+    "full": "2139.png",
+    "sprite": "item0.png",
+    "group": "item",
+    "x": 144,
+    "y": 336,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 500,
+    "sell": 200
+   },
+   "tags": [
+    "Consumable",
+    "ManaRegen",
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "effect": {
+    "Effect1Amount": "50",
+    "Effect2Amount": "50",
+    "Effect3Amount": "25",
+    "Effect4Amount": "3",
+    "Effect5Amount": "5",
+    "Effect6Amount": "3",
+    "Effect7Amount": "0",
+    "Effect8Amount": "9"
+   }
+  },
+  "2420": {
+   "name": "Seeker's Armguard",
+   "description": "<mainText><stats><attention>40</attention> Ability Power<br><attention>25</attention> Armor</stats><br><br><active>Time Stop</active> (Single use)<br>Enter <keyword>Stasis</keyword> for 2.5 seconds.</mainText>",
+   "colloq": ";zhg;zonyas",
+   "plaintext": "Activate to become invincible but unable to take actions",
+   "from": [
+    "1052",
+    "1029",
+    "1052"
+   ],
+   "into": [
+    "3157",
+    "4003"
+   ],
+   "image": {
+    "full": "2420.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 0,
+    "y": 192,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 1600,
+    "sell": 640
+   },
+   "tags": [
+    "Armor",
+    "SpellDamage",
+    "Active"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 40,
+    "FlatArmorMod": 25
+   },
+   "effect": {
+    "Effect1Amount": "0",
+    "Effect2Amount": "2.5"
+   },
+   "depth": 2
   },
   "2421": {
    "name": "Shattered Armguard",
@@ -583,6 +1573,95 @@
    },
    "depth": 3
   },
+  "2508": {
+   "name": "Fated Ashes",
+   "description": "<mainText><stats><attention>30</attention> Ability Power</stats><br><br><passive>Inflame</passive><br>Damaging Abilities deal <magicDamage>15 bonus magic damage</magicDamage> over 3 seconds.<br>Deals an additional <magicDamage>45 magic damage</magicDamage> to monsters.</mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1052"
+   ],
+   "into": [
+    "2503",
+    "6653"
+   ],
+   "image": {
+    "full": "2508.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 336,
+    "y": 192,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 900,
+    "sell": 630
+   },
+   "tags": [
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 30
+   },
+   "depth": 2
+  },
+  "3004": {
+   "name": "Manamune",
+   "description": "<mainText><stats><attention>35</attention> Attack Damage<br><attention>500</attention> Mana<br><attention>15</attention> Ability Haste</stats><br><br><passive>Awe</passive><br>Gain <scaleAD> bonus Attack Damage</scaleAD>.<br><br><passive>Manaflow</passive> (8s, max 4 charges)<br>Landing Attacks and Abilties grant <scaleMana>3 max Mana</scaleMana> (doubled vs. champions).<br>Transforms into <rarityLegendary>Muramana</rarityLegendary> at <scaleMana>360 max Mana</scaleMana>.</mainText>",
+   "colloq": "",
+   "plaintext": "Increases Attack Damage based on maximum Mana",
+   "from": [
+    "3070",
+    "3133",
+    "1036"
+   ],
+   "image": {
+    "full": "3004.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 48,
+    "y": 240,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 1100,
+    "purchasable": true,
+    "total": 2900,
+    "sell": 2030
+   },
+   "tags": [
+    "Damage",
+    "Mana",
+    "CooldownReduction",
+    "OnHit",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMPPoolMod": 500,
+    "FlatPhysicalDamageMod": 35
+   },
+   "depth": 3
+  },
   "3020": {
    "name": "Sorcerer's Shoes",
    "description": "<mainText><stats><attention>12</attention> Magic Penetration<br><attention>45</attention> Move Speed</stats><br><br></mainText>",
@@ -623,6 +1702,52 @@
    },
    "stats": {
     "FlatMovementSpeedMod": 45
+   },
+   "depth": 2
+  },
+  "3035": {
+   "name": "Last Whisper",
+   "description": "<mainText><stats><attention>20</attention> Attack Damage<br><attention>18%</attention> Armor Penetration</stats><br><br></mainText>",
+   "colloq": ";lw",
+   "plaintext": "Overcomes enemies with high Armor",
+   "from": [
+    "1036",
+    "1036"
+   ],
+   "into": [
+    "3033",
+    "3036",
+    "6694"
+   ],
+   "image": {
+    "full": "3035.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 288,
+    "y": 288,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 750,
+    "purchasable": true,
+    "total": 1450,
+    "sell": 1015
+   },
+   "tags": [
+    "ArmorPenetration",
+    "Damage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20
    },
    "depth": 2
   },
@@ -868,6 +1993,54 @@
    },
    "depth": 3
   },
+  "3051": {
+   "name": "Hearthbound Axe",
+   "description": "<mainText><stats><attention>20</attention> Attack Damage<br><attention>20%</attention> Attack Speed</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1036",
+    "1042",
+    "1036"
+   ],
+   "into": [
+    "3078",
+    "6672",
+    "3302"
+   ],
+   "image": {
+    "full": "3051.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 288,
+    "y": 336,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 1200,
+    "sell": 840
+   },
+   "tags": [
+    "Damage",
+    "AttackSpeed"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20,
+    "PercentAttackSpeedMod": 0.2
+   },
+   "depth": 2
+  },
   "3053": {
    "name": "Sterak's Gage",
    "description": "<mainText><stats><attention>400</attention> Health<br><attention>20%</attention> Tenacity</stats><br><br><passive>The Claws that Catch</passive><br>Gain <scaleAD>bonus Attack Damage</scaleAD>.<br><br><passive>Lifeline</passive><br>Taking damage that would reduce your Health below 30% grants a <shield>decaying Shield</shield> for 4.5 seconds.</mainText>",
@@ -910,6 +2083,50 @@
     "FlatHPPoolMod": 400
    },
    "depth": 3
+  },
+  "3057": {
+   "name": "Sheen",
+   "description": "<mainText><stats><attention>10</attention> Ability Haste</stats><br><br><passive>Spellblade</passive><br>After using an Ability, your next Attack deals <physicalDamage>bonus physical damage</physicalDamage> <OnHit>On-Hit</OnHit>.<br></mainText>",
+   "colloq": ";",
+   "plaintext": "Grants a bonus to next attack after spell cast",
+   "from": [
+    "2022"
+   ],
+   "into": [
+    "3078",
+    "3100",
+    "6632",
+    "6662"
+   ],
+   "image": {
+    "full": "3057.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 384,
+    "y": 336,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 650,
+    "purchasable": true,
+    "total": 900,
+    "sell": 630
+   },
+   "tags": [
+    "OnHit",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "depth": 2
   },
   "3067": {
    "name": "Kindlegem",
@@ -980,6 +2197,94 @@
    },
    "stats": {
     "FlatHPPoolMod": 200
+   },
+   "depth": 2
+  },
+  "3070": {
+   "name": "Tear of the Goddess",
+   "description": "<mainText><stats><attention>240</attention> Mana</stats><br><br><passive>Manaflow</passive> (8s, max 4 charges)<br>Landing Abilties grant <scaleMana>3 max Mana</scaleMana> (doubled vs. champions), up to <scaleMana>360</scaleMana>.<br><br><passive>Helping Hand</passive><br>Attacks deal an additional <physicalDamage>5 physical damage</physicalDamage> to minions.</mainText>",
+   "colloq": "",
+   "plaintext": "Increases maximum Mana as Mana is spent",
+   "into": [
+    "3003",
+    "3004",
+    "3119"
+   ],
+   "image": {
+    "full": "3070.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 144,
+    "y": 384,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 280
+   },
+   "tags": [
+    "Mana",
+    "ManaRegen"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMPPoolMod": 240
+   }
+  },
+  "3077": {
+   "name": "Tiamat",
+   "description": "<mainText><stats><attention>20</attention> Attack Damage</stats><br><br><passive>Cleave</passive><br>Attacks deal <physicalDamage>physical damage</physicalDamage> to nearby enemies.<br><active>Crescent</active><br>Deal <physicalDamage>physical damage</physicalDamage> to enemies around you.</mainText>",
+   "colloq": ";",
+   "plaintext": "Melee attacks hit nearby enemies",
+   "from": [
+    "1036",
+    "1036"
+   ],
+   "into": [
+    "3074",
+    "3748",
+    "6698",
+    "6631"
+   ],
+   "image": {
+    "full": "3077.png",
+    "sprite": "item2.png",
+    "group": "item",
+    "x": 0,
+    "y": 432,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 1200,
+    "sell": 840
+   },
+   "tags": [
+    "Damage",
+    "OnHit"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20
    },
    "depth": 2
   },
@@ -1218,6 +2523,67 @@
    },
    "depth": 2
   },
+  "3108": {
+   "name": "Fiendish Codex",
+   "description": "<mainText><stats><attention>25</attention> Ability Power<br><attention>10</attention> Ability Haste</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Increases Ability Power and Cooldown Reduction",
+   "from": [
+    "1052",
+    "2022"
+   ],
+   "into": [
+    "4633",
+    "4636",
+    "4628",
+    "3115",
+    "323003",
+    "4629",
+    "324005",
+    "4005",
+    "3003",
+    "6616",
+    "326616",
+    "3128",
+    "3137",
+    "8010"
+   ],
+   "image": {
+    "full": "3108.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 288,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 200,
+    "purchasable": true,
+    "total": 850,
+    "sell": 595
+   },
+   "tags": [
+    "SpellDamage",
+    "CooldownReduction",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 25
+   },
+   "effect": {
+    "Effect1Amount": "-0.1"
+   },
+   "depth": 2
+  },
   "3109": {
    "name": "Knight's Vow",
    "description": "<mainText><stats><attention>200</attention> Health<br><attention>40</attention> Armor<br><attention>10</attention> Ability Haste<br><attention>100%</attention> Base Health Regen</stats><br><br><passive>Sacrifice</passive><br>While near your <attention>Worthy</attention> ally, take 12% of the damage they receive and <healing>heal for 10%</healing> of the damage they deal to champions.<active>Pledge</active> (0s)<br>Designate an ally as <attention>Worthy</attention>.</mainText>",
@@ -1309,6 +2675,164 @@
    "stats": {
     "FlatSpellBlockMod": 20,
     "FlatMovementSpeedMod": 45
+   },
+   "depth": 2
+  },
+  "3133": {
+   "name": "Caulfield's Warhammer",
+   "description": "<mainText><stats><attention>20</attention> Attack Damage<br><attention>10</attention> Ability Haste</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Attack Damage and Cooldown Reduction",
+   "stacks": 0,
+   "from": [
+    "1036",
+    "2022",
+    "1036"
+   ],
+   "into": [
+    "6333",
+    "126697",
+    "323004",
+    "3156",
+    "6693",
+    "6697",
+    "4402",
+    "3004",
+    "3508",
+    "3074",
+    "3179",
+    "6691",
+    "6609",
+    "6610",
+    "6632",
+    "6692",
+    "6694",
+    "6696"
+   ],
+   "image": {
+    "full": "3133.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 144,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 100,
+    "purchasable": true,
+    "total": 1050,
+    "sell": 735
+   },
+   "tags": [
+    "Damage",
+    "CooldownReduction",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatPhysicalDamageMod": 20
+   },
+   "depth": 2
+  },
+  "3145": {
+   "name": "Hextech Alternator",
+   "description": "<mainText><stats><attention>45</attention> Ability Power</stats><br><br><passive>Revved</passive><br>Damaging a champion deals <magicDamage>bonus magic damage</magicDamage>.</mainText>",
+   "colloq": ";",
+   "plaintext": "Increases Ability Power. Deal bonus magic damage on attack periodically.",
+   "from": [
+    "1052",
+    "1052"
+   ],
+   "into": [
+    "4646",
+    "4636",
+    "4645",
+    "6655",
+    "3152"
+   ],
+   "image": {
+    "full": "3145.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 96,
+    "y": 144,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 300,
+    "purchasable": true,
+    "total": 1100,
+    "sell": 770
+   },
+   "tags": [
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMagicDamageMod": 45
+   },
+   "depth": 2
+  },
+  "3147": {
+   "name": "Haunting Guise",
+   "description": "<mainText><stats><attention>30</attention> Ability Power<br><attention>200</attention> Health</stats><br><br><passive>Madness</passive><br>For each second in combat with enemy champions, deal 2% bonus damage, up to 6%. </mainText>",
+   "colloq": ";lethality",
+   "plaintext": "Deals additional physical damage when ambushing enemies",
+   "from": [
+    "1052",
+    "1028"
+   ],
+   "into": [
+    "4633",
+    "8010",
+    "6653"
+   ],
+   "image": {
+    "full": "3147.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 192,
+    "y": 144,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 500,
+    "purchasable": true,
+    "total": 1300,
+    "sell": 910
+   },
+   "tags": [
+    "Health",
+    "SpellDamage"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 200,
+    "FlatMagicDamageMod": 30
    },
    "depth": 2
   },
@@ -1490,6 +3014,102 @@
    },
    "depth": 3
   },
+  "3211": {
+   "name": "Spectre's Cowl",
+   "description": "<mainText><stats><attention>200</attention> Health<br><attention>35</attention> Magic Resist<br><attention>100%</attention> Base Health Regen</stats><br><br></mainText>",
+   "colloq": ";hat",
+   "plaintext": "Improves defense and grants regeneration upon being damaged",
+   "from": [
+    "1028",
+    "1033",
+    "1006"
+   ],
+   "into": [
+    "2504",
+    "3065",
+    "6664"
+   ],
+   "image": {
+    "full": "3211.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 288,
+    "y": 240,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 150,
+    "purchasable": true,
+    "total": 1250,
+    "sell": 875
+   },
+   "tags": [
+    "Health",
+    "HealthRegen",
+    "SpellBlock"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatSpellBlockMod": 35,
+    "FlatHPPoolMod": 200
+   },
+   "depth": 2
+  },
+  "3340": {
+   "name": "Stealth Ward",
+   "description": "<mainText><stats></stats><br><br><active>Active</active> (<scaleLevel>210 - 120</scaleLevel>s, max 2 charges)<br>Places an <keyword>Invisible</keyword> Stealth Ward that grants vision for <scaleLevel>90-120</scaleLevel> seconds.</mainText>",
+   "colloq": "yellow; totem; trinket",
+   "plaintext": "Periodically place a Stealth Ward",
+   "image": {
+    "full": "3340.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 48,
+    "y": 384,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 0,
+    "purchasable": true,
+    "total": 0,
+    "sell": 0
+   },
+   "tags": [
+    "Active",
+    "Jungle",
+    "Lane",
+    "Trinket",
+    "Vision"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {},
+   "effect": {
+    "Effect1Amount": "90",
+    "Effect2Amount": "0",
+    "Effect3Amount": "120",
+    "Effect4Amount": "0",
+    "Effect5Amount": "2",
+    "Effect6Amount": "9",
+    "Effect7Amount": "30",
+    "Effect8Amount": "120"
+   }
+  },
   "3363": {
    "name": "Farsight Alteration",
    "description": "<mainText><stats></stats><br><br><active>Active</active> (<scaleLevel>198 - 99</scaleLevel>s)<br>Reveals a distant area for 2 seconds and leaves a Ward that expires upon spotting an enemy champion.</mainText>",
@@ -1586,6 +3206,149 @@
     "Effect7Amount": "30",
     "Effect8Amount": "120",
     "Effect9Amount": "60"
+   }
+  },
+  "3801": {
+   "name": "Crystalline Bracer",
+   "description": "<mainText><stats><attention>200</attention> Health<br><attention>100%</attention> Base Health Regen</stats><br><br></mainText>",
+   "colloq": ";",
+   "plaintext": "Grants Health and Health Regen",
+   "from": [
+    "1028",
+    "1006"
+   ],
+   "into": [
+    "3084",
+    "3083"
+   ],
+   "image": {
+    "full": "3801.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 240,
+    "y": 432,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 100,
+    "purchasable": true,
+    "total": 800,
+    "sell": 560
+   },
+   "tags": [
+    "Health",
+    "HealthRegen"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 200
+   },
+   "depth": 2
+  },
+  "3802": {
+   "name": "Lost Chapter",
+   "description": "<mainText><stats><attention>40</attention> Ability Power<br><attention>300</attention> Mana<br><attention>10</attention> Ability Haste</stats><br><br><passive>Enlighten</passive><br>Levelling up restores <scaleMana>20% max Mana</scaleMana> over 3 seconds.</mainText>",
+   "colloq": ";",
+   "plaintext": "Restores Mana upon levelling up.",
+   "from": [
+    "1052",
+    "1027",
+    "2022"
+   ],
+   "into": [
+    "6656",
+    "323003",
+    "3003",
+    "6655",
+    "2503",
+    "3118",
+    "4644"
+   ],
+   "image": {
+    "full": "3802.png",
+    "sprite": "item3.png",
+    "group": "item",
+    "x": 288,
+    "y": 432,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 250,
+    "purchasable": true,
+    "total": 1200,
+    "sell": 840
+   },
+   "tags": [
+    "SpellDamage",
+    "Mana",
+    "ManaRegen",
+    "CooldownReduction",
+    "AbilityHaste"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatMPPoolMod": 300,
+    "FlatMagicDamageMod": 40
+   },
+   "depth": 2
+  },
+  "3865": {
+   "name": "World Atlas",
+   "description": "",
+   "colloq": "",
+   "plaintext": "",
+   "image": {
+    "full": "3865.png",
+    "sprite": "item4.png",
+    "group": "item",
+    "x": 48,
+    "y": 48,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 400,
+    "purchasable": true,
+    "total": 400,
+    "sell": 160
+   },
+   "tags": [
+    "Health",
+    "SpellDamage",
+    "ManaRegen",
+    "Vision",
+    "GoldPer",
+    "Lane"
+   ],
+   "maps": {
+    "11": true,
+    "12": false,
+    "21": false,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatHPPoolMod": 30
+   },
+   "effect": {
+    "Effect1Amount": "3"
    }
   },
   "3869": {
@@ -2039,6 +3802,53 @@
     "FlatArmorMod": 45
    },
    "depth": 3
+  },
+  "6670": {
+   "name": "Noonquiver",
+   "description": "<mainText><stats><attention>15</attention> Attack Damage<br><attention>20%</attention> Critical Strike Chance</stats><br><br></mainText>",
+   "colloq": "",
+   "plaintext": "",
+   "from": [
+    "1036",
+    "1018"
+   ],
+   "into": [
+    "3036",
+    "3095",
+    "6673"
+   ],
+   "image": {
+    "full": "6670.png",
+    "sprite": "item5.png",
+    "group": "item",
+    "x": 48,
+    "y": 96,
+    "w": 48,
+    "h": 48
+   },
+   "gold": {
+    "base": 350,
+    "purchasable": true,
+    "total": 1300,
+    "sell": 910
+   },
+   "tags": [
+    "Damage",
+    "CriticalStrike"
+   ],
+   "maps": {
+    "11": true,
+    "12": true,
+    "21": true,
+    "22": false,
+    "30": false,
+    "33": false
+   },
+   "stats": {
+    "FlatCritChanceMod": 0.2,
+    "FlatPhysicalDamageMod": 15
+   },
+   "depth": 2
   },
   "6694": {
    "name": "Serylda's Grudge",
