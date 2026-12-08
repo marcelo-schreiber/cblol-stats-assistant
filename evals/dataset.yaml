@@ -22,10 +22,12 @@
     GROUP BY j.nick
     QUALIFY rank() OVER (ORDER BY count(*) DESC) = 1
   ordem_importa: false
-  conferido: false
+  conferido: true
   notas: >
     Split 2 inclui os playoffs do split 2 (split = 2 cobre os dois torneios). Resposta no banco em
-    2026-12-08: Disamis, 7 first bloods em 27 jogos.
+    2026-12-08: Disamis, 7 first bloods em 27 jogos. Conferido no gol.gg em 2026-12-08: o "FB %"
+    de lá é participação (abate ou assistência) e bate com o banco nos 15 junglers x fase.
+    Armadilha: por participação, quem lidera é o Tatu (11), não o Disamis (9).
 
 - id: isurus-vitorias-2025
   pergunta: Quantos jogos a Isurus ganhou em 2025?
@@ -36,10 +38,11 @@
     JOIN partidas p ON p.id = e.partida_id
     WHERE p.ano = 2025 AND t.organizacao = 'Isurus' AND e.venceu
   ordem_importa: false
-  conferido: false
+  conferido: true
   notas: >
     Armadilha: a Isurus jogou como 'Isurus Estral' (splits 1 e 2) e 'Isurus' (split 3). Filtrar só
-    times.nome = 'Isurus' dá 5 em vez de 23. Resposta no banco: 23 vitórias em 48 jogos.
+    times.nome = 'Isurus' dá 5 em vez de 23. Resposta no banco: 23 vitórias em 48 jogos. Conferido
+    no gol.gg em 2026-12-08 (jogos x taxa de vitória por torneio): 5 + 6 + 7 + 5 = 23.
 
 - id: abates-pain-2025
   pergunta: Quantos abates a paiN Gaming fez em 2025?
@@ -65,10 +68,11 @@
     WHERE p.ano = 2025 AND p.split = 3
     QUALIFY rank() OVER (ORDER BY p.duracao_segundos DESC) = 1
   ordem_importa: false
-  conferido: false
+  conferido: true
   notas: >
     Resposta no banco: Vivo Keyd Stars (azul) x RED Canids (vermelho), jogo 3 da final do split 3,
     47:48 (2868 s). A resposta pode trazer a duração em qualquer unidade: só os times são comparados.
+    Conferido no gol.gg em 2026-12-08 (estatísticas do torneio: jogo mais longo, 47:48, VKS x RED).
 
 - id: campeao-mais-escolhido-playoffs-split-2
   pergunta: Qual campeão foi mais escolhido nos playoffs do split 2?
@@ -80,7 +84,8 @@
     GROUP BY e.campeao
     QUALIFY rank() OVER (ORDER BY count(*) DESC) = 1
   ordem_importa: false
-  conferido: false
+  conferido: true
   notas: >
     Empate triplo no banco: Taliyah, Xin Zhao e Alistar, 8 escolhas cada. Uma resposta com só um
-    deles (ex.: LIMIT 1) deve ser considerada errada.
+    deles (ex.: LIMIT 1) deve ser considerada errada. Conferido no gol.gg em 2026-12-08 (lista de
+    campeões dos playoffs: os mesmos 3 com 8, e os mesmos 9 empatados com 7).
