@@ -2,6 +2,7 @@ package com.cblolz.eval;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -18,6 +19,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param budgetUsd estimated spending of the whole run; past it, the remaining questions are not
  *     asked
  * @param outputDir where each run writes its folder with report.json and report.md
+ * @param minCallInterval time between the starts of two LLM calls, for all models together (the
+ *     provider limits requests per account)
  * @param minAccuracy every model must reach this accuracy (0 to 1), or the command fails; null
  *     means no minimum
  */
@@ -31,6 +34,7 @@ public record EvalProperties(
     List<String> ids,
     BigDecimal budgetUsd,
     Path outputDir,
+    Duration minCallInterval,
     Double minAccuracy) {
 
   public EvalProperties {
@@ -41,6 +45,7 @@ public record EvalProperties(
     ids = ids == null ? List.of() : List.copyOf(ids);
     budgetUsd = budgetUsd == null ? new BigDecimal("0.10") : budgetUsd;
     outputDir = outputDir == null ? Path.of("evals/report") : outputDir;
+    minCallInterval = minCallInterval == null ? Duration.ofMillis(1500) : minCallInterval;
     if (repeat < 1) {
       throw new IllegalArgumentException("eval.repeat must be at least 1");
     }

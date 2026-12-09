@@ -62,12 +62,19 @@ class EvalConfiguration {
     }
     DailyBudget budget = new DailyBudget(eval.budgetUsd(), Clock.systemUTC());
     List<String> models = eval.models().isEmpty() ? List.of(llm.model()) : eval.models();
+    PacedLlmClient.Pacer pacer = new PacedLlmClient.Pacer(eval.minCallInterval());
     List<EvalRunner.Contender> contenders = new ArrayList<>();
     for (String model : models) {
       LlmProperties properties = llm.withModel(model, Thinking.OFF);
       contenders.add(
           new EvalRunner.Contender(
-              model, new Analyst(clients.apply(properties), executor, properties, budget, json)));
+              model,
+              new Analyst(
+                  new PacedLlmClient(clients.apply(properties), pacer),
+                  executor,
+                  properties,
+                  budget,
+                  json)));
     }
     EvalReport report = new EvalRunner(executor).run(items, contenders, eval.repeat(), budget);
     Path dir = report.write(eval.outputDir(), json);

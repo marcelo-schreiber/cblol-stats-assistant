@@ -16,3 +16,6 @@ eval:
   # Estimated spending of the whole run; past it, the remaining questions are not asked.
   budget-usd: 0.10
   output-dir: evals/report
+  # Between the starts of two LLM calls, all models together: the provider allows 50 requests per
+  # minute per account, and fast models pass it (HTTP 429) without a pause.
+  min-call-interval: 1500ms

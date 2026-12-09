@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
@@ -66,6 +67,7 @@ class EvalConfigurationTest {
         ids,
         new BigDecimal("1"),
         dir.resolve("report"),
+        Duration.ZERO,
         minAccuracy);
   }
 
@@ -125,14 +127,18 @@ class EvalConfigurationTest {
 
   @Test
   void validatesItsSettings() {
-    assertThatThrownBy(() -> new EvalProperties(null, null, 0, null, null, null, null, null, null))
+    assertThatThrownBy(
+            () -> new EvalProperties(null, null, 0, null, null, null, null, null, null, null))
         .hasMessageContaining("eval.repeat");
-    assertThatThrownBy(() -> new EvalProperties(null, null, 1, null, null, null, null, null, 1.5))
+    assertThatThrownBy(
+            () -> new EvalProperties(null, null, 1, null, null, null, null, null, null, 1.5))
         .hasMessageContaining("eval.min-accuracy");
-    EvalProperties defaults = new EvalProperties(null, null, 1, null, null, null, null, null, null);
+    EvalProperties defaults =
+        new EvalProperties(null, null, 1, null, null, null, null, null, null, null);
     assertThat(defaults.dataset()).isEqualTo(Path.of("evals/dataset.yaml"));
     assertThat(defaults.outputDir()).isEqualTo(Path.of("evals/report"));
     assertThat(defaults.budgetUsd()).isEqualByComparingTo("0.10");
     assertThat(defaults.models()).isEmpty();
+    assertThat(defaults.minCallInterval()).isEqualTo(Duration.ofMillis(1500));
   }
 }
