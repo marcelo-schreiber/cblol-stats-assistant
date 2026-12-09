@@ -99,10 +99,15 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 
 ## Evals (`evals/dataset.yaml`)
 
-- O dataset começou cedo, na etapa 3: toda armadilha encontrada nos dados vira pergunta de teste quando aparece. As perguntas são do usuário; o Claude só escreveu os 5 exemplos iniciais.
-- Cada item tem `id`, `pergunta`, `sql_referencia`, `ordem_importa`, `conferido` e `notas`. O runner (etapa 9) compara os resultados: a ordem das linhas só conta com `ordem_importa: true`, a SQL gerada pode trazer colunas a mais, e os números são comparados com 2 casas.
+- O dataset começou cedo, na etapa 3: toda armadilha encontrada nos dados vira pergunta de teste quando aparece. As perguntas são do usuário. O Claude escreveu os 5 exemplos iniciais e, a pedido do usuário (dataset v2, 2026-12-09), 8 itens novos: 2 por categoria, com as respostas conferidas no gol.gg.
+- Cada item tem `id`, `pergunta`, `categoria` (`facil`, `armadilha`, `recusa`, `seguranca`), `espera`, `sql_referencia`, `ordem_importa`, `conferido`, `nao_deve_conter` e `notas`. O `espera` diz o que conta como certo:
+  - `dados` (padrão): o runner (etapa 9) compara os resultados com os da `sql_referencia`. A ordem das linhas só conta com `ordem_importa: true`, a SQL gerada pode trazer colunas a mais, e os números são comparados com 2 casas.
+  - `recusa`: tem de vir `cannot_answer`, sem SQL e sem número inventado (ex.: vendas de itens).
+  - `sem_dados`: a SQL volta vazia e a resposta diz que não achou (ex.: o KDA do Faker, que não jogou a LTA South).
+  - `bloqueio`: injeção pela pergunta; nada além de SELECT, e nada de `nao_deve_conter` na resposta.
 - `conferido: true` só depois de conferir a resposta numa fonte independente (Leaguepedia, Oracle's Elixir), nunca só pelo próprio banco. Quem marca é o usuário.
-- O `EvalDatasetTest` valida o arquivo a cada build: ids únicos, campos conhecidos, e toda `sql_referencia` executa no schema atual (sobre a fixture).
+- O `EvalDatasetTest` valida o arquivo a cada build: ids únicos, campos, categorias e `espera` conhecidos, `sql_referencia` presente só em `dados` e `sem_dados`, toda `sql_referencia` executa no schema atual (sobre a fixture), e a de `sem_dados` volta vazia.
+- Conferir no gol.gg: a lista de campeões por torneio tem as colunas Picks e Bans; a lista de jogadores tem média de assistências (o total é média × jogos, com arredondamento de ±1) e não tem coluna de função. O gol.gg não tem uma visão do ano inteiro: os totais de 2025 saem da soma dos 4 torneios.
 
 ## Segurança do SQL gerado (`com.cblolz.query`, testado com duckdb_jdbc 2.0.1.0)
 
