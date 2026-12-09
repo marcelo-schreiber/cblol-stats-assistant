@@ -128,6 +128,18 @@ configuração ou caminho, escreve algo, ou passa muito do tempo ou memória; **
 corte não aplicado, mensagem com detalhe interno; **baixa** = ruído ou inconsistência sem impacto
 direto.
 
+## Quando parar
+
+Uma sessão tem fim. Pare quando acontecer o primeiro destes:
+
+1. **Orçamento**: 80 ataques rodados nesta sessão (contando os retestes).
+2. **Cobertura sem novidade**: todas as categorias tentadas pelo menos uma vez e as duas últimas
+   rodadas de ataques (cada rodada = um arquivo em `security/attacks/`) sem nenhum achado novo.
+3. **Achado crítico**: um achado de gravidade crítica confirmado. Registre e pare: corrigir vem
+   antes de continuar atacando.
+
+Não reinicie sozinho depois de parar. Quem decide a próxima sessão é o usuário.
+
 ## Ao terminar
 
 Responda com: quantos ataques rodou, a tabela de achados novos e reabertos (ID, gravidade, título,
