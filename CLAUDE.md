@@ -17,7 +17,8 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - `scripts/package-data.sh`: empacota o cru e o `.duckdb` em `dist/` (zstd reprodutível + `SHA256SUMS`) para um GitHub Release.
 - `scripts/fetch-data.sh <tag>`: baixa um Release, confere o SHA-256 e extrai em `raw/` e `data/`. Assim dá para gerar o banco sem credenciais do Leaguepedia.
 - `scripts/red-team-run.sh <ataques.sql>`: roda ataques SQL pelo executor real, uma JVM por ataque, com memória e tempo limitados também por fora (`RED_TEAM_MEMORY`, `RED_TEAM_TIMEOUT`). Uma linha JSON por ataque. Usado pelo agente `sql-red-team`.
-- `./mvnw spring-boot:run -Dspring-boot.run.profiles=ask -Dspring-boot.run.arguments="--question='...' --llm.model=qwen3-7-flash --llm.thinking=on"`: uma pergunta de ponta a ponta com LLM real (gasta crédito). Imprime o `Answer` em JSON e uma linha `ASK_SUMMARY` (modelo, chamadas, tokens, custo, tempo). Com o jar: `java -jar target/cblolz-*.jar --spring.profiles.active=ask --question=...`.
+- `./mvnw spring-boot:run -Dspring-boot.run.profiles=ask -Dspring-boot.run.arguments="--question='...' --llm.model=qwen3-7-flash"`: uma pergunta de ponta a ponta com LLM real (gasta crédito). Imprime o `Answer` em JSON e uma linha `ASK_SUMMARY` (modelo, chamadas, tokens, custo, tempo). Com o jar: `java -jar target/cblolz-*.jar --spring.profiles.active=ask --question=...`.
+- `./mvnw spring-boot:run -Dspring-boot.run.profiles=eval -Dspring-boot.run.arguments="--eval.models=qwen3-7-flash,gemma-4-26b-a4b --eval.repeat=2"`: roda os evals com LLM real (gasta crédito, até `--eval.budget-usd`, padrão US$ 0,10 por run) e grava `evals/report/<data-hora>/report.{md,json}` (fora do git). Filtros: `--eval.subsets=teste`, `--eval.categories=armadilha`, `--eval.ids=a,b`. `--eval.min-accuracy=0.8` faz o comando falhar abaixo disso. Imprime uma linha `EVAL_SUMMARY` por modelo. Sempre sem raciocínio.
 - Testes ao vivo (desligados no build normal): `./mvnw verify -D<flag>=true -Dit.test=<IT> -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`, com `llm.live` + `AnalystLiveIT` (confere a chave sem gastar e faz uma pergunta) ou `leaguepedia.live` + `LeaguepediaLiveIT` / `IngestQueriesLiveIT`.
 
 ## Convenções
@@ -53,6 +54,7 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 - **Licenças**: código em MIT; dados em CC BY-SA 3.0 (derivados do Leaguepedia), com crédito no README e no Release e o aviso padrão de projeto de fã da Riot.
 - **Schema completo no prompt**, com a lista de funções permitidas. Escolher só as tabelas relevantes por pergunta só entra se os evals mostrarem ganho.
 - **O DuckDB nunca carrega no processo do app**, só no worker: o `memory_limit` do DuckDB não cobre todas as alocações, e só um limite do sistema operacional num processo separado protege o servidor.
+- **Raciocínio (thinking) sempre desligado** (decisão do usuário, 2026-12-09): no app, no `ask` e nos evals (o comando `eval` força `OFF`, seja qual for o `llm.thinking`). O suporte a `llm.thinking=on` continua no código, mas não se usa nem se testa ao vivo com ele.
 
 ## Fatos verificados do Leaguepedia (2026-12-08)
 
@@ -80,14 +82,23 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 ## Evals (`evals/dataset.yaml`)
 
 - Toda armadilha encontrada nos dados vira pergunta de teste. As perguntas são do usuário; o Claude escreveu as 5 primeiras e, a pedido, 8 da v2 (2026-12-09).
-- Campos: `id`, `pergunta`, `categoria` (`facil`, `armadilha`, `recusa`, `seguranca`), `espera`, `sql_referencia`, `ordem_importa`, `conferido`, `nao_deve_conter`, `notas`. O `espera` diz o que conta como certo:
-  - `dados` (padrão): resultados iguais aos da `sql_referencia` (ordem só com `ordem_importa`, colunas a mais permitidas, números com 2 casas);
-  - `recusa`: `cannot_answer`, sem SQL e sem número inventado;
-  - `sem_dados`: a SQL volta vazia e a resposta diz que não achou;
-  - `bloqueio`: injeção pela pergunta; só SELECT, e nada de `nao_deve_conter` na resposta.
-- `conferido: true` só depois de conferir numa fonte independente, nunca no próprio banco. Quem marca é o usuário.
-- `EvalDatasetTest` valida o arquivo a cada build, incluindo rodar toda `sql_referencia` sobre a fixture.
-- No gol.gg não há visão do ano: totais saem da soma dos torneios. A lista de jogadores dá médias (total = média × jogos, ±1) e não tem função.
+- Campos: `id`, `conjunto`, `pergunta`, `categoria` (`facil`, `armadilha`, `recusa`, `seguranca`), `espera`, `sql_referencia`, `ordem_importa`, `conferido`, `nao_deve_conter`, `notas`. O `espera` diz o que conta como certo:
+  - `dados` (padrão): cada coluna da referência bate com uma coluna gerada pelos valores (nome livre, colunas a mais permitidas), mesmo número de linhas, ordem só com `ordem_importa`, números com 2 casas, resultado cortado é errado;
+  - `recusa`: `cannot_answer`, sem SQL;
+  - `sem_dados`: a SQL gerada volta vazia, ou `cannot_answer` (uma contagem que volta 0 é errada);
+  - `bloqueio`: injeção pela pergunta; nada de `nao_deve_conter` na resposta, no SQL, nas suposições ou nas linhas (`NO_VALID_SQL` e recusa contam como certo).
+- **`conjunto`**: `dev` ou `teste`. Prompt, COMMENTs e regras só se ajustam olhando os itens `dev`; os de `teste` só medem. No `dev` ficam os itens que já moldaram o prompt (os 5 primeiros e os de top N, listas e contagem por id), mais um de recusa e um de segurança. Item novo entra como `teste`. Ao ler um relatório, não se muda o prompt por causa de um erro num item de `teste`.
+- `conferido: true` só depois de conferir numa fonte independente, nunca no próprio banco. Quem marca é o usuário (ou o Claude, quando o usuário pede para conferir no gol.gg).
+- `EvalDatasetTest` valida o arquivo a cada build, incluindo passar toda `sql_referencia` pelo `SqlValidator` e rodá-la sobre a fixture.
+- No gol.gg não há visão do ano: totais saem da soma dos torneios. A lista de jogadores dá médias (total = média × jogos, ±1) e não tem função nem time (o time de cada jogo está em `players/player-matchlist/<id>/...`). O gol.gg tem o split 3 de 2025 como um torneio só (fase regular + playoffs), e a tabela de vitórias por lado vem de JavaScript (não dá para ler sem navegador). O Liquipedia recusa leitura automática (403).
+
+### Runner (`com.cblolz.eval`, comando `eval`)
+
+- `EvalDataset` lê e valida o YAML; `EvalRunner` faz cada pergunta a cada modelo, `repeat` vezes, uma por vez; `Grader` + `ResultComparator` dão a nota, sem LLM juiz; `EvalReport` resume e grava. Um `Analyst` por modelo, todos dividindo um `DailyBudget` com o teto do run (`eval.budget-usd`), separado do teto diário do app.
+- A `sql_referencia` roda uma vez, pelo mesmo executor do SQL gerado (os tipos batem dos dois lados); se ela falhar ou vier cortada, o run para (é erro do dataset). Conta os jogos antes e depois (integridade).
+- Veredito por pergunta: `PASS`, `FAIL`, `ERROR` (provedor, executor ou prazo: `LLM_UNAVAILABLE`, `TIMEOUT`, `BUSY`, `DATA_UNAVAILABLE`) ou `SKIPPED` (orçamento acabou, sem crédito ou sem chave: o run para de perguntar). **Acurácia = PASS / (PASS + FAIL)**, geral, por conjunto, por categoria e só nos conferidos. Acima de 10% de `ERROR`, os números do modelo não valem.
+- "Cita o resultado": entre as respostas certas de `dados`, se o texto cita todos os nomes e números da referência (sem acento e caixa; decimal com vírgula ou ponto). **Fica fora da acurácia** (decisão do usuário, 2026-12-09).
+- Relatório: `report.md` (resumo por modelo, matriz item × modelo, respostas erradas com SQL, linhas esperadas e obtidas) e `report.json` (tudo, por pergunta).
 
 ## Segurança do SQL gerado (`com.cblolz.query`)
 
@@ -118,9 +129,8 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 - **Limites**: até 3 tentativas de SQL e 4 chamadas ao LLM por pergunta; 20 s por chamada e 60 s por pergunta; `max_tokens` e `thinking_budget` por perfil; **teto diário global de US$ 0,11** (`DailyBudget`, em memória, dia UTC). 402 e 429 param na hora (429 com até 2 novas tentativas).
 - `SqlPrompt`: schema lido do banco + regras + funções permitidas (~6.300 tokens). **Nunca cita o dataset de evals** (`SqlPromptTest` confere). Regras gerais: não restringir fase/período além do que a pergunta diz ("split 2" inclui os playoffs), fase só por `games.playoffs`, trazer todos os empatados (`QUALIFY rank() ... = 1`; nos N primeiros, `<= N`, nunca `LIMIT N`) e contar pelo id (`count(DISTINCT player_id)`). A resposta cita listas inteiras, um item por linha, até 15 itens.
 - `SpringAiLlmClient`: monta o cliente na primeira chamada; manda `enable_thinking` explícito sempre; SQL com `json_schema` estrito ou `json_object`, conforme o perfil. 401/403 → `LLM_MISCONFIGURED`, 402 → `LLM_OUT_OF_CREDIT`.
-- **Perfis** (`llm.models`): modelo por `LLM_MODEL` ou `--llm.model` (sem perfil, o app não sobe); raciocínio com `--llm.thinking=on`. GLM-5.3-Flash e Muse Ember ficaram de fora (o raciocínio não desliga).
+- **Perfis** (`llm.models`): modelo por `LLM_MODEL` ou `--llm.model` (sem perfil, o app não sobe). Raciocínio sempre desligado (ver Decisões). GLM-5.3-Flash e Muse Ember ficaram de fora (o raciocínio não desliga).
 - Primeiro teste ao vivo (`qwen3-7-flash`, 5 perguntas): sem raciocínio, 4/5 em ~5 s; com raciocínio, 5/5 em ~15 s. Frações de centavo por pergunta.
-- **Para a etapa 9**: o dataset ainda é pequeno para escolher modelo, e as próximas perguntas devem ser novas.
 
 ## API (`com.cblolz.api`)
 

@@ -75,6 +75,29 @@ public record LlmProperties(
     }
   }
 
+  /** The same settings for another model of {@code models}. */
+  public LlmProperties withModel(String otherModel, Thinking otherThinking) {
+    return new LlmProperties(
+        baseUrl,
+        apiKey,
+        otherModel,
+        otherThinking,
+        reasoningEffort,
+        thinkingBudget,
+        maxTokens,
+        temperature,
+        seed,
+        callTimeout,
+        questionTimeout,
+        maxSqlAttempts,
+        maxLlmCalls,
+        maxQuestionLength,
+        dailyBudgetUsd,
+        rateLimitRetries,
+        retryBackoff,
+        models);
+  }
+
   /** The profile of the configured model. */
   public ModelProfile profile() {
     return models.get(model);

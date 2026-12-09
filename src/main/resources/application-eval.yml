@@ -1,0 +1,18 @@
+# Evals against real models: ./mvnw spring-boot:run -Dspring-boot.run.profiles=eval \
+#   -Dspring-boot.run.arguments="--eval.models=qwen3-7-flash,gemma-4-26b-a4b --eval.repeat=2"
+spring:
+  main:
+    web-application-type: none
+
+eval:
+  dataset: evals/dataset.yaml
+  # Empty: the model of llm.model. Reasoning is always off.
+  models: []
+  repeat: 1
+  # Empty: every subset (dev, teste), category and item.
+  subsets: []
+  categories: []
+  ids: []
+  # Estimated spending of the whole run; past it, the remaining questions are not asked.
+  budget-usd: 0.10
+  output-dir: evals/report
