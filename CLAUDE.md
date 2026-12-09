@@ -200,6 +200,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - Desde a etapa 11 também ataca a imagem (código nativo simulado no worker com `docker exec -u cblolz-worker ... setpriv --no-new-privs`) e a API no container, pelo `scripts/fake-llm.py`, sempre com chave canário e sem o provedor real.
 - `security/` fica **fora do git** (o repositório é público). Brecha corrigida vira teste de regressão versionado (`SqlValidatorTest`, `QueryEngineTest`, `SafeQueryExecutorIT`).
 - Rodar de novo depois de cada mudança na segurança, retestando primeiro os achados abertos. Sessões 1 e 2 (2026-12-09): RT-001 a RT-009 corrigidos; RT-010 mitigado pelo rate limit.
+- Sessão 3 (2026-12-09, a2ca0d3, imagem e API, ~48 ataques): nada que bloqueie a etapa 12. Na imagem, as bombas conhecidas dão `MEMORY` com o worker em ~200 MB e o container em até 378 MB (24 requisições em paralelo, sem OOM); o worker invadido não alcança a chave, o app nem o keeper; a API não vaza chave, caminho, versão nem stack trace. RT-010 segue aberto: 1 bomba pela API custa 3 trocas de worker, e bombas de 3 IPs distintos pausam a API para todos por 60 s (a pausa em si é um DoS barato; alternativa: back-off nas trocas ou pool de workers). Novo RT-011 (baixa, só com código nativo no worker): um processo destacado sobrevive ao keeper e o worker escreve em `/tmp` sem cota.
 
 ## Deploy (etapas 11 e 12)
 
