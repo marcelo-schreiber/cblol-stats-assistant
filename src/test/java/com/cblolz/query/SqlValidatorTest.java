@@ -246,6 +246,37 @@ class SqlValidatorTest {
         .isNotBlank();
   }
 
+  /**
+   * RT-009: these parse as a SELECT over a SHOW_REF, which reads the catalog without the table
+   * check. Only the FROM kinds the validator knows are accepted.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "SHOW TABLES",
+        "SHOW ALL",
+        "SHOW ALL TABLES",
+        "SHOW DATABASES",
+        "DESCRIBE games",
+        "DESCRIBE TABLE games",
+        "SUMMARIZE games",
+        "SELECT * FROM (SUMMARIZE games) s",
+        "SELECT * FROM games g JOIN (DESCRIBE teams) d ON true",
+        "WITH t AS (SHOW TABLES) SELECT * FROM t"
+      })
+  void refusesShowDescribeAndSummarize(String sql) {
+    assertThatThrownBy(() -> validate(sql)).isInstanceOf(QueryRejectedException.class);
+  }
+
+  @Test
+  void acceptsJoinsSubqueriesValuesAndUnnestInTheFrom() throws Exception {
+    assertThat(
+            validate(
+                "SELECT * FROM games g JOIN (SELECT * FROM teams) t ON t.id = g.blue_team_id,"
+                    + " (VALUES (1), (2)) v(x), unnest([1, 2]) u(y)"))
+        .isNotBlank();
+  }
+
   @Test
   void aCteMayShadowAForbiddenNameBecauseItOnlyReadsTheQueryItself() throws Exception {
     assertThat(validate("WITH duckdb_settings AS (SELECT 1 AS a) SELECT a FROM duckdb_settings"))

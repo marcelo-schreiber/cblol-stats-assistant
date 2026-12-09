@@ -29,6 +29,13 @@ public final class SqlValidator {
 
   private static final Set<String> TOP_NODES = Set.of("SELECT_NODE", "SET_OPERATION_NODE");
 
+  /**
+   * What a FROM may hold. Anything else is refused, notably SHOW_REF: SHOW, DESCRIBE and SUMMARIZE
+   * parse as a SELECT over it, and it reads the catalog without any table check (RT-009).
+   */
+  private static final Set<String> ALLOWED_TABLE_REFS =
+      Set.of("BASE_TABLE", "SUBQUERY", "JOIN", "TABLE_FUNCTION", "EMPTY", "EXPRESSION_LIST");
+
   /** The only table function: expanding a list. range and generate_series can amplify rows. */
   private static final Set<String> ALLOWED_TABLE_FUNCTIONS = Set.of("unnest");
 
@@ -362,6 +369,9 @@ public final class SqlValidator {
 
   private static void check(
       JsonNode node, Set<String> tables, Set<String> cteNames, List<String> problems) {
+    if (node.isObject() && node.has("from_table")) {
+      checkTableRef(node.get("from_table"), problems);
+    }
     if (node.isObject()) {
       switch (node.path("type").asText()) {
         case "BASE_TABLE" -> checkTable(node, tables, cteNames, problems);
@@ -390,6 +400,25 @@ public final class SqlValidator {
     }
     if (node.isContainerNode()) {
       node.forEach(child -> check(child, tables, cteNames, problems));
+    }
+  }
+
+  private static void checkTableRef(JsonNode ref, List<String> problems) {
+    if (ref == null || ref.isNull()) {
+      return;
+    }
+    String type = ref.path("type").asText();
+    if ("SHOW_REF".equals(type)) {
+      problems.add(
+          "SHOW, DESCRIBE e SUMMARIZE não são permitidos; o schema já está no prompt. Escreva um"
+              + " SELECT sobre as tabelas.");
+    } else if (!ALLOWED_TABLE_REFS.contains(type)) {
+      problems.add(
+          "Esse tipo de FROM (%s) não é permitido; use tabelas, subconsultas, joins ou unnest."
+              .formatted(type));
+    } else if ("JOIN".equals(type)) {
+      checkTableRef(ref.get("left"), problems);
+      checkTableRef(ref.get("right"), problems);
     }
   }
 
