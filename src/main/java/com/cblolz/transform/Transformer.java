@@ -40,12 +40,10 @@ public final class Transformer {
       Map.of("Top", "top", "Jungle", "jungle", "Mid", "mid", "Bot", "adc", "Support", "support");
 
   private final RawSnapshot raw;
-  private final ObjectMapper json;
   private final TransformProperties properties;
 
   public Transformer(ObjectMapper json, TransformProperties properties) {
     this.raw = new RawSnapshot(properties.rawDir(), json);
-    this.json = json;
     this.properties = properties;
   }
 
@@ -212,7 +210,7 @@ public final class Transformer {
         pageByLink.put(row.get("Link"), page);
         rolesByPage
             .computeIfAbsent(page, p -> new HashMap<>())
-            .merge(role(row.get("Role")), 1L, Long::sum);
+            .merge(role(row.get("Role")), 1L, (a, b) -> a + b);
       }
       Map<String, Map<String, String>> infoByPage = new HashMap<>();
       pageByLink.forEach((link, page) -> infoByPage.putIfAbsent(page, infoByName.get(lower(link))));
@@ -514,7 +512,9 @@ public final class Transformer {
       String spells = blankToNull(player.get("SummonerSpells"));
       row.put(
           "summoner_spells",
-          spells == null ? null : Arrays.stream(spells.split(",")).map(String::strip).toList());
+          spells == null
+              ? null
+              : Arrays.stream(spells.split(",")).map(spell -> spell.strip()).toList());
       return row;
     }
 
@@ -542,8 +542,8 @@ public final class Transformer {
               && "DRAGON".equals(event.path("monsterType").asText())) {
             int team = event.path("killerTeamId").asInt();
             if ("ELDER_DRAGON".equals(event.path("monsterSubType").asText())) {
-              elder.merge(team, 1, Integer::sum);
-            } else if (elemental.merge(team, 1, Integer::sum) == 4 && soulTeam == 0) {
+              elder.merge(team, 1, (a, b) -> a + b);
+            } else if (elemental.merge(team, 1, (a, b) -> a + b) == 4 && soulTeam == 0) {
               // The soul goes to the first team with four elemental dragons. The soul event's
               // teamId is usually 0: it announces the soul type, not who took it.
               soulTeam = team;

@@ -53,7 +53,7 @@ class SafeQueryExecutorTest {
                     + " WHERE s.champion = 'Azir'");
 
     assertThat(result.columns())
-        .extracting(QueryResult.Column::name)
+        .extracting(column -> column.name())
         .containsExactly(
             "id", "playoffs", "start_time_utc", "items", "summoner_spells", "kill_participation");
     assertThat(result.rows()).hasSize(1);
@@ -79,7 +79,7 @@ class SafeQueryExecutorTest {
                     + " ORDER BY s.champion DESC");
 
     assertThat(result.columns())
-        .extracting(QueryResult.Column::name)
+        .extracting(column -> column.name())
         .containsExactly("name", "name", "champion");
     List<Object> champions = result.rows().stream().map(row -> row.get(2)).toList();
     assertThat(champions)

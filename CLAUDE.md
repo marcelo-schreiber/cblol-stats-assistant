@@ -17,6 +17,7 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblolz.duckdb` (~15 MB, 11 tabelas) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
 - `scripts/package-data.sh`: empacota `raw/lta-south-2025` e `data/cblolz.duckdb` em `dist/` (zstd, reprodutível: os mesmos dados dão os mesmos SHA-256) com `SHA256SUMS`, para subir num GitHub Release.
 - `scripts/fetch-data.sh <tag>`: baixa um Release, confere o SHA-256 e extrai em `raw/` e `data/` (o repositório vem do remote `origin`). Assim dá para gerar o banco sem credenciais do Leaguepedia.
+- `scripts/red-team-run.sh <ataques.sql>`: roda ataques SQL pelo executor real (limites do `application.yml`), uma JVM por ataque, com memória e tempo limitados pelo sistema operacional (`RED_TEAM_MEMORY`, padrão 1G; `RED_TEAM_TIMEOUT`, padrão 60 s). Uma linha JSON por ataque (`outcome`, `seconds`, `peakRssMb`, mensagens). Usado pelo agente `sql-red-team`.
 - `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
@@ -123,6 +124,24 @@ Erros (`QueryRejectedException`, `QueryFailedException` com `kind` ERROR/TIMEOUT
 
 Risco residual, coberto pela etapa 6.5: repetir no SQL muitas vezes um valor intermediário grande (ex.: `s || s || s...` sobre um `string_agg` de até 128 MB) ainda aloca fora do `memory_limit`.
 
+## Provedor de LLM: EmpirioLabs AI (pouco conhecido; resumo da documentação, lida em 2026-12-09)
+
+A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git. Ela foi colada pelo usuário e não pode ser commitada.
+
+- **API**: `https://api.empiriolabs.ai`, tudo sob `/v1/`. `POST /v1/chat/completions` é **compatível com a OpenAI**. Também há `/v1/responses`, `/v1/messages` (formato Anthropic) e `/v1beta/models/<id>:generateContent` (formato Gemini).
+- **Autenticação**: `Authorization: Bearer sk-empiriolabs-...`. A chave fica em `EMPIRIOLABS_API_KEY` no `.env`, que o Claude nunca lê. Para conferir a chave sem gastar: `GET /v1/account/usage?limit=1` dá 200 com o saldo, ou 401. `GET /v1/models` é público e não confere a chave.
+- **Modelo escolhido**: `qwen3-7-flash` (Qwen3.7 Flash, Alibaba; alias `qwen3.7-flash`). Contexto de 983,6K tokens, até 65.536 de saída, região global. Suporta reasoning, function calling e **saída estruturada com JSON Schema** (`response_format`).
+- **Preço** (faixa até 32K tokens de prompt, onde o cblolz fica): entrada US$ 0,03 por 1M tokens, saída US$ 0,13 por 1M, cache implícito US$ 0,006 por 1M. **Tokens de raciocínio são cobrados como saída.** As ferramentas embutidas (`tool_web_search` etc., US$ 0,03 por chamada) ficam desligadas. O usuário colocou US$ 5 de crédito. Cada resposta traz `usage` e o custo (`cost_usd`).
+- **Parâmetros que importam**: `temperature` (padrão 0,7), `enable_thinking` (**padrão true**: raciocina antes, gasta tokens de saída; `reasoning_effort` none/low/medium/high/max, `thinking_budget`), `seed`, `max_tokens`, `response_format` (JSON mode ou JSON Schema). Ligar ou não o raciocínio é decisão a medir com os evals.
+- **Limites da conta**: 50 requisições por minuto, 2M tokens por minuto. Erros: 401 (chave), **402 (sem crédito)**, 429 (limite; tentar de novo com espera exponencial).
+- **Integração planejada (a conferir na etapa 7)**: Spring AI com o cliente OpenAI apontando `base-url` para `https://api.empiriolabs.ai`. Falta conferir como passar parâmetros que não são da OpenAI, como `enable_thinking`.
+
+## Red team do executor (`.claude/agents/sql-red-team.md`)
+
+- Agente que simula um atacante com controle total do SQL que chega ao `SafeQueryExecutor` (o pior caso de uma injeção de prompt no LLM). Ele roda ataques só por `scripts/red-team-run.sh`, com memória e tempo limitados, e registra os achados em `security/red-team.md`, com reprodução, gravidade, correção proposta e o teste que provaria a correção. Não altera o código do projeto.
+- `security/` fica **fora do git**: o repositório é público e não deve publicar brechas abertas. Quando uma brecha é corrigida, o ataque vira teste de regressão versionado (`SqlValidatorTest` / `SafeQueryExecutorTest`).
+- Rodar contra o executor atual e de novo depois de cada mudança na segurança, como a etapa 6.5. A cada sessão, o agente reteste primeiro os achados abertos.
+
 ## Fluxo de trabalho
 
 - Uma etapa por vez; cada uma termina com `./mvnw verify` passando e um commit.
@@ -140,7 +159,7 @@ Risco residual, coberto pela etapa 6.5: repetir no SQL muitas vezes um valor int
 5. ✅ Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
 6. ✅ Validação e execução seguras do SQL
 6.5. Consultas num processo filho com limite de memória do sistema operacional (RLIMIT): se uma consulta estourar, só o filho morre e é recriado. Decidido depois de medir que funções como `repeat` e `range` passam do `memory_limit` (o usuário escolheu lista de funções permitidas + processo isolado).
-7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente)
+7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente; o primeiro é EmpirioLabs com `qwen3-7-flash`)
 8. `POST /pergunta`, com **rate limit por IP** (protege o servidor e o gasto com o LLM, o recurso mais caro), somado ao semáforo do executor
 9. Evals (`evals/dataset.yaml`, runner, relatório)
 10. CI com evals e acurácia mínima

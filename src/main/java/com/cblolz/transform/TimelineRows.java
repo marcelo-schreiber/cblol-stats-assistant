@@ -281,7 +281,7 @@ final class TimelineRows {
     for (Map<String, Object> row : events) {
       String type = (String) row.get("event_type");
       if (!"turret_plate".equals(type)) {
-        byTeamAndType.merge(row.get("team_id") + "/" + type, 1, Integer::sum);
+        byTeamAndType.merge(row.get("team_id") + "/" + type, 1, (a, b) -> a + b);
       }
       if ("kill".equals(type)) {
         if (row.get("player_id") instanceof Integer killer) {
