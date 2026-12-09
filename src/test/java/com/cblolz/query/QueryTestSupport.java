@@ -16,6 +16,19 @@ final class QueryTestSupport {
 
   static QueryProperties limits(
       Path database, Duration timeout, int maxConcurrent, Duration busyWait) {
+    return limits(database, timeout, maxConcurrent, busyWait, worker());
+  }
+
+  static QueryProperties limits(QueryProperties.Worker worker) {
+    return limits(TestDatabase.fixture(), Duration.ofSeconds(5), 2, Duration.ofSeconds(2), worker);
+  }
+
+  static QueryProperties limits(
+      Path database,
+      Duration timeout,
+      int maxConcurrent,
+      Duration busyWait,
+      QueryProperties.Worker worker) {
     return new QueryProperties(
         database,
         200,
@@ -29,7 +42,7 @@ final class QueryTestSupport {
         64,
         maxConcurrent,
         busyWait,
-        worker());
+        worker);
   }
 
   static QueryProperties.Worker worker() {

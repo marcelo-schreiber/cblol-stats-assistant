@@ -35,13 +35,47 @@ public final class QueryWorker {
   /** Stack of the threads that run queries: DuckDB's parser and planner recurse on it. */
   private static final long QUERY_STACK_BYTES = 8L << 20;
 
+  private static final long PARENT_POLL_MILLIS = 250;
+
+  /** Prefix of the temp file DuckDB's driver extracts its native library to. */
+  static final String DUCKDB_LIBRARY = "libduckdb_java";
+
   private QueryWorker() {}
 
   public static void main(String[] args) {
     // stdout carries the protocol only: anything printed (logs included) goes to stderr.
     OutputStream protocol = new FileOutputStream(FileDescriptor.out);
     System.setOut(System.err);
+    exitWithParent();
     System.exit(run(System.in, protocol));
+  }
+
+  /**
+   * Stops this process at once if its parent (the app, or the keeper shell when the worker runs as
+   * another user) goes away, so a worker never outlives it, even in the middle of a query. Besides
+   * the parent-death signal the keeper's setpriv sets.
+   */
+  private static void exitWithParent() {
+    long parent = parentPid();
+    Runnable watch =
+        () -> {
+          while (parentPid() == parent && parent > 1) {
+            try {
+              Thread.sleep(PARENT_POLL_MILLIS);
+            } catch (InterruptedException e) {
+              return;
+            }
+          }
+          // No shutdown hooks: nothing here needs to be saved.
+          Runtime.getRuntime().halt(3);
+        };
+    Thread thread = new Thread(null, watch, "parent-watch", 256 * 1024);
+    thread.setDaemon(true);
+    thread.start();
+  }
+
+  private static long parentPid() {
+    return ProcessHandle.current().parent().map(ProcessHandle::pid).orElse(-1L);
   }
 
   /**
@@ -72,11 +106,19 @@ public final class QueryWorker {
       try {
         schema = engine.schema();
       } catch (QueryFailedException e) {
-        out.send(new Ready(false, pid, dataLimitBytes(), null, e.detailForModel()));
+        out.send(
+            new Ready(
+                false, pid, dataLimitBytes(), ProcessCredentials.self(), null, e.detailForModel()));
         return 1;
       }
-      out.send(new Ready(true, pid, dataLimitBytes(), schema, null));
-      log.info("Query worker {} ready (data limit {} bytes)", pid, dataLimitBytes());
+      deleteExtractedLibrary();
+      ProcessCredentials credentials = ProcessCredentials.self();
+      out.send(new Ready(true, pid, dataLimitBytes(), credentials, schema, null));
+      log.info(
+          "Query worker {} ready (data limit {} bytes, uid {})",
+          pid,
+          dataLimitBytes(),
+          credentials.uid());
       return serve(in, out, engine, limits);
     } catch (Exception e) {
       log.error("Query worker failed: {}", e.toString());
@@ -131,6 +173,36 @@ public final class QueryWorker {
       thread.setDaemon(true);
       return thread;
     };
+  }
+
+  /**
+   * Deletes the copy of DuckDB's native library (~70 MB) that its driver extracted to the temp
+   * directory to load it. The driver deletes it only at a normal exit, and the app kills workers
+   * (deadline, memory): without this, every killed worker would leave one on disk. The library
+   * stays mapped after the file is gone.
+   */
+  static void deleteExtractedLibrary() {
+    Path tmp = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath();
+    try (var maps = Files.lines(Path.of("/proc/self/maps"))) {
+      maps.map(line -> line.indexOf('/') < 0 ? null : line.substring(line.indexOf('/')))
+          .filter(path -> path != null && path.endsWith(".so"))
+          .map(Path::of)
+          .filter(path -> path.getFileName().toString().startsWith(DUCKDB_LIBRARY))
+          .filter(path -> tmp.equals(path.getParent()))
+          .distinct()
+          .forEach(QueryWorker::delete);
+    } catch (IOException | RuntimeException e) {
+      // Not Linux: the driver's own deleteOnExit is all there is.
+      log.debug("Cannot look for DuckDB's extracted library: {}", e.toString());
+    }
+  }
+
+  private static void delete(Path library) {
+    try {
+      Files.deleteIfExists(library);
+    } catch (IOException e) {
+      log.warn("Cannot delete DuckDB's extracted library: {}", e.toString());
+    }
   }
 
   /** The RLIMIT_DATA this process runs under, or -1 if unlimited or unknown (not Linux). */

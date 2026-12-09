@@ -82,9 +82,17 @@ final class WorkerProtocol {
     }
   }
 
-  /** First line from the worker: the database opened (with its schema), or why not. */
+  /**
+   * First line from the worker: the database opened (with its schema), or why not, and who the
+   * worker runs as.
+   */
   record Ready(
-      boolean ready, long pid, long dataLimitBytes, DatabaseSchema schema, String detail) {}
+      boolean ready,
+      long pid,
+      long dataLimitBytes,
+      ProcessCredentials credentials,
+      DatabaseSchema schema,
+      String detail) {}
 
   record Request(long id, String sql) {}
 

@@ -37,6 +37,29 @@ jobs:
           path: target/site/jacoco/
           if-no-files-found: ignore
 
+  docker:
+    name: Docker image and isolation checks
+    runs-on: ubuntu-latest
+    env:
+      # Same raw snapshot as the Dockerfile (DATA_TAG there); bump both with a new Release.
+      DATA_TAG: data-lta-south-2025-v2
+    steps:
+      - uses: actions/checkout@v7
+
+      # The repository is private: the Dockerfile's ADD cannot fetch the Release, so it comes from
+      # a local build context (its SHA-256 is checked again inside the build).
+      - name: Download the raw snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$DATA_TAG" --repo "${{ github.repository }}" --pattern 'raw-*.tar.zst' --dir dist
+
+      - name: Build the image
+        run: docker build -t cblolz:ci --build-context release=dist .
+
+      # Users, capabilities, worker isolation, worker replacement, API and memory under 512 MB.
+      - name: Check the image
+        run: scripts/docker-check.sh cblolz:ci
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

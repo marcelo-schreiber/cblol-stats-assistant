@@ -93,6 +93,9 @@ public final class ReadOnlyDatabase implements AutoCloseable {
       config.setProperty("autoload_known_extensions", "false");
       config.setProperty("memory_limit", properties.memoryLimit());
       config.setProperty("threads", String.valueOf(properties.threads()));
+      // Nothing spills to disk: a query past memory_limit fails instead of filling the disk (the
+      // default allows 90% of the free space, in <database>.tmp).
+      config.setProperty("temp_directory", "");
       config.setProperty("jdbc_stream_results", "true");
       config.setProperty("lock_configuration", "true");
       DuckDBConnection connection =

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -79,15 +80,47 @@ public record QueryProperties(
    * @param killGrace extra time after {@code timeout} before the app kills the worker: DuckDB
    *     cannot interrupt the planning of a query, only its execution
    * @param eagerStart start the worker when the app starts, so the first question does not wait
+   * @param runAsUser operating-system user (and group of the same name) the worker runs as, so it
+   *     cannot read the app's environment ({@code /proc/<app>/environ}, where the API key is),
+   *     memory or files; blank = the app's own user (local runs and tests). The Docker image sets
+   *     it
+   * @param setpriv the {@code setpriv} that switches to {@code runAsUser}: in the image, a copy
+   *     with CAP_SETUID, CAP_SETGID and CAP_KILL that only the app's group may run
    */
   public record Worker(
       DataSize memoryLimit,
       DataSize heap,
       Duration startTimeout,
       Duration killGrace,
-      boolean eagerStart) {
+      boolean eagerStart,
+      String runAsUser,
+      Path setpriv) {
 
+    private static final String USER_NAME = "[a-z_][a-z0-9_-]{0,31}";
+
+    /** A worker that runs as the app's own user. */
+    public Worker(
+        DataSize memoryLimit,
+        DataSize heap,
+        Duration startTimeout,
+        Duration killGrace,
+        boolean eagerStart) {
+      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, null, null);
+    }
+
+    @ConstructorBinding
     public Worker {
+      runAsUser = runAsUser == null || runAsUser.isBlank() ? null : runAsUser.strip();
+      if (runAsUser != null) {
+        if (!runAsUser.matches(USER_NAME)) {
+          throw new IllegalArgumentException(
+              "query.worker.run-as-user is not a user name: " + runAsUser);
+        }
+        if (setpriv == null || !setpriv.isAbsolute()) {
+          throw new IllegalArgumentException(
+              "query.worker.setpriv must be an absolute path when run-as-user is set: " + setpriv);
+        }
+      }
       Objects.requireNonNull(memoryLimit, "query.worker.memory-limit");
       Objects.requireNonNull(heap, "query.worker.heap");
       Objects.requireNonNull(startTimeout, "query.worker.start-timeout");
@@ -103,6 +136,11 @@ public record QueryProperties(
       if (startTimeout.isNegative() || startTimeout.isZero() || killGrace.isNegative()) {
         throw new IllegalArgumentException("query.worker durations must be positive");
       }
+    }
+
+    /** Whether the worker runs as its own user. */
+    boolean switchesUser() {
+      return runAsUser != null;
     }
   }
 }

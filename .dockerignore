@@ -1,0 +1,6 @@
+# Allowlist: only what the build needs. Never .env, raw/, data/, security/ or local docs.
+*
+!.mvn/wrapper/maven-wrapper.properties
+!mvnw
+!pom.xml
+!src/main/

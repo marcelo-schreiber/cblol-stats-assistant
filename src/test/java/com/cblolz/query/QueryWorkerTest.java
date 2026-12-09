@@ -1,6 +1,7 @@
 package com.cblolz.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 import com.cblolz.query.QueryFailedException.Kind;
 import com.cblolz.query.WorkerProtocol.Config;
@@ -11,11 +12,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -51,6 +54,7 @@ class QueryWorkerTest {
     assertThat(ready.ready()).isTrue();
     assertThat(ready.pid()).isEqualTo(ProcessHandle.current().pid());
     assertThat(ready.schema().tables()).hasSize(11);
+    assertThat(ready.credentials()).isEqualTo(ProcessCredentials.self());
 
     List<Response> responses = new ArrayList<>();
     for (String line : run.lines().subList(1, run.lines().size())) {
@@ -87,6 +91,20 @@ class QueryWorkerTest {
                 new ByteArrayOutputStream()))
         .isEqualTo(2);
     assertThat(run(QueryTestSupport.limits(), "not json").exit()).isEqualTo(2);
+  }
+
+  /** A killed worker would otherwise leave DuckDB's ~70 MB native library in the temp directory. */
+  @Test
+  void deletesTheNativeLibraryDuckDbExtractedOnceItIsLoaded() throws IOException {
+    assumeThat(Path.of("/proc/self/maps")).exists();
+    run(QueryTestSupport.limits(), new Request(1, "SELECT 1"));
+
+    List<String> mapped;
+    try (Stream<String> maps = Files.lines(Path.of("/proc/self/maps"))) {
+      mapped = maps.filter(line -> line.contains(QueryWorker.DUCKDB_LIBRARY)).toList();
+    }
+    // Still loaded (mapped), but its file is gone.
+    assertThat(mapped).isNotEmpty().allSatisfy(line -> assertThat(line).endsWith("(deleted)"));
   }
 
   @Test

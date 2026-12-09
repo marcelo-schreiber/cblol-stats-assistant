@@ -7,13 +7,23 @@
 #
 # ataques.sql: ataques separados por uma linha só com "---". Linhas "-- nome: ..." dão nome ao ataque.
 # Variáveis: RED_TEAM_MEMORY (padrão 1G), RED_TEAM_TIMEOUT em segundos (padrão 60).
+#
+# Com RED_TEAM_IMAGE=<imagem> (ex.: cblolz:dev, de docker build), cada ataque roda dentro da imagem,
+# como em produção: o runner como usuário do app, o worker como cblolz-worker, o banco da imagem e
+# o container inteiro limitado a RED_TEAM_MEMORY (padrão 512m, como o Render). O RedTeamRunner vem
+# de target/test-classes; o resto do código, da própria imagem (gere-a do mesmo commit).
 set -euo pipefail
 
 ATTACKS=${1:?uso: scripts/red-team-run.sh ataques.sql [banco]}
+IMAGE=${RED_TEAM_IMAGE:-}
 DB=${2:-data/cblolz.duckdb}
-CAP=${RED_TEAM_MEMORY:-1G}
+if [[ -n $IMAGE ]]; then
+  CAP=${RED_TEAM_MEMORY:-512m}
+else
+  CAP=${RED_TEAM_MEMORY:-1G}
+  [[ -f $DB ]] || { echo "Não existe $DB: rode scripts/fetch-data.sh ou a transformação" >&2; exit 1; }
+fi
 LIMIT=${RED_TEAM_TIMEOUT:-60}
-[[ -f $DB ]] || { echo "Não existe $DB: rode scripts/fetch-data.sh ou a transformação" >&2; exit 1; }
 
 CP_FILE=target/red-team-classpath.txt
 ./mvnw -q -B -ntp test-compile
@@ -39,8 +49,18 @@ for file in "$work"/*.sql; do
   grep -q '[^[:space:]]' "$file" || continue
   name=$(grep -m1 -oP '^--\s*nome:\s*\K.*' "$file" || basename "$file" .sql)
   set +e
-  capped timeout "$LIMIT" java -Xmx256m --enable-native-access=ALL-UNNAMED \
-    -cp "$CP" com.cblolz.query.RedTeamRunner "$DB" "$file" 2>"$work/err" >"$work/out"
+  if [[ -n $IMAGE ]]; then
+    # --init: tini como PID 1, como no ENTRYPOINT da imagem (recolhe o worker órfão).
+    timeout "$LIMIT" docker run --rm --init -m "$CAP" --memory-swap "$CAP" --network none \
+      -v "$PWD/target/test-classes:/red-team/classes:ro" -v "$file:/red-team/attack.sql:ro" \
+      ${RED_TEAM_DOCKER_ARGS:-} --entrypoint java "$IMAGE" -Xmx128m -XX:+UseSerialGC \
+      --enable-native-access=ALL-UNNAMED -cp /red-team/classes:/app/cblolz.jar \
+      com.cblolz.query.RedTeamRunner /app/data/cblolz.duckdb /red-team/attack.sql \
+      2>"$work/err" >"$work/out"
+  else
+    capped timeout "$LIMIT" java -Xmx256m --enable-native-access=ALL-UNNAMED \
+      -cp "$CP" com.cblolz.query.RedTeamRunner "$DB" "$file" 2>"$work/err" >"$work/out"
+  fi
   code=$?
   set -e
   out=$(grep -m1 '^RED_TEAM_RESULT ' "$work/out" | cut -d' ' -f2- || true)

@@ -7,8 +7,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 
 /**
@@ -30,10 +33,14 @@ public final class RedTeamRunner {
     List<PropertySource<?>> yaml =
         new YamlPropertySourceLoader()
             .load("application.yml", new ClassPathResource("application.yml"));
+    // ${...} in application.yml resolve against the environment, as in the app (the Docker image
+    // sets QUERY_WORKER_RUN_AS_USER and QUERY_WORKER_SETPRIV).
+    StandardEnvironment environment = new StandardEnvironment();
+    yaml.forEach(environment.getPropertySources()::addLast);
     QueryProperties c =
         new Binder(
-                org.springframework.boot.context.properties.source.ConfigurationPropertySources
-                    .from(yaml))
+                ConfigurationPropertySources.from(yaml),
+                new PropertySourcesPlaceholdersResolver(environment))
             .bind("query", QueryProperties.class)
             .get();
     QueryProperties limits =
@@ -90,6 +97,7 @@ public final class RedTeamRunner {
         report.put("afterwards", e.getClass().getSimpleName() + ": " + e.detailForModel());
       }
       report.put("workerStarts", executor.worker().starts());
+      report.put("workerUser", limits.worker().runAsUser());
     }
     report.put("runnerPeakRssMb", peakRssMb());
     String line = new ObjectMapper().writeValueAsString(report);
