@@ -12,8 +12,9 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * Runs one attack (a SQL file) through the real {@link SafeQueryExecutor}, with the limits of
- * application.yml, and prints one JSON line: outcome, time, peak memory of this JVM and the
+ * Runs one attack (a SQL file) through the real {@link SafeQueryExecutor}, as the app runs it (a
+ * worker process capped by the operating system), with the limits of application.yml, and prints
+ * one JSON line: outcome, time, peak memory of the worker and of this JVM, worker restarts and the
  * messages. Used by scripts/red-team-run.sh (one JVM per attack, memory capped) and by the
  * sql-red-team agent. Not a test: no assertions, never run by the build.
  *
@@ -29,7 +30,7 @@ public final class RedTeamRunner {
     List<PropertySource<?>> yaml =
         new YamlPropertySourceLoader()
             .load("application.yml", new ClassPathResource("application.yml"));
-    QueryProperties configured =
+    QueryProperties c =
         new Binder(
                 org.springframework.boot.context.properties.source.ConfigurationPropertySources
                     .from(yaml))
@@ -38,23 +39,24 @@ public final class RedTeamRunner {
     QueryProperties limits =
         new QueryProperties(
             database,
-            configured.maxRows(),
-            configured.maxCellChars(),
-            configured.maxListElements(),
-            configured.maxResponseBytes(),
-            configured.timeout(),
-            configured.memoryLimit(),
-            configured.threads(),
-            configured.maxSqlLength(),
-            configured.maxConcurrent(),
-            configured.busyWait());
+            c.maxRows(),
+            c.maxCellChars(),
+            c.maxListElements(),
+            c.maxResponseBytes(),
+            c.timeout(),
+            c.memoryLimit(),
+            c.threads(),
+            c.maxSqlLength(),
+            c.maxDepth(),
+            c.maxConcurrent(),
+            c.busyWait(),
+            c.worker());
 
     Map<String, Object> report = new LinkedHashMap<>();
     long start = System.nanoTime();
-    try (ReadOnlyDatabase db = new ReadOnlyDatabase(limits)) {
-      SafeQueryExecutor executor =
-          new SafeQueryExecutor(
-              db, new SqlValidator(new ObjectMapper(), limits.maxSqlLength()), limits);
+    try (SafeQueryExecutor executor = new SafeQueryExecutor(limits)) {
+      executor.warmUp();
+      start = System.nanoTime();
       try {
         QueryResult result = executor.run(sql);
         report.put("outcome", "OK");
@@ -76,16 +78,27 @@ public final class RedTeamRunner {
         report.put("exception", e.getClass().getName());
         report.put("message", String.valueOf(e.getMessage()));
       }
+      report.put("seconds", Math.round((System.nanoTime() - start) / 1e7) / 100.0);
+      // Did the worker survive? It is replaced after a memory error, a deadline or a crash.
+      report.put("workerAlive", executor.worker().pid().isPresent());
+      report.put("workerPeakRssMb", executor.worker().lastPeakRssKb() / 1024);
+      // A small query after the attack: the executor still answers (with a new worker if needed).
+      try {
+        executor.run("SELECT count(*) FROM games");
+        report.put("afterwards", "OK");
+      } catch (QueryException e) {
+        report.put("afterwards", e.getClass().getSimpleName() + ": " + e.detailForModel());
+      }
+      report.put("workerStarts", executor.worker().starts());
     }
-    report.put("seconds", Math.round((System.nanoTime() - start) / 1e7) / 100.0);
-    report.put("peakRssMb", peakRssMb());
+    report.put("runnerPeakRssMb", peakRssMb());
     String line = new ObjectMapper().writeValueAsString(report);
-    // Prefixed: the executor logs to stdout too, and the script keeps only this line.
+    // Prefixed: the app logs to stdout too, and the script keeps only this line.
     System.out.println(
         "RED_TEAM_RESULT " + (line.length() > 4000 ? line.substring(0, 4000) + "…" : line));
   }
 
-  /** VmHWM: the highest resident memory this process reached (JVM + DuckDB native memory). */
+  /** VmHWM: the highest resident memory this JVM reached (the worker is measured on its own). */
   private static long peakRssMb() throws Exception {
     for (String line : Files.readAllLines(Path.of("/proc/self/status"))) {
       if (line.startsWith("VmHWM:")) {

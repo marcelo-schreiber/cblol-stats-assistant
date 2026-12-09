@@ -1,0 +1,142 @@
+package com.cblolz.query;
+
+import com.cblolz.query.QueryFailedException.Kind;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import org.springframework.util.unit.DataSize;
+
+/**
+ * Messages between the app and the worker process: one JSON object per line, over the worker's
+ * stdin (config, then requests) and stdout (ready, then responses). Lines are read with a size cap,
+ * so a misbehaving worker cannot make the app read without bound.
+ */
+final class WorkerProtocol {
+
+  static final ObjectMapper JSON =
+      JsonMapper.builder()
+          // DECIMAL values keep their digits across the process boundary.
+          .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+          .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+          .build();
+
+  private WorkerProtocol() {}
+
+  /** First line to the worker: the limits the engine needs. */
+  record Config(
+      String database,
+      int maxRows,
+      int maxCellChars,
+      int maxListElements,
+      int maxResponseBytes,
+      long timeoutMillis,
+      String memoryLimit,
+      int threads,
+      int maxSqlLength,
+      int maxDepth,
+      int maxConcurrent) {
+
+    static Config of(QueryProperties p) {
+      return new Config(
+          p.database().toAbsolutePath().toString(),
+          p.maxRows(),
+          p.maxCellChars(),
+          p.maxListElements(),
+          p.maxResponseBytes(),
+          p.timeout().toMillis(),
+          p.memoryLimit(),
+          p.threads(),
+          p.maxSqlLength(),
+          p.maxDepth(),
+          p.maxConcurrent());
+    }
+
+    /** The worker's own view: slots and process limits belong to the app, not to the worker. */
+    QueryProperties toProperties() {
+      return new QueryProperties(
+          Path.of(database),
+          maxRows,
+          maxCellChars,
+          maxListElements,
+          maxResponseBytes,
+          Duration.ofMillis(timeoutMillis),
+          memoryLimit,
+          threads,
+          maxSqlLength,
+          maxDepth,
+          maxConcurrent,
+          Duration.ZERO,
+          new QueryProperties.Worker(
+              DataSize.ofMegabytes(256),
+              DataSize.ofMegabytes(64),
+              Duration.ofSeconds(1),
+              Duration.ZERO,
+              false));
+    }
+  }
+
+  /** First line from the worker: the database opened (with its schema), or why not. */
+  record Ready(
+      boolean ready, long pid, long dataLimitBytes, DatabaseSchema schema, String detail) {}
+
+  record Request(long id, String sql) {}
+
+  /** Exactly one of {@code result} and {@code error}. */
+  record Response(long id, QueryResult result, Failure error, long peakRssKb) {}
+
+  /** A {@link QueryException} on the wire. */
+  record Failure(boolean rejected, Kind kind, String detail) {
+
+    static Failure of(QueryException e) {
+      return switch (e) {
+        case QueryRejectedException r -> new Failure(true, null, r.detailForModel());
+        case QueryFailedException f -> new Failure(false, f.kind(), f.detailForModel());
+      };
+    }
+
+    QueryException toException() {
+      return rejected
+          ? new QueryRejectedException(detail)
+          : new QueryFailedException(kind == null ? Kind.ERROR : kind, detail, null);
+    }
+  }
+
+  static String write(Object message) {
+    try {
+      return JSON.writeValueAsString(message);
+    } catch (JsonProcessingException e) {
+      throw new IllegalStateException("Cannot serialize " + message.getClass().getSimpleName(), e);
+    }
+  }
+
+  static <T> T read(String line, Class<T> type) throws JsonProcessingException {
+    return JSON.readValue(line, type);
+  }
+
+  /**
+   * One line (without the newline), or null at the end of the stream.
+   *
+   * @throws IOException if the line passes {@code maxBytes}
+   */
+  static String readLine(InputStream in, int maxBytes) throws IOException {
+    ByteArrayOutputStream line = new ByteArrayOutputStream(256);
+    int b;
+    while ((b = in.read()) != -1) {
+      if (b == '\n') {
+        return line.toString(StandardCharsets.UTF_8);
+      }
+      if (line.size() == maxBytes) {
+        throw new IOException("Line longer than " + maxBytes + " bytes");
+      }
+      line.write(b);
+    }
+    return line.size() == 0 ? null : line.toString(StandardCharsets.UTF_8);
+  }
+}

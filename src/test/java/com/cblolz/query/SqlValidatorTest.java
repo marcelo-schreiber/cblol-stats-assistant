@@ -188,6 +188,64 @@ class SqlValidatorTest {
         .hasMessageContaining("máximo");
   }
 
+  /**
+   * RT-003: a NOT MATERIALIZED CTE used twice per level is inlined at every use, so the plan
+   * doubles at each level (20 levels reached 3 GB while planning, before any timeout).
+   */
+  @Test
+  void refusesNotMaterializedCtes() {
+    StringBuilder sql = new StringBuilder("WITH c0 AS (SELECT id FROM games LIMIT 2)");
+    for (int level = 1; level <= 20; level++) {
+      sql.append(
+          ", c%d AS NOT MATERIALIZED (SELECT a.id FROM c%d a, c%d b)"
+              .formatted(level, level - 1, level - 1));
+    }
+    sql.append(" SELECT count(*) FROM c20");
+
+    assertThatThrownBy(() -> validate(sql.toString()))
+        .isInstanceOf(QueryRejectedException.class)
+        .hasMessageContaining("NOT MATERIALIZED");
+    assertThatThrownBy(() -> validate("WITH t AS NOT MATERIALIZED (SELECT 1 AS a) SELECT a FROM t"))
+        .hasMessageContaining("NOT MATERIALIZED");
+  }
+
+  @Test
+  void acceptsDefaultAndMaterializedCtes() throws Exception {
+    assertThat(
+            validate(
+                "WITH a AS MATERIALIZED (SELECT 1 AS x), b AS (SELECT 2 AS y) SELECT * FROM a, b"))
+        .contains("MATERIALIZED");
+  }
+
+  /**
+   * RT-002, RT-007, RT-008: a long chain of || grows memory with the square of its length (30
+   * repeats of a 1 MB text reached 576 MB), and deeper trees broke Jackson (a 500 instead of a
+   * rejection) or DuckDB's json_deserialize_sql (an execution error). All are now one rejection.
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {30, 100, 300, 600, 990})
+  void refusesTooDeepExpressions(int repeats) {
+    String chain = String.join("||", java.util.Collections.nCopies(repeats, "game_id"));
+
+    assertThatThrownBy(() -> validate("SELECT sum(length(" + chain + ")) FROM player_frames"))
+        .isInstanceOf(QueryRejectedException.class)
+        .hasMessage(SqlValidator.TOO_DEEP);
+  }
+
+  @Test
+  void acceptsTheDepthOfRealQuestions() throws Exception {
+    String chain = String.join("||", java.util.Collections.nCopies(12, "game_id"));
+    assertThat(validate("SELECT max(length(" + chain + ")) FROM player_frames")).isNotBlank();
+    assertThat(
+            validate(
+                "SELECT p.nickname, round(100.0 * sum(CASE WHEN s.win THEN 1 ELSE 0 END)"
+                    + " / nullif(count(*), 0), 1) AS pct FROM player_game_stats s"
+                    + " JOIN players p ON p.id = s.player_id WHERE s.game_id IN"
+                    + " (SELECT id FROM games WHERE year = 2025 AND split IN"
+                    + " (SELECT max(split) FROM games)) GROUP BY ALL ORDER BY pct DESC"))
+        .isNotBlank();
+  }
+
   @Test
   void aCteMayShadowAForbiddenNameBecauseItOnlyReadsTheQueryItself() throws Exception {
     assertThat(validate("WITH duckdb_settings AS (SELECT 1 AS a) SELECT a FROM duckdb_settings"))

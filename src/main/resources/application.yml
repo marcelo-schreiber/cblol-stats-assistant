@@ -45,11 +45,25 @@ query:
   max-cell-chars: 2000
   max-list-elements: 100
   max-response-bytes: 262144
+  # Statement timeout inside the worker; past timeout + worker.kill-grace the app kills the worker.
   timeout: 5s
-  # Render free has 512 MB for everything: JVM + DuckDB.
+  # DuckDB's own limit. It does not cover every allocation: worker.memory-limit is the real cap.
   memory-limit: 128MB
   threads: 1
   max-sql-length: 10000
+  # Levels of DuckDB's parse tree (JSON). Real questions use 9 to 20; each || adds 3.
+  max-depth: 64
   # Heavy queries in parallel would starve the 0.1 CPU; the rest wait busy-wait, then get "busy".
   max-concurrent: 2
   busy-wait: 2s
+  # Queries run in a separate JVM (QueryWorker) capped by the operating system, so a query that
+  # escapes DuckDB's memory_limit kills only that process, which starts again.
+  worker:
+    # RLIMIT_DATA: writable memory of the worker (heap + DuckDB + stacks). Idle it uses ~110 MB.
+    memory-limit: 256MB
+    heap: 64MB
+    # Render's 0.1 CPU starts a JVM much slower than a laptop.
+    start-timeout: 30s
+    # DuckDB cannot interrupt the planning of a query; past timeout + this, the worker is killed.
+    kill-grace: 2s
+    eager-start: true

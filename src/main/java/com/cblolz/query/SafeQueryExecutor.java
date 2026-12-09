@@ -1,69 +1,40 @@
 package com.cblolz.query;
 
 import com.cblolz.query.QueryFailedException.Kind;
-import com.cblolz.query.QueryResult.Column;
-import com.cblolz.query.QueryResult.Truncation;
-import java.nio.charset.StandardCharsets;
-import java.sql.Array;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Timestamp;
-import java.time.temporal.TemporalAccessor;
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Runs generated SQL safely. In order: waits for one of {@code max-concurrent} slots; validates the
- * SQL and takes its canonical form; reads the column types; wraps it so DuckDB itself cuts long
- * texts and lists and returns at most {@code max-rows + 1} rows; validates the wrapped SQL again
- * (what runs is exactly what was checked); runs it with a statement timeout on a read-only,
- * locked-down connection; and stops reading when the response passes {@code max-response-bytes}.
+ * Runs generated SQL safely, for the app. Waits for one of {@code max-concurrent} slots, then hands
+ * the SQL to the worker process ({@link QueryWorker}), which validates, wraps and runs it ({@link
+ * QueryEngine}) under an operating-system memory cap. DuckDB's memory_limit does not cover every
+ * allocation, so a query that escapes it kills only the worker, which starts again; a query that
+ * passes {@code timeout + worker.kill-grace} (planning included) gets the worker killed too.
  */
-public final class SafeQueryExecutor {
+public final class SafeQueryExecutor implements SqlExecutor, AutoCloseable {
 
   private static final Logger log = LoggerFactory.getLogger(SafeQueryExecutor.class);
 
-  /** Types returned as they are: small and JSON-friendly. */
-  private static final Pattern PLAIN_TYPE =
-      Pattern.compile(
-          "BOOLEAN|U?TINYINT|U?SMALLINT|U?INTEGER|U?BIGINT|U?HUGEINT|FLOAT|DOUBLE|DECIMAL\\(.*\\)"
-              + "|DATE|TIME|TIME WITH TIME ZONE|TIMESTAMP.*|INTERVAL|UUID");
-
-  /** Absolute Unix paths in DuckDB messages (database file, home directory). */
-  private static final Pattern ABSOLUTE_PATH =
-      Pattern.compile("(?<![\\w.])/(?:[\\w.@-]+/)*[\\w.@-]+");
-
-  private final ReadOnlyDatabase database;
-  private final SqlValidator validator;
   private final QueryProperties limits;
+  private final WorkerProcess worker;
   private final Semaphore slots;
 
-  public SafeQueryExecutor(
-      ReadOnlyDatabase database, SqlValidator validator, QueryProperties limits) {
-    this.database = database;
-    this.validator = validator;
+  public SafeQueryExecutor(QueryProperties limits) {
+    this(limits, new WorkerProcess(limits));
+  }
+
+  SafeQueryExecutor(QueryProperties limits, WorkerProcess worker) {
     this.limits = limits;
+    this.worker = worker;
     this.slots = new Semaphore(limits.maxConcurrent(), true);
   }
 
-  /**
-   * @throws QueryRejectedException if the SQL may not run
-   * @throws QueryFailedException if it ran and failed, timed out, or found no free slot
-   */
+  @Override
   public QueryResult run(String sql) {
+    // Cheap checks here too, so a huge text never crosses to the worker.
+    SqlValidator.checkLength(sql, limits.maxSqlLength());
     boolean acquired;
     try {
       acquired = slots.tryAcquire(limits.busyWait().toMillis(), TimeUnit.MILLISECONDS);
@@ -75,178 +46,30 @@ public final class SafeQueryExecutor {
       log.warn("No free query slot after {}", limits.busyWait());
       throw new QueryFailedException(Kind.BUSY, "Servidor ocupado.", null);
     }
-    try (Connection connection = connect()) {
-      String canonical = validator.validate(connection, sql, database.tables());
-      List<Column> columns = columns(connection, canonical);
-      String wrapped = validator.validate(connection, wrap(canonical, columns), database.tables());
-      return execute(connection, wrapped, columns);
-    } catch (QueryRejectedException e) {
-      log.warn("Query rejected: {} | sql: {}", e.detailForModel(), abbreviate(sql));
-      throw e;
-    } catch (SQLException e) {
-      throw failure(e, sql);
+    try {
+      return worker.query(sql);
     } finally {
       slots.release();
     }
   }
 
-  private Connection connect() {
-    try {
-      return database.connect();
-    } catch (SQLException e) {
-      log.error("Cannot open the database: {}", e.getMessage());
-      throw new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
-    }
+  @Override
+  public DatabaseSchema schema() {
+    return worker.schema();
   }
 
-  /** Column names (duplicates kept) and types, from preparing the query (nothing runs). */
-  private static List<Column> columns(Connection connection, String sql) throws SQLException {
-    try (PreparedStatement statement = connection.prepareStatement(sql)) {
-      ResultSetMetaData meta = statement.getMetaData();
-      List<Column> columns = new ArrayList<>();
-      for (int i = 1; i <= meta.getColumnCount(); i++) {
-        columns.add(new Column(meta.getColumnLabel(i), meta.getColumnTypeName(i)));
-      }
-      return columns;
-    }
+  /** Starts the worker process now, so the first question does not wait for it. Never throws. */
+  public void warmUp() {
+    worker.warmUp();
   }
 
-  /**
-   * Positional aliases (q(c1, c2...)) so duplicate column names still work, and per-type cuts so a
-   * giant text or list never leaves DuckDB.
-   */
-  String wrap(String canonical, List<Column> columns) {
-    int cell = limits.maxCellChars() + 1;
-    int list = limits.maxListElements() + 1;
-    List<String> aliases = new ArrayList<>();
-    List<String> projections = new ArrayList<>();
-    for (int i = 0; i < columns.size(); i++) {
-      String alias = "c" + (i + 1);
-      aliases.add(alias);
-      String type = columns.get(i).type().toUpperCase(Locale.ROOT);
-      String expression;
-      if (PLAIN_TYPE.matcher(type).matches()) {
-        expression = "q." + alias;
-      } else if ("VARCHAR".equals(type)) {
-        expression = "left(q.%s, %d)".formatted(alias, cell);
-      } else if (type.endsWith("[]")
-          && PLAIN_TYPE.matcher(type.substring(0, type.length() - 2)).matches()) {
-        expression = "list_slice(q.%s, 1, %d)".formatted(alias, list);
-      } else {
-        expression = "left(CAST(q.%s AS VARCHAR), %d)".formatted(alias, cell);
-      }
-      projections.add(expression + " AS " + alias);
-    }
-    return "SELECT %s FROM (%s\n) AS q(%s) LIMIT %d"
-        .formatted(
-            String.join(", ", projections),
-            canonical,
-            String.join(", ", aliases),
-            limits.maxRows() + 1);
+  WorkerProcess worker() {
+    return worker;
   }
 
-  private QueryResult execute(Connection connection, String sql, List<Column> columns)
-      throws SQLException {
-    Set<Truncation> truncations = EnumSet.noneOf(Truncation.class);
-    List<List<Object>> rows = new ArrayList<>();
-    long bytes = 0;
-    try (Statement statement = connection.createStatement()) {
-      statement.setQueryTimeout((int) Math.max(1, Math.ceil(limits.timeout().toMillis() / 1000.0)));
-      try (ResultSet rs = statement.executeQuery(sql)) {
-        while (rs.next()) {
-          if (rows.size() == limits.maxRows()) {
-            truncations.add(Truncation.ROWS);
-            break;
-          }
-          List<Object> row = new ArrayList<>(columns.size());
-          long rowBytes = 0;
-          for (int i = 1; i <= columns.size(); i++) {
-            Object value = value(rs.getObject(i), truncations);
-            rowBytes += size(value);
-            row.add(value);
-          }
-          if (bytes + rowBytes > limits.maxResponseBytes()) {
-            truncations.add(Truncation.RESPONSE_SIZE);
-            break;
-          }
-          bytes += rowBytes;
-          rows.add(row);
-        }
-      }
-    }
-    return new QueryResult(columns, rows, truncations);
-  }
-
-  /** JSON-friendly value, with the cell limits applied (DuckDB already cut to limit + 1). */
-  private Object value(Object raw, Set<Truncation> truncations) throws SQLException {
-    return switch (raw) {
-      case null -> null;
-      case Boolean b -> b;
-      case Number n -> n;
-      case String s -> text(s, truncations);
-      case Timestamp t -> t.toLocalDateTime().toString();
-      case java.sql.Date d -> d.toLocalDate().toString();
-      case TemporalAccessor t -> t.toString();
-      case Array array -> {
-        Object[] elements = (Object[]) array.getArray();
-        List<Object> list = new ArrayList<>();
-        for (Object element : elements) {
-          if (list.size() == limits.maxListElements()) {
-            truncations.add(Truncation.LIST);
-            break;
-          }
-          list.add(value(element, truncations));
-        }
-        yield list;
-      }
-      default -> text(raw.toString(), truncations);
-    };
-  }
-
-  private String text(String value, Set<Truncation> truncations) {
-    if (value.length() <= limits.maxCellChars()) {
-      return value;
-    }
-    truncations.add(Truncation.CELL_TEXT);
-    return value.substring(0, limits.maxCellChars()) + "…";
-  }
-
-  private static long size(Object value) {
-    return switch (value) {
-      case null -> 4;
-      case String s -> s.getBytes(StandardCharsets.UTF_8).length + 2L;
-      case List<?> list -> 2 + list.stream().mapToLong(SafeQueryExecutor::size).sum() + list.size();
-      default -> value.toString().length();
-    };
-  }
-
-  private QueryFailedException failure(SQLException e, String sql) {
-    String message = String.valueOf(e.getMessage());
-    Kind kind =
-        message.contains("INTERRUPT") || message.contains("Interrupted")
-            ? Kind.TIMEOUT
-            : Kind.ERROR;
-    String detail =
-        kind == Kind.TIMEOUT
-            ? "A consulta passou de %d s e foi interrompida."
-                .formatted(limits.timeout().toSeconds())
-            : sanitize(message);
-    log.warn("Query failed ({}): {} | sql: {}", kind, message, abbreviate(sql));
-    return new QueryFailedException(kind, detail, e);
-  }
-
-  /** Error text for the LLM: first lines only, absolute paths and the internal wrapper removed. */
-  static String sanitize(String message) {
-    String text =
-        message
-            .lines()
-            .takeWhile(line -> !line.startsWith("LINE "))
-            .collect(Collectors.joining(" "));
-    return ABSOLUTE_PATH.matcher(text).replaceAll("<caminho>").strip();
-  }
-
-  private static String abbreviate(String sql) {
-    String flat = sql == null ? "" : sql.replaceAll("\\s+", " ");
-    return flat.length() <= 500 ? flat : flat.substring(0, 500) + "…";
+  /** Stops the worker process. */
+  @Override
+  public void close() {
+    worker.close();
   }
 }

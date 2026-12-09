@@ -1,9 +1,9 @@
 package com.cblolz.query;
 
 import com.cblolz.TestDatabase;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
 import java.time.Duration;
+import org.springframework.util.unit.DataSize;
 
 /** Limits as in application.yml, over the fixture database, with knobs for each test. */
 final class QueryTestSupport {
@@ -17,14 +17,35 @@ final class QueryTestSupport {
   static QueryProperties limits(
       Path database, Duration timeout, int maxConcurrent, Duration busyWait) {
     return new QueryProperties(
-        database, 200, 2000, 100, 262_144, timeout, "128MB", 1, 10_000, maxConcurrent, busyWait);
+        database,
+        200,
+        2000,
+        100,
+        262_144,
+        timeout,
+        "128MB",
+        1,
+        10_000,
+        64,
+        maxConcurrent,
+        busyWait,
+        worker());
+  }
+
+  static QueryProperties.Worker worker() {
+    return new QueryProperties.Worker(
+        DataSize.ofMegabytes(256),
+        DataSize.ofMegabytes(64),
+        Duration.ofSeconds(30),
+        Duration.ofSeconds(2),
+        false);
   }
 
   static SqlValidator validator() {
-    return new SqlValidator(new ObjectMapper(), 10_000);
+    return new SqlValidator(10_000, 64);
   }
 
-  static SafeQueryExecutor executor(ReadOnlyDatabase database, QueryProperties limits) {
-    return new SafeQueryExecutor(database, validator(), limits);
+  static QueryEngine engine(ReadOnlyDatabase database, QueryProperties limits) {
+    return new QueryEngine(database, validator(), limits);
   }
 }

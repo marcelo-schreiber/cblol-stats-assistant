@@ -6,7 +6,11 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -37,6 +41,44 @@ public final class ReadOnlyDatabase implements AutoCloseable {
   synchronized Set<String> tables() throws SQLException {
     open();
     return tables;
+  }
+
+  /**
+   * Tables and views of the schema with their columns, types and COMMENTs, in the catalog's order
+   * (tables others refer to come first: champions, items, players, teams, games, then the rest).
+   */
+  DatabaseSchema schema() throws SQLException {
+    Map<String, String> comments = new LinkedHashMap<>();
+    Map<String, List<DatabaseSchema.Column>> columns = new LinkedHashMap<>();
+    try (Connection connection = connect();
+        Statement statement = connection.createStatement()) {
+      try (ResultSet rs =
+          statement.executeQuery(
+              "SELECT table_name, comment, table_oid FROM duckdb_tables()"
+                  + " WHERE schema_name = 'main' AND NOT internal"
+                  + " UNION ALL SELECT view_name, comment, view_oid FROM duckdb_views()"
+                  + " WHERE schema_name = 'main' AND NOT internal ORDER BY 3")) {
+        while (rs.next()) {
+          comments.put(rs.getString(1), rs.getString(2));
+          columns.put(rs.getString(1), new ArrayList<>());
+        }
+      }
+      try (ResultSet rs =
+          statement.executeQuery(
+              "SELECT table_name, column_name, data_type, comment FROM duckdb_columns()"
+                  + " WHERE schema_name = 'main' AND NOT internal ORDER BY table_oid, column_index")) {
+        while (rs.next()) {
+          List<DatabaseSchema.Column> list = columns.get(rs.getString(1));
+          if (list != null) {
+            list.add(new DatabaseSchema.Column(rs.getString(2), rs.getString(3), rs.getString(4)));
+          }
+        }
+      }
+    }
+    List<DatabaseSchema.Table> tables = new ArrayList<>();
+    comments.forEach(
+        (name, comment) -> tables.add(new DatabaseSchema.Table(name, comment, columns.get(name))));
+    return new DatabaseSchema(tables);
   }
 
   private synchronized DuckDBConnection open() throws SQLException {

@@ -17,7 +17,7 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblolz.duckdb` (~15 MB, 11 tabelas) a partir de `raw/` em segundos. Determinístico; para em erro se Leaguepedia e Riot discordarem em algum jogo.
 - `scripts/package-data.sh`: empacota `raw/lta-south-2025` e `data/cblolz.duckdb` em `dist/` (zstd, reprodutível: os mesmos dados dão os mesmos SHA-256) com `SHA256SUMS`, para subir num GitHub Release.
 - `scripts/fetch-data.sh <tag>`: baixa um Release, confere o SHA-256 e extrai em `raw/` e `data/` (o repositório vem do remote `origin`). Assim dá para gerar o banco sem credenciais do Leaguepedia.
-- `scripts/red-team-run.sh <ataques.sql>`: roda ataques SQL pelo executor real (limites do `application.yml`), uma JVM por ataque, com memória e tempo limitados pelo sistema operacional (`RED_TEAM_MEMORY`, padrão 1G; `RED_TEAM_TIMEOUT`, padrão 60 s). Uma linha JSON por ataque (`outcome`, `seconds`, `peakRssMb`, mensagens). Usado pelo agente `sql-red-team`.
+- `scripts/red-team-run.sh <ataques.sql>`: roda ataques SQL pelo executor real, como o app roda (worker isolado, limites do `application.yml`), uma JVM por ataque, com memória e tempo limitados também por fora (`RED_TEAM_MEMORY`, padrão 1G; `RED_TEAM_TIMEOUT`, padrão 60 s). Uma linha JSON por ataque (`outcome`, `seconds`, `workerPeakRssMb`, `workerAlive`, `workerStarts`, `afterwards`, mensagens). Usado pelo agente `sql-red-team`.
 - `./mvnw verify -Dleaguepedia.live=true -Dit.test=LeaguepediaLiveIT -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`: teste contra o Leaguepedia real (login + Cargo + um JSON de partida). Fica desligado no build normal. Com `-Dit.test=IngestQueriesLiveIT`, valida todas as consultas da ingestão no Split 1.
 
 ## Convenções
@@ -50,6 +50,7 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 - **Licenças**: código em MIT (`LICENSE`); dados em CC BY-SA 3.0, por serem derivados do Leaguepedia (share-alike), com crédito no README e no Release, mais o aviso padrão de projeto de fã da Riot.
 - **Escopo dos dados: só LTA South 2025** (Split 1, Split 2, Split 2 Playoffs, Split 3; 194 jogos). Não existe "CBLOL 2025": em 2025 a liga brasileira fez parte da LTA. Inclui Isurus Estral e Leviatán, que não são brasileiros. O CBLOL volta em `CBLOL/2026 Season/...`.
 - **Schema completo no prompt** (11 tabelas). A etapa 7 também deve informar ao LLM a lista de funções permitidas (`SqlValidator.ALLOWED_FUNCTIONS`). Escolher só as tabelas relevantes por pergunta fica para depois, e só entra se os evals mostrarem ganho.
+- **O DuckDB nunca carrega no processo do app**, só no worker (etapa 6.5): o `memory_limit` do DuckDB não cobre todas as alocações, e só um limite do sistema operacional num processo separado segura isso sem derrubar o servidor.
 
 ## Fatos verificados do Leaguepedia (2026-12-08)
 
@@ -103,26 +104,53 @@ Mockito roda como `-javaagent` estático (`test.argLine` no pom), porque a anexa
 
 ## Segurança do SQL gerado (`com.cblolz.query`, testado com duckdb_jdbc 2.0.1.0)
 
-A segurança não depende do prompt. `SafeQueryExecutor.run(sql)`, em ordem:
+A segurança não depende do prompt. Desde a etapa 6.5, o SQL roda num **processo separado** (o worker), com memória limitada pelo sistema operacional.
 
-1. **Vaga**: semáforo de `query.max-concurrent` (2); sem vaga em `busy-wait` (2 s), devolve "servidor ocupado". Com 0,1 CPU, consultas pesadas em paralelo travariam o servidor.
-2. **Validação** (`SqlValidator`), pelo parser do próprio DuckDB (`json_serialize_sql`), nunca por regex:
-   - exatamente 1 statement, do tipo `SELECT_NODE` ou `SET_OPERATION_NODE` (UNION); sem `WITH RECURSIVE` (`RECURSIVE_CTE_NODE`);
+**No app** (`SafeQueryExecutor`, que implementa `SqlExecutor`):
+
+1. **Tamanho**: vazio ou acima de `max-sql-length` é rejeitado no app, antes de cruzar para o worker.
+2. **Vaga**: semáforo de `query.max-concurrent` (2); sem vaga em `busy-wait` (2 s), devolve "servidor ocupado". Com 0,1 CPU, consultas pesadas em paralelo travariam o servidor.
+3. **Worker** (`WorkerProcess`): manda o SQL e espera a resposta por até `timeout + worker.kill-grace` (5 + 2 s). Passou disso, **mata o worker** (SIGKILL): o DuckDB não interrompe o planejamento de uma consulta (medido: o `Statement.cancel()` espera o prepare terminar; uma CTE `NOT MATERIALIZED` de 16 níveis só foi cancelada aos 5,35 s). Depois de um erro de memória, também mata o worker (perto do limite ele pode não sobreviver à consulta seguinte: medido). Um worker novo sobe em segundo plano; a próxima consulta espera por ele.
+
+**O worker** (`QueryWorker`, uma JVM separada; mesma classpath, outra classe `main`):
+
+- Iniciado por `/bin/sh -c 'ulimit -d … && ulimit -s … && exec java …'`: **RLIMIT_DATA = `worker.memory-limit`** (256 MB: heap + DuckDB + pilhas) e pilha padrão de 256 KB para threads nativas. Se o `ulimit` falha, nada sobe (falha fechada). Com o `java -jar` do Spring Boot, roda via `PropertiesLauncher` com `-Dloader.main`.
+- **Ambiente vazio** (só `MALLOC_ARENA_MAX=2`): nada do app (chaves de API incluídas) chega ao processo que roda SQL. Diretório de trabalho: o temp do sistema. Sem hs_err nem core dump (`-XX:ErrorFile=/dev/null`); saída da JVM vai para o stderr.
+- Protocolo: uma linha JSON por mensagem (`WorkerProtocol`). stdin: configuração e pedidos; stdout: "pronto" (com o schema do banco) e respostas; stderr: logs, que o app registra de novo com o mesmo nível. Linhas com tamanho máximo dos dois lados. O worker sai quando o stdin fecha (app parou), depois de deixar as consultas em andamento terminarem.
+- Responde até `max-concurrent` consultas em paralelo, em threads com pilha de 8 MB (o parser do DuckDB é recursivo).
+
+Por que o RLIMIT_DATA (medido nesta máquina): a JVM + DuckDB ocupa ~110 MB de VmData parado (24 threads nativas fixas do DuckDB, que com a pilha padrão de 8 MB somariam 192 MB a mais; daí o `ulimit -s 256`). Com 256 MB, os ataques do red team param em 0,1 a 3 s com pico de 180 a 235 MB de RSS: o `malloc` falha, o DuckDB devolve "Out of Memory" (kind `MEMORY`) e o worker é trocado; se o worker morre, a consulta também vira `MEMORY`. **Parado no cgroup de 512 MB** (o jar real, como `docker run -m 512m`): app 182 MB + worker 111 MB de RSS, 284 MB no cgroup. Pico possível: app + ~260 MB do worker. Um worker sobe em ~0,9 s aqui; no Render (0,1 CPU) deve levar ~10 s (medir na etapa 11; AppCDS pode ajudar).
+
+**No worker** (`QueryEngine.run(sql)`, que também implementa `SqlExecutor` e serve aos testes sem processo):
+
+1. **Validação** (`SqlValidator`), pelo parser do próprio DuckDB (`json_serialize_sql`), nunca por regex:
+   - exatamente 1 statement, do tipo `SELECT_NODE` ou `SET_OPERATION_NODE` (UNION); sem `WITH RECURSIVE` (`RECURSIVE_CTE_NODE`); **sem CTE `NOT MATERIALIZED`** (`CTE_MATERIALIZE_NEVER`: copiada em cada uso, duas por nível dobram o plano; 19 níveis passaram de 3 GB no planejamento);
+   - **profundidade da árvore** (níveis do JSON) até `max-depth` (64), pelo `StreamReadConstraints` do Jackson. Perguntas reais usam 9 a 20; cada `||` soma 3, e uma cadeia longa cresce memória ao quadrado (30× sobre 1 MB = 576 MB). Antes, árvores fundas viravam erro 500 (Jackson, >1000) ou erro de execução (`json_deserialize_sql`, >256); agora são uma rejeição com motivo;
    - tabelas por lista permitida: só as do schema `main` (lidas do banco) ou CTEs da consulta; barra `information_schema`, `pg_catalog`, `sqlite_master`, outro catálogo;
    - funções de tabela: só `unnest`;
-   - **funções por lista permitida** (`SqlValidator.ALLOWED_FUNCTIONS`, ~150 nomes, incluindo operadores como `+`, `||`, `~~` e funções de janela `WINDOW_*`). Motivo medido: o `memory_limit` do DuckDB **não cobre** um valor gigante criado por uma única função, e o timeout não a interrompe: `repeat('a', 2e9)` chegou a 4 GB de RAM, `range(3e8)` escalar a 21 GB, `list_resize` a 25 GB. Então nada cujo tamanho vem de um argumento (repeat, lpad, rpad, range, generate_series, list_resize, format, printf, bar, replace) nem nada que leia ambiente, configuração, arquivos ou bancos (getenv, current_setting, duckdb_*, read_*, glob, query). Agregações rastreadas (string_agg gigante) estouram o `memory_limit` com erro, sem derrubar o processo.
+   - **funções por lista permitida** (`SqlValidator.ALLOWED_FUNCTIONS`, ~150 nomes, incluindo operadores como `+`, `||`, `~~` e funções de janela `WINDOW_*`). Motivo medido: o `memory_limit` do DuckDB **não cobre** um valor gigante criado por uma única função, e o timeout não a interrompe: `repeat('a', 2e9)` chegou a 4 GB de RAM, `range(3e8)` escalar a 21 GB, `list_resize` a 25 GB. Então nada cujo tamanho vem de um argumento (repeat, lpad, rpad, range, generate_series, list_resize, format, printf, bar, replace) nem nada que leia ambiente, configuração, arquivos ou bancos (getenv, current_setting, duckdb_*, read_*, glob, query). A lista não basta sozinha (RT-001: 25 funções permitidas copiam um texto de 1 MB por linha, fora do `memory_limit`): quem segura é o limite do worker.
    - `getenv` **não existe** no driver JDBC (só no CLI), mas está fora da lista mesmo assim. `duckdb_databases()` **existe e devolve o caminho absoluto do banco**: só a validação barra.
    - Saída: o SQL canônico (`json_deserialize_sql`), sem comentários. Um `SELECT 1 -- top 5` não engole o parêntese do embrulho.
-3. **Tipos das colunas** preparando a consulta (sem executar).
-4. **Embrulho**: `SELECT ... FROM (<canônico>) AS q(c1, c2...) LIMIT max-rows+1`. Aliases por posição (nomes repetidos funcionam). Texto → `left(c, 2001)`; lista de escalares → `list_slice(c, 1, 101)`; outros tipos complexos → `left(CAST(c AS VARCHAR), 2001)`. Um valor grande é cortado dentro do DuckDB, antes de chegar à JVM.
-5. **O embrulho é validado de novo**; roda exatamente o que foi validado.
-6. **Execução** com `setQueryTimeout` (5 s); lê até 200 linhas e para em 256 KB de resposta. `QueryResult.truncations` diz o que foi cortado (linhas, texto, lista, tamanho).
+2. **Tipos das colunas** preparando a consulta (sem executar).
+3. **Embrulho**: `SELECT ... FROM (<canônico>) AS q(c1, c2...) LIMIT max-rows+1`. Aliases por posição (nomes repetidos funcionam). Texto → `left(c, 2001)`; lista de escalares → `list_slice(c, 1, 101)`; outros tipos complexos → `left(CAST(c AS VARCHAR), 2001)`. Um valor grande é cortado dentro do DuckDB, antes de chegar à JVM.
+4. **O embrulho é validado de novo** (com `max-depth` + 16); roda exatamente o que foi validado.
+5. **Execução** com `setQueryTimeout` (5 s); lê até 200 linhas e para em 256 KB de resposta. `QueryResult.truncations` diz o que foi cortado (linhas, texto, lista, tamanho).
 
-Conexão (`ReadOnlyDatabase`, aberta uma vez e preguiçosamente; uma conexão duplicada por consulta): `duckdb.read_only`, `enable_external_access=false`, `autoinstall/autoload_known_extensions=false`, `memory_limit=128MB`, `threads=1`, `jdbc_stream_results=true` e por último `lock_configuration=true`. Sozinha, sem a validação, ela já barra escrita, SET, arquivos, rede, COPY, ATTACH e extensões (testado). `setMaxRows` é ignorado pelo driver; `CREATE TEMP TABLE` passa no read-only (a validação barra).
+Conexão (`ReadOnlyDatabase`, aberta uma vez no worker; uma conexão duplicada por consulta): `duckdb.read_only`, `enable_external_access=false`, `autoinstall/autoload_known_extensions=false`, `memory_limit=128MB`, `threads=1`, `jdbc_stream_results=true` e por último `lock_configuration=true`. Sozinha, sem a validação, ela já barra escrita, SET, arquivos, rede, COPY, ATTACH e extensões (testado). `setMaxRows` é ignorado pelo driver; `CREATE TEMP TABLE` passa no read-only (a validação barra).
 
-Erros (`QueryRejectedException`, `QueryFailedException` com `kind` ERROR/TIMEOUT/BUSY/UNAVAILABLE) trazem duas mensagens: `detailForModel` (o motivo do parser/DuckDB, sem caminhos absolutos nem o SQL embrulhado, para o LLM corrigir) e `userMessage` (genérica, em português). O detalhe completo só vai para o log.
+**Erros** (`QueryRejectedException`, `QueryFailedException` com `kind`) trazem duas mensagens: `detailForModel` (para o LLM corrigir o SQL) e `userMessage` (genérica, em português). O detalhe completo só vai para o log. O `detailForModel` vem sem caminhos absolutos (URLs e caminhos relativos que a própria consulta escreveu ficam), sem o SQL embrulhado, sem as sugestões do DuckDB (`SET memory_limit=...`, links: o LLM tentaria seguir) e sem números de memória. Como a etapa 7 deve reagir a cada um:
 
-Risco residual, coberto pela etapa 6.5: repetir no SQL muitas vezes um valor intermediário grande (ex.: `s || s || s...` sobre um `string_agg` de até 128 MB) ainda aloca fora do `memory_limit`.
+| Erro | O que é | Etapa 7 |
+|---|---|---|
+| `QueryRejectedException` | o SQL não pode rodar (não é SELECT, tabela/função fora da lista, fundo demais, sintaxe) | mandar o `detailForModel` ao LLM e pedir outro SQL |
+| `ERROR` | rodou e o DuckDB recusou (conversão, coluna inexistente...) | idem |
+| `TIMEOUT`, `MEMORY` | pesado demais | idem, pedindo uma consulta mais leve (agregar, filtrar antes) |
+| `BUSY` | sem vaga, ou outra consulta derrubou o worker | não gastar LLM: tentar o mesmo SQL depois, ou responder "ocupado" |
+| `UNAVAILABLE` | o banco não abre (sem arquivo, worker não sobe) | responder o `userMessage` |
+
+**Para a etapa 7**: injetar `SqlExecutor` (o bean é o `SafeQueryExecutor`). `schema()` devolve tabelas, colunas, tipos e COMMENTs lidos do banco (`DatabaseSchema`, na ordem do catálogo: dimensões, `games`, fatos), para montar o prompt. Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade sem processo separado. Os números de `QueryResult.rows` voltam do worker como `Integer`/`Long`/`BigDecimal` (JSON).
+
+Risco residual: quem repete ataques de memória ou de tempo obriga o worker a subir de novo a cada vez (~0,9 s de CPU aqui, ~10 s no Render). Isso é negação de serviço por CPU, não queda: o **rate limit por IP da etapa 8** é a defesa.
 
 ## Provedor de LLM: EmpirioLabs AI (pouco conhecido; resumo da documentação, lida em 2026-12-09)
 
@@ -139,7 +167,8 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git. El
 ## Red team do executor (`.claude/agents/sql-red-team.md`)
 
 - Agente que simula um atacante com controle total do SQL que chega ao `SafeQueryExecutor` (o pior caso de uma injeção de prompt no LLM). Ele roda ataques só por `scripts/red-team-run.sh`, com memória e tempo limitados, e registra os achados em `security/red-team.md`, com reprodução, gravidade, correção proposta e o teste que provaria a correção. Não altera o código do projeto.
-- `security/` fica **fora do git**: o repositório é público e não deve publicar brechas abertas. Quando uma brecha é corrigida, o ataque vira teste de regressão versionado (`SqlValidatorTest` / `SafeQueryExecutorTest`).
+- `security/` fica **fora do git**: o repositório é público e não deve publicar brechas abertas. Quando uma brecha é corrigida, o ataque vira teste de regressão versionado (`SqlValidatorTest`, `QueryEngineTest`, `SafeQueryExecutorIT`).
+- Sessão 1 (2026-12-09, 105 ataques): RT-001 a RT-008, corrigidos na etapa 6.5. Regressões: RT-001 → `SafeQueryExecutorIT.aQueryThatEscapesDuckDbsMemoryLimitStopsAtTheWorkersCap`; RT-002/007/008 → `SqlValidatorTest.refusesTooDeepExpressions`; RT-003 → `SqlValidatorTest.refusesNotMaterializedCtes` e `SafeQueryExecutorIT.aQueryPastTheHardDeadlineGetsTheWorkerKilled`; RT-004 → o mesmo IT; RT-005/006 → `QueryEngineTest.modelDetailsDropSetAdviceLinksAndMemoryFigures` e `modelDetailsKeepUrlsAndRelativePathsTheQueryWrote`.
 - Rodar contra o executor atual e de novo depois de cada mudança na segurança, como a etapa 6.5. A cada sessão, o agente reteste primeiro os achados abertos.
 
 ## Fluxo de trabalho
@@ -158,7 +187,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git. El
 4. ✅ Transformação parte 2: eventos, frames, compras e picks/bans
 5. ✅ Publicação do `.duckdb` e do cru no GitHub Releases + README com crédito
 6. ✅ Validação e execução seguras do SQL
-6.5. Consultas num processo filho com limite de memória do sistema operacional (RLIMIT): se uma consulta estourar, só o filho morre e é recriado. Decidido depois de medir que funções como `repeat` e `range` passam do `memory_limit` (o usuário escolheu lista de funções permitidas + processo isolado).
+6.5. ✅ Consultas num processo separado (worker) com RLIMIT_DATA, ambiente vazio e prazo duro que mata o worker; limite de profundidade e CTE `NOT MATERIALIZED` barrados; mensagens sem sugestões do DuckDB; `SqlExecutor` + `schema()` prontos para a etapa 7.
 7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente; o primeiro é EmpirioLabs com `qwen3-7-flash`)
 8. `POST /pergunta`, com **rate limit por IP** (protege o servidor e o gasto com o LLM, o recurso mais caro), somado ao semáforo do executor
 9. Evals (`evals/dataset.yaml`, runner, relatório)

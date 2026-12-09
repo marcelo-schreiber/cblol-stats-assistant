@@ -21,8 +21,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** The executor over the fixture database: results, limits, timeouts, slots and error messages. */
-class SafeQueryExecutorTest {
+/**
+ * The query pipeline in the current process, over the fixture database: results, cuts, timeouts,
+ * error messages and the schema. The worker process and the slots are in SafeQueryExecutorIT.
+ */
+class QueryEngineTest {
 
   private final List<ReadOnlyDatabase> opened = new ArrayList<>();
 
@@ -33,13 +36,13 @@ class SafeQueryExecutorTest {
     }
   }
 
-  private SafeQueryExecutor executorWith(QueryProperties limits) {
+  private QueryEngine executorWith(QueryProperties limits) {
     ReadOnlyDatabase database = new ReadOnlyDatabase(limits);
     opened.add(database);
-    return QueryTestSupport.executor(database, limits);
+    return QueryTestSupport.engine(database, limits);
   }
 
-  private SafeQueryExecutor executor() {
+  private QueryEngine executor() {
     return executorWith(limits());
   }
 
@@ -145,8 +148,8 @@ class SafeQueryExecutorTest {
   }
 
   @Test
-  void runningOutOfMemoryFailsTheQueryNotTheProcess() {
-    SafeQueryExecutor executor = executor();
+  void runningOutOfDuckDbMemoryFailsTheQueryNotTheProcess() {
+    QueryEngine executor = executor();
 
     // ~50 million rows aggregated into one ~300 MB string: tracked by DuckDB's memory_limit.
     assertThatThrownBy(() ->
@@ -154,7 +157,14 @@ class SafeQueryExecutorTest {
                 "SELECT length(string_agg(a.role, ',')) AS n"
                     + " FROM player_frames a, player_frames b, player_frames c"))
         .isInstanceOfSatisfying(
-            QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.ERROR));
+            QueryFailedException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.MEMORY);
+              // RT-005: no "SET memory_limit" advice, no memory figures, no link.
+              assertThat(e.detailForModel())
+                  .isEqualTo(QueryEngine.MEMORY_DETAIL)
+                  .doesNotContain("SET", "MiB", "http");
+            });
     assertThat(executor.run("SELECT 42 AS ok").rows()).containsExactly(List.of(42));
   }
 
@@ -165,7 +175,7 @@ class SafeQueryExecutorTest {
   @Test
   void slowQueriesAreStopped() {
     String sql = SLOW;
-    SafeQueryExecutor executor =
+    QueryEngine executor =
         executorWith(
             limits(TestDatabase.fixture(), Duration.ofSeconds(1), 2, Duration.ofSeconds(2)));
     long start = System.nanoTime();
@@ -176,7 +186,7 @@ class SafeQueryExecutorTest {
 
   @Test
   void aTimeoutTellsTheUserAndTheModel() {
-    SafeQueryExecutor executor =
+    QueryEngine executor =
         executorWith(
             limits(TestDatabase.fixture(), Duration.ofSeconds(1), 2, Duration.ofSeconds(2)));
 
@@ -191,34 +201,8 @@ class SafeQueryExecutorTest {
   }
 
   @Test
-  void aBusyServerSaysSoInsteadOfQueueingForever() throws Exception {
-    SafeQueryExecutor executor =
-        executorWith(
-            limits(TestDatabase.fixture(), Duration.ofSeconds(2), 1, Duration.ofMillis(200)));
-    CompletableFuture<?> slow =
-        CompletableFuture.runAsync(() -> {
-          try {
-            executor.run(SLOW);
-          } catch (QueryFailedException expected) {
-            // timeout
-          }
-        });
-    Thread.sleep(500);
-
-    assertThatThrownBy(() -> executor.run("SELECT 1"))
-        .isInstanceOfSatisfying(
-            QueryFailedException.class,
-            e -> {
-              assertThat(e.kind()).isEqualTo(Kind.BUSY);
-              assertThat(e.userMessage()).contains("ocupado");
-            });
-    slow.get();
-    assertThat(executor.run("SELECT 1 AS again").rows()).containsExactly(List.of(1));
-  }
-
-  @Test
   void parallelQueriesGetTheirOwnResults() throws Exception {
-    SafeQueryExecutor executor =
+    QueryEngine executor =
         executorWith(
             limits(TestDatabase.fixture(), Duration.ofSeconds(5), 2, Duration.ofSeconds(10)));
     try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -256,16 +240,69 @@ class SafeQueryExecutorTest {
     String database = TestDatabase.fixture().toAbsolutePath().toString();
 
     String detail =
-        SafeQueryExecutor.sanitize(
+        QueryEngine.sanitize(
             "IO Error: Cannot open file \"%s\": denied\nLINE 1: SELECT * FROM (SELECT ..."
                 .formatted(database));
 
     assertThat(detail).doesNotContain(database, "/tmp", "LINE").contains("<caminho>", "IO Error");
   }
 
+  /** RT-005: DuckDB's advice would lead the model to try SET statements and follow links. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Out of Memory Error: failed to allocate data of size 64.0 MiB (81.1 MiB/122.0 MiB used)"
+            + "\n\nPossible solutions:\n* Reducing the number of threads (SET threads=X)\n"
+            + "* Increasing the memory limit (SET memory_limit='...GB')\n\n"
+            + "See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads",
+        "Out of Range Error: Overflow in division of 1 / 0. Use TRY(...) to return NULL for this"
+            + " expression, or SET error_on_division_by_zero=false to return NULL for all"
+            + " divisions by zero.",
+        "Invalid Input Error: More than one row returned by a subquery used as an expression -"
+            + " scalar subqueries can only return a single row. Use \"SET"
+            + " scalar_subquery_error_on_multiple_rows=false\" to revert to previous behavior.",
+        "Parser Error: Max expression depth limit of 1000 exceeded. Use \"SET max_expression_depth"
+            + " TO x\" to increase the maximum expression depth."
+      })
+  void modelDetailsDropSetAdviceLinksAndMemoryFigures(String message) {
+    String detail = QueryEngine.sanitize(message);
+
+    assertThat(detail).doesNotContain("SET", "http", "MiB used", "See also").isNotBlank();
+    assertThat(detail).containsAnyOf("Error", "error");
+  }
+
+  @Test
+  void modelDetailsKeepUrlsAndRelativePathsTheQueryWrote() {
+    // RT-006: only absolute paths are hidden; text the query itself carried stays as written.
+    assertThat(
+            QueryEngine.sanitize(
+                "Conversion Error: Could not convert string 'https://exemplo.com/a/b' to INT32"))
+        .contains("'https://exemplo.com/a/b'");
+    assertThat(QueryEngine.sanitize("Error: '../../etc/passwd' and /home/user/x.duckdb"))
+        .contains("../../etc/passwd")
+        .doesNotContain("/home/user");
+  }
+
+  @Test
+  void theSchemaComesFromTheDatabaseWithItsComments() {
+    DatabaseSchema schema = executor().schema();
+
+    assertThat(schema.tables())
+        .extracting(DatabaseSchema.Table::name)
+        .contains("teams", "players", "games", "player_frames", "item_purchases")
+        .hasSize(11);
+    DatabaseSchema.Table games =
+        schema.tables().stream().filter(t -> t.name().equals("games")).findFirst().orElseThrow();
+    assertThat(games.comment()).isNotBlank();
+    assertThat(games.columns())
+        .extracting(DatabaseSchema.Column::name)
+        .startsWith("id", "series_id");
+    assertThat(games.columns()).allSatisfy(c -> assertThat(c.comment()).isNotBlank());
+  }
+
   @Test
   void aMissingDatabaseIsReportedAsUnavailable() {
-    SafeQueryExecutor executor =
+    QueryEngine executor =
         executorWith(
             limits(
                 Path.of("does/not/exist.duckdb"), Duration.ofSeconds(1), 1, Duration.ofSeconds(1)));
@@ -277,6 +314,9 @@ class SafeQueryExecutorTest {
               assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
               assertThat(e.detailForModel()).doesNotContain("does/not/exist");
             });
+    assertThatThrownBy(executor::schema)
+        .isInstanceOfSatisfying(
+            QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE));
   }
 
   /** Even without the validator, the connection itself refuses writes, files, network and SET. */

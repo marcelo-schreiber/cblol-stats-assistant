@@ -1,6 +1,9 @@
 package com.cblolz.query;
 
-/** The SQL was valid but did not finish: DuckDB error, timeout, memory, or no free slot. */
+/**
+ * The SQL was valid but did not finish: DuckDB error, timeout, too much memory, no free slot, or no
+ * database.
+ */
 public final class QueryFailedException extends QueryException {
 
   private static final long serialVersionUID = 1L;
@@ -9,6 +12,7 @@ public final class QueryFailedException extends QueryException {
   public enum Kind {
     ERROR("Não consegui consultar os dados para essa pergunta."),
     TIMEOUT("A consulta demorou demais. Tente uma pergunta mais específica."),
+    MEMORY("A consulta exigiu memória demais. Tente uma pergunta mais específica."),
     BUSY("Servidor ocupado, tente de novo em alguns segundos."),
     UNAVAILABLE("Os dados não estão disponíveis no momento.");
 

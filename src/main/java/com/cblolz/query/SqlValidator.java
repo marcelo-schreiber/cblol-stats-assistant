@@ -1,5 +1,8 @@
 package com.cblolz.query;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -16,11 +19,11 @@ import java.util.Set;
 
 /**
  * Decides whether generated SQL may run, using DuckDB's own parser ({@code json_serialize_sql}),
- * not regular expressions. Accepted: exactly one SELECT (UNION and non-recursive CTEs included)
- * that reads only the schema's tables, calls only the functions in {@link #ALLOWED_FUNCTIONS}, and
- * uses no table function besides {@code unnest}. The result is the canonical SQL regenerated from
- * the parse tree ({@code json_deserialize_sql}): no comments, normalized, and exactly what was
- * checked.
+ * not regular expressions. Accepted: exactly one SELECT (UNION and non-recursive, non-inlined CTEs
+ * included) that reads only the schema's tables, calls only the functions in {@link
+ * #ALLOWED_FUNCTIONS}, uses no table function besides {@code unnest}, and whose parse tree is at
+ * most {@code maxDepth} levels deep. The result is the canonical SQL regenerated from the parse
+ * tree ({@code json_deserialize_sql}): no comments, normalized, and exactly what was checked.
  */
 public final class SqlValidator {
 
@@ -237,12 +240,36 @@ public final class SqlValidator {
           "struct_extract",
           "row");
 
-  private final ObjectMapper json;
-  private final int maxSqlLength;
+  /** Levels the executor's wrapper adds around a validated query (subquery and per-type cuts). */
+  static final int WRAPPER_DEPTH = 16;
 
-  public SqlValidator(ObjectMapper json, int maxSqlLength) {
-    this.json = json;
+  static final String TOO_DEEP =
+      "A consulta é aninhada demais (expressões ou subconsultas dentro de outras); simplifique-a.";
+
+  private final int maxSqlLength;
+  private final int maxDepth;
+  private final ObjectMapper queryJson;
+  private final ObjectMapper wrappedJson;
+
+  /**
+   * @param maxDepth JSON nesting levels of the parse tree accepted in a query: real questions use
+   *     about 9 to 20, and each {@code ||} adds 3 (a long chain multiplies memory)
+   */
+  public SqlValidator(int maxSqlLength, int maxDepth) {
+    if (maxDepth + WRAPPER_DEPTH > 250) {
+      throw new IllegalArgumentException("maxDepth too large for DuckDB's parser: " + maxDepth);
+    }
     this.maxSqlLength = maxSqlLength;
+    this.maxDepth = maxDepth;
+    this.queryJson = mapper(maxDepth);
+    this.wrappedJson = mapper(maxDepth + WRAPPER_DEPTH);
+  }
+
+  private static ObjectMapper mapper(int depth) {
+    return new ObjectMapper(
+        JsonFactory.builder()
+            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(depth).build())
+            .build());
   }
 
   /**
@@ -253,17 +280,28 @@ public final class SqlValidator {
    * @throws QueryRejectedException with a reason the LLM can act on
    */
   String validate(Connection connection, String sql, Set<String> tables) throws SQLException {
-    if (sql == null || sql.isBlank()) {
-      throw new QueryRejectedException("A consulta está vazia.");
-    }
-    if (sql.length() > maxSqlLength) {
-      throw new QueryRejectedException(
-          "A consulta tem %d caracteres; o máximo é %d.".formatted(sql.length(), maxSqlLength));
-    }
+    return validate(connection, sql, tables, queryJson);
+  }
+
+  /** Validates the executor's wrapper around an already validated query: a little deeper. */
+  String validateWrapped(Connection connection, String sql, Set<String> tables)
+      throws SQLException {
+    return validate(connection, sql, tables, wrappedJson);
+  }
+
+  int maxDepth() {
+    return maxDepth;
+  }
+
+  private String validate(Connection connection, String sql, Set<String> tables, ObjectMapper json)
+      throws SQLException {
+    checkLength(sql, maxSqlLength);
     String serialized = scalar(connection, "SELECT json_serialize_sql(?)::VARCHAR", sql);
     JsonNode tree;
     try {
       tree = json.readTree(serialized);
+    } catch (StreamConstraintsException e) {
+      throw new QueryRejectedException(TOO_DEEP);
     } catch (IOException e) {
       throw new IllegalStateException("DuckDB returned invalid JSON for a parse tree", e);
     }
@@ -292,7 +330,23 @@ public final class SqlValidator {
     if (!problems.isEmpty()) {
       throw new QueryRejectedException(String.join(" ", new LinkedHashSet<>(problems)));
     }
-    return scalar(connection, "SELECT json_deserialize_sql(CAST(? AS JSON))", serialized);
+    try {
+      return scalar(connection, "SELECT json_deserialize_sql(CAST(? AS JSON))", serialized);
+    } catch (SQLException e) {
+      // Not expected below the depth limit; a rejection keeps the reason for the model.
+      throw new QueryRejectedException(TOO_DEEP);
+    }
+  }
+
+  /** Rejects empty SQL and SQL longer than {@code maxSqlLength} characters. */
+  static void checkLength(String sql, int maxSqlLength) {
+    if (sql == null || sql.isBlank()) {
+      throw new QueryRejectedException("A consulta está vazia.");
+    }
+    if (sql.length() > maxSqlLength) {
+      throw new QueryRejectedException(
+          "A consulta tem %d caracteres; o máximo é %d.".formatted(sql.length(), maxSqlLength));
+    }
   }
 
   private static void collectCteNames(JsonNode node, Set<String> names) {
@@ -323,6 +377,11 @@ public final class SqlValidator {
         case "RECURSIVE_CTE_NODE" ->
             problems.add("WITH RECURSIVE não é permitido; escreva a consulta sem recursão.");
         default -> {
+          if ("CTE_MATERIALIZE_NEVER".equals(node.path("materialized").asText())) {
+            // Inlined at every use: two uses per level double the plan (2^20 copies of a table).
+            problems.add(
+                "CTE com NOT MATERIALIZED não é permitida; use WITH nome AS (...) sem essa opção.");
+          }
           if (node.path("type").asText().startsWith("WINDOW_")) {
             checkFunction(node, problems);
           }
