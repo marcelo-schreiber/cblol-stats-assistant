@@ -20,6 +20,7 @@
   <properties>
     <java.version>21</java.version>
     <duckdb.version>2.0.1.0</duckdb.version>
+    <spring-ai.version>1.1.8</spring-ai.version>
 
     <!-- Quality gates -->
     <coverage.minLines>0.70</coverage.minLines>
@@ -34,6 +35,18 @@
     <test.argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off --enable-native-access=ALL-UNNAMED</test.argLine>
   </properties>
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-bom</artifactId>
+        <version>${spring-ai.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -42,6 +55,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+
+    <!-- The OpenAI-compatible chat client only (no starter): the app builds it, so it starts without a key -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-openai</artifactId>
     </dependency>
 
     <dependency>

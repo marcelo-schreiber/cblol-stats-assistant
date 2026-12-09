@@ -7,7 +7,7 @@ public final class QueryRejectedException extends QueryException {
 
   static final String USER_MESSAGE = "Não consegui montar uma consulta válida para essa pergunta.";
 
-  QueryRejectedException(String detailForModel) {
+  public QueryRejectedException(String detailForModel) {
     super(USER_MESSAGE, detailForModel, null);
   }
 }

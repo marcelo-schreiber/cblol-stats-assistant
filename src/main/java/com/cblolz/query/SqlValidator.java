@@ -253,6 +253,11 @@ public final class SqlValidator {
   static final String TOO_DEEP =
       "A consulta é aninhada demais (expressões ou subconsultas dentro de outras); simplifique-a.";
 
+  /** The functions a query may call (operators included), for the LLM's prompt. */
+  public static Set<String> allowedFunctions() {
+    return ALLOWED_FUNCTIONS;
+  }
+
   private final int maxSqlLength;
   private final int maxDepth;
   private final ObjectMapper queryJson;

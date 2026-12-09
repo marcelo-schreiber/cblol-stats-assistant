@@ -1,0 +1,5 @@
+# One question from the command line: ./mvnw spring-boot:run -Dspring-boot.run.profiles=ask \
+#   -Dspring-boot.run.arguments="--question='...'"
+spring:
+  main:
+    web-application-type: none

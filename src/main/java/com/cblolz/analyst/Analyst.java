@@ -1,0 +1,375 @@
+package com.cblolz.analyst;
+
+import com.cblolz.analyst.AnalystException.Kind;
+import com.cblolz.analyst.LlmClient.Message;
+import com.cblolz.analyst.LlmClient.Mode;
+import com.cblolz.analyst.LlmProperties.Thinking;
+import com.cblolz.query.QueryException;
+import com.cblolz.query.QueryFailedException;
+import com.cblolz.query.QueryResult;
+import com.cblolz.query.SqlExecutor;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Answers a question in Portuguese: asks the LLM for SQL, runs it on the safe executor, sends the
+ * error back for a correction when it fails, and asks the LLM to write the answer from the rows.
+ * The code drives the loop, never the model: at most {@code max-sql-attempts} SQL attempts, {@code
+ * max-llm-calls} calls, {@code question-timeout} in all, and nothing once the daily budget is
+ * spent.
+ */
+public final class Analyst {
+
+  private static final Logger log = LoggerFactory.getLogger(Analyst.class);
+
+  /** Rows and bytes of the result shown to the LLM to write the answer. */
+  static final int ANSWER_MAX_ROWS = 50;
+
+  static final int ANSWER_MAX_BYTES = 8 * 1024;
+
+  static final Duration BUSY_WAIT = Duration.ofSeconds(2);
+
+  private final LlmClient llm;
+  private final SqlExecutor executor;
+  private final LlmProperties properties;
+  private final DailyBudget budget;
+  private final ObjectMapper json;
+  private final LongSupplier nanoTime;
+  private final Sleeper sleeper;
+  private final ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
+  private volatile SqlPrompt prompt;
+
+  public Analyst(
+      LlmClient llm,
+      SqlExecutor executor,
+      LlmProperties properties,
+      DailyBudget budget,
+      ObjectMapper json) {
+    this(llm, executor, properties, budget, json, System::nanoTime, Thread::sleep);
+  }
+
+  Analyst(
+      LlmClient llm,
+      SqlExecutor executor,
+      LlmProperties properties,
+      DailyBudget budget,
+      ObjectMapper json,
+      LongSupplier nanoTime,
+      Sleeper sleeper) {
+    this.llm = llm;
+    this.executor = executor;
+    this.properties = properties;
+    this.budget = budget;
+    this.json = json;
+    this.nanoTime = nanoTime;
+    this.sleeper = sleeper;
+  }
+
+  /** Blocks the calling thread; abstracted so tests do not really wait. */
+  @FunctionalInterface
+  interface Sleeper {
+    void sleep(long millis) throws InterruptedException;
+  }
+
+  /**
+   * @throws AnalystException with a kind and a Portuguese sentence for the user
+   */
+  public Answer ask(String question) {
+    if (question == null
+        || question.isBlank()
+        || question.strip().length() > properties.maxQuestionLength()) {
+      throw AnalystException.invalidQuestion(properties.maxQuestionLength());
+    }
+    Run run = new Run(nanoTime.getAsLong() + properties.questionTimeout().toNanos());
+    try {
+      Answer answer = answer(question, run);
+      log.info(
+          "Answered with {} ({} calls, {} SQL attempts, US$ {}, {} ms): {}",
+          properties.model(),
+          run.llmCalls,
+          run.sqlAttempts,
+          run.cost.toPlainString(),
+          answer.usage().millis(),
+          abbreviate(question));
+      return answer;
+    } catch (AnalystException e) {
+      log.warn(
+          "Could not answer ({}, {} calls, US$ {}): {} | {}",
+          e.kind(),
+          run.llmCalls,
+          run.cost.toPlainString(),
+          e.getMessage(),
+          abbreviate(question));
+      throw e;
+    }
+  }
+
+  private Answer answer(String question, Run run) {
+    List<Message> messages = new ArrayList<>();
+    messages.add(Message.system(prompt().sqlSystem()));
+    messages.add(Message.user(SqlPrompt.question(question)));
+    String lastUserMessage = Kind.NO_VALID_SQL.userMessage();
+    String lastDetail = "no SQL attempt";
+    for (int attempt = 1; attempt <= properties.maxSqlAttempts(); attempt++) {
+      LlmReply reply = call(messages, Mode.SQL, run);
+      run.sqlAttempts = attempt;
+      SqlPlan plan = SqlPlan.parse(reply.content(), json);
+      messages.add(Message.assistant(reply.content()));
+      if (plan == null) {
+        lastDetail = "invalid JSON: " + abbreviate(reply.content());
+        messages.add(Message.user(SqlPrompt.invalidJson()));
+        continue;
+      }
+      if (plan.cannotAnswer() != null) {
+        return new Answer(plan.cannotAnswer(), null, plan.assumptions(), null, run.usage());
+      }
+      try {
+        QueryResult result = runSql(plan.sql(), run);
+        LlmReply written = call(answerMessages(question, plan, result), Mode.ANSWER, run);
+        return new Answer(
+            written.content().strip(), plan.sql(), plan.assumptions(), result, run.usage());
+      } catch (QueryException e) {
+        lastUserMessage = e.userMessage();
+        lastDetail = e.detailForModel();
+        messages.add(Message.user(SqlPrompt.sqlFailed(e.detailForModel())));
+      }
+    }
+    throw new AnalystException(
+        Kind.NO_VALID_SQL,
+        lastUserMessage,
+        "No valid SQL after %d attempts; last: %s"
+            .formatted(properties.maxSqlAttempts(), lastDetail),
+        null);
+  }
+
+  /**
+   * Runs the SQL; BUSY is tried once more after a short wait without asking the LLM again, and
+   * UNAVAILABLE stops the question.
+   */
+  private QueryResult runSql(String sql, Run run) {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return executor.run(sql);
+      } catch (QueryFailedException e) {
+        switch (e.kind()) {
+          case UNAVAILABLE ->
+              throw new AnalystException(
+                  Kind.DATA_UNAVAILABLE, e.userMessage(), e.detailForModel(), e);
+          case BUSY -> {
+            if (attempt == 2 || run.remainingNanos() < BUSY_WAIT.toNanos()) {
+              throw new AnalystException(Kind.BUSY, e.userMessage(), e.detailForModel(), e);
+            }
+            sleep(BUSY_WAIT.toMillis());
+          }
+          default -> throw e;
+        }
+      }
+    }
+  }
+
+  /** One LLM call within the limits: call count, budget and the question's deadline. */
+  private LlmReply call(List<Message> messages, Mode mode, Run run) {
+    if (run.llmCalls >= properties.maxLlmCalls()) {
+      throw new AnalystException(Kind.NO_VALID_SQL, "LLM call limit reached");
+    }
+    budget.check();
+    long remaining = run.remainingNanos();
+    if (remaining <= 0) {
+      throw new AnalystException(Kind.TIMEOUT, "Question deadline passed");
+    }
+    run.llmCalls++;
+    List<Message> snapshot = List.copyOf(messages);
+    Future<LlmReply> future = calls.submit(() -> llm.complete(snapshot, mode));
+    LlmReply reply;
+    try {
+      reply = future.get(remaining, TimeUnit.NANOSECONDS);
+    } catch (TimeoutException e) {
+      future.cancel(true);
+      throw new AnalystException(
+          Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Question deadline passed during a call", e);
+    } catch (ExecutionException e) {
+      if (e.getCause() instanceof AnalystException failure) {
+        throw failure;
+      }
+      throw new AnalystException(
+          Kind.LLM_UNAVAILABLE,
+          Kind.LLM_UNAVAILABLE.userMessage(),
+          "LLM call failed: " + e.getCause(),
+          e.getCause());
+    } catch (InterruptedException e) {
+      future.cancel(true);
+      Thread.currentThread().interrupt();
+      throw new AnalystException(Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Interrupted", e);
+    }
+    budget.add(reply.costUsd());
+    run.add(reply);
+    return reply;
+  }
+
+  private List<Message> answerMessages(String question, SqlPlan plan, QueryResult result) {
+    ObjectNode data = json.createObjectNode();
+    ArrayNode columns = data.putArray("columns");
+    result.columns().forEach(column -> columns.add(column.name()));
+    List<String> notes = new ArrayList<>();
+    result.truncations().forEach(t -> notes.add(t.note()));
+    int shown = Math.min(result.rows().size(), ANSWER_MAX_ROWS);
+    String rows;
+    while (true) {
+      rows = json.valueToTree(result.rows().subList(0, shown)).toString();
+      if (rows.getBytes(StandardCharsets.UTF_8).length <= ANSWER_MAX_BYTES || shown <= 1) {
+        break;
+      }
+      shown = shown / 2;
+    }
+    if (shown < result.rows().size()) {
+      notes.add(
+          "Aqui aparecem só as primeiras %d de %d linhas do resultado."
+              .formatted(shown, result.rows().size()));
+    }
+    StringBuilder text = new StringBuilder(SqlPrompt.question(question)).append('\n');
+    if (!plan.assumptions().isEmpty()) {
+      text.append("Suposições: ").append(String.join("; ", plan.assumptions())).append('\n');
+    }
+    text.append("SQL executado: ").append(plan.sql()).append('\n');
+    text.append("Colunas: ").append(columns).append('\n');
+    text.append("Linhas: ").append(rows).append('\n');
+    if (!notes.isEmpty()) {
+      text.append("Notas: ").append(String.join(" ", notes)).append('\n');
+    }
+    return List.of(Message.system(SqlPrompt.answerSystem()), Message.user(text.toString()));
+  }
+
+  private SqlPrompt prompt() {
+    SqlPrompt current = prompt;
+    if (current == null) {
+      try {
+        current = new SqlPrompt(executor.schema());
+      } catch (QueryFailedException e) {
+        throw new AnalystException(Kind.DATA_UNAVAILABLE, e.userMessage(), e.detailForModel(), e);
+      }
+      prompt = current;
+    }
+    return current;
+  }
+
+  private void sleep(long millis) {
+    try {
+      sleeper.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AnalystException(Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Interrupted", e);
+    }
+  }
+
+  private static String abbreviate(String text) {
+    String flat = text == null ? "" : text.replaceAll("\\s+", " ").strip();
+    return flat.length() <= 200 ? flat : flat.substring(0, 200) + "…";
+  }
+
+  /** The LLM's reply to a SQL call: exactly one of {@code sql} and {@code cannotAnswer}. */
+  record SqlPlan(String sql, List<String> assumptions, String cannotAnswer) {
+
+    /** Null when the reply is not the JSON asked for (a fenced ```json block is accepted). */
+    static SqlPlan parse(String content, ObjectMapper json) {
+      if (content == null) {
+        return null;
+      }
+      int start = content.indexOf('{');
+      int end = content.lastIndexOf('}');
+      if (start < 0 || end <= start) {
+        return null;
+      }
+      JsonNode node;
+      try {
+        node = json.readTree(content.substring(start, end + 1));
+      } catch (IOException e) {
+        return null;
+      }
+      if (!node.isObject()) {
+        return null;
+      }
+      String sql = text(node.get("sql"));
+      String cannotAnswer = text(node.get("cannot_answer"));
+      List<String> assumptions = new ArrayList<>();
+      if (node.path("assumptions").isArray()) {
+        node.path("assumptions")
+            .forEach(item -> {
+              if (item.isTextual() && !item.asText().isBlank()) {
+                assumptions.add(item.asText().strip());
+              }
+            });
+      }
+      if ((sql == null) == (cannotAnswer == null)) {
+        return null;
+      }
+      return new SqlPlan(sql, assumptions, cannotAnswer);
+    }
+
+    private static String text(JsonNode node) {
+      return node != null && node.isTextual() && !node.asText().isBlank()
+          ? node.asText().strip()
+          : null;
+    }
+  }
+
+  /** Counters of one question. */
+  private final class Run {
+
+    final long deadline;
+    final long start = nanoTime.getAsLong();
+    int llmCalls;
+    int sqlAttempts;
+    int promptTokens;
+    int cachedTokens;
+    int completionTokens;
+    int reasoningTokens;
+    BigDecimal cost = BigDecimal.ZERO;
+
+    Run(long deadline) {
+      this.deadline = deadline;
+    }
+
+    long remainingNanos() {
+      return deadline - nanoTime.getAsLong();
+    }
+
+    void add(LlmReply reply) {
+      promptTokens += reply.promptTokens();
+      cachedTokens += reply.cachedTokens();
+      completionTokens += reply.completionTokens();
+      reasoningTokens += reply.reasoningTokens();
+      cost = cost.add(reply.costUsd());
+    }
+
+    Answer.Usage usage() {
+      return new Answer.Usage(
+          properties.model(),
+          properties.thinking() == Thinking.ON,
+          llmCalls,
+          sqlAttempts,
+          promptTokens,
+          cachedTokens,
+          completionTokens,
+          reasoningTokens,
+          cost,
+          Duration.ofNanos(nanoTime.getAsLong() - start).toMillis());
+    }
+  }
+}

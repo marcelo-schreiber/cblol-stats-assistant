@@ -27,4 +27,5 @@ dist/
 
 # Local only: third-party docs pasted for context, and red-team findings (the repo is public)
 EMPIRO-LABS-DOCS.md
+modelos.json
 security/

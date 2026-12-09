@@ -25,7 +25,7 @@ public final class QueryFailedException extends QueryException {
 
   private final Kind kind;
 
-  QueryFailedException(Kind kind, String detailForModel, Throwable cause) {
+  public QueryFailedException(Kind kind, String detailForModel, Throwable cause) {
     super(kind.userMessage, detailForModel, cause);
     this.kind = kind;
   }

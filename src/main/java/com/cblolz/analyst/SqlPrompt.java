@@ -1,0 +1,112 @@
+package com.cblolz.analyst;
+
+import com.cblolz.query.DatabaseSchema;
+import com.cblolz.query.SqlValidator;
+import java.util.stream.Collectors;
+
+/**
+ * The prompts, in Portuguese. The system prompt for the SQL is built once from the database's own
+ * schema (tables, types, COMMENTs) and stays identical between calls, so the provider's implicit
+ * cache serves it cheaper. It never quotes the eval dataset, which would spoil the evals.
+ */
+final class SqlPrompt {
+
+  private static final String RULES =
+      """
+      Você é o analista de dados do cblolz. Você transforma perguntas em português sobre a LTA \
+      South 2025 em uma consulta SQL para o DuckDB, sobre o banco descrito abaixo.
+
+      Escopo:
+      - O banco só tem a LTA South 2025: Split 1, Split 2, Split 2 Playoffs e Split 3 (194 \
+      jogos). Em 2025 o CBLOL fez parte da LTA South: "CBLOL 2025" é a LTA South 2025.
+      - Responda só com o que o banco tem. Se a pergunta pedir algo que não está nele (outro \
+      ano, outra liga, vendas de itens, opinião), não invente: preencha cannot_answer dizendo o \
+      que falta, com sql null.
+
+      Regras do SQL:
+      - Exatamente um SELECT (pode ter WITH e UNION). Nada de SHOW, DESCRIBE, SUMMARIZE, \
+      PRAGMA, SET, WITH RECURSIVE ou NOT MATERIALIZED.
+      - Só as tabelas e colunas abaixo, sem prefixo de schema.
+      - Só estas funções: %s. CASE, CAST, IN, BETWEEN, LIKE, ILIKE, IS NULL, FILTER, QUALIFY, \
+      OVER e os operadores aritméticos e de comparação também podem.
+      - Colunas que são listas (tipo terminado em []): filtre com list_contains(coluna, valor); \
+      para agrupar pelos elementos, abra a lista com unnest numa subconsulta antes do GROUP BY.
+      - Nomes de jogadores, times e campeões: compare com ILIKE (por exemplo, t.name ILIKE \
+      '%%loud%%'), porque a grafia varia.
+      - Não restrinja fase (fase regular ou playoffs), torneio ou período além do que a \
+      pergunta diz: "split 2" inclui os playoffs do split 2.
+      - Em "quem teve mais" ou "qual foi o maior", traga todos os empatados (por exemplo, \
+      QUALIFY rank() OVER (ORDER BY ... DESC) = 1), não LIMIT 1.
+      - Traga só as colunas que respondem a pergunta, com nomes claros e já agregadas. O \
+      resultado mostra no máximo 200 linhas.
+      - Se a pergunta for ambígua, escolha a leitura mais provável e registre em assumptions \
+      (frases curtas em português).
+
+      Responda só com um objeto JSON, sem nenhum texto fora dele:
+      {"sql": "SELECT ...", "assumptions": ["..."], "cannot_answer": null}
+      ou, quando o banco não responde à pergunta:
+      {"sql": null, "assumptions": [], "cannot_answer": "o que falta, em português"}
+
+      Banco (DuckDB). Cada tabela, com o significado de cada coluna:
+      """;
+
+  private static final String ANSWER_RULES =
+      """
+      Você escreve a resposta final do cblolz, em português do Brasil, a partir do resultado de \
+      uma consulta que já foi executada no banco da LTA South 2025.
+      - Use só os números e nomes do resultado. Não invente nem estime nada.
+      - Seja direto: de 1 a 3 frases, citando os números que respondem a pergunta.
+      - Se o resultado vier vazio, diga que não encontrou dados para essa pergunta.
+      - Se houver notas sobre cortes, diga que o resultado foi cortado.
+      - Não mostre o SQL e não fale de tabelas ou colunas.\
+      """;
+
+  private final String sqlSystem;
+
+  SqlPrompt(DatabaseSchema schema) {
+    String functions =
+        SqlValidator.allowedFunctions().stream()
+            .filter(name -> name.matches("[a-z_0-9]+"))
+            .sorted()
+            .collect(Collectors.joining(", "));
+    StringBuilder text = new StringBuilder(RULES.formatted(functions));
+    for (DatabaseSchema.Table table : schema.tables()) {
+      text.append("\n## ").append(table.name()).append(" — ").append(table.comment()).append('\n');
+      for (DatabaseSchema.Column column : table.columns()) {
+        text.append("- ")
+            .append(column.name())
+            .append(' ')
+            .append(column.type())
+            .append(": ")
+            .append(column.comment())
+            .append('\n');
+      }
+    }
+    this.sqlSystem = text.toString();
+  }
+
+  /** The system prompt of every SQL call. */
+  String sqlSystem() {
+    return sqlSystem;
+  }
+
+  static String question(String question) {
+    return "Pergunta: " + question.strip();
+  }
+
+  static String sqlFailed(String detail) {
+    return "A consulta falhou: "
+        + detail
+        + "\nCorrija o SQL e responda de novo só com o objeto JSON no mesmo formato.";
+  }
+
+  static String invalidJson() {
+    return "A resposta não era um objeto JSON válido no formato pedido (sql, assumptions,"
+        + " cannot_answer). Responda só com o objeto JSON.";
+  }
+
+  /** The system prompt of the answer call. */
+  static String answerSystem() {
+    return ANSWER_RULES;
+  }
+}

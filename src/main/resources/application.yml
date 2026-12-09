@@ -67,3 +67,65 @@ query:
     # DuckDB cannot interrupt the planning of a query; past timeout + this, the worker is killed.
     kill-grace: 2s
     eager-start: true
+
+# The LLM that writes the SQL and the answer (com.cblolz.analyst). Any OpenAI-compatible provider:
+# base URL, key and model come from the environment. The code drives the loop and its limits.
+llm:
+  base-url: ${LLM_BASE_URL:https://api.empiriolabs.ai}
+  # Never in the repository: the environment, or .env locally.
+  api-key: ${LLM_API_KEY:${EMPIRIOLABS_API_KEY:}}
+  model: ${LLM_MODEL:qwen3-7-flash}
+  # Reasoning before the SQL (the answer never reasons). Quoted: YAML reads a bare off as false.
+  thinking: "off"
+  reasoning-effort: low
+  thinking-budget: 1024
+  # Output tokens per call, reasoning included.
+  max-tokens: 4096
+  temperature: 0.2
+  seed: 7
+  call-timeout: 20s
+  question-timeout: 60s
+  # The first SQL plus 2 corrections, and 1 call to write the answer.
+  max-sql-attempts: 3
+  max-llm-calls: 4
+  max-question-length: 500
+  # Estimated spending per UTC day, all questions together (US$ 5 of credit last 45+ days).
+  daily-budget-usd: 0.11
+  # New attempts after HTTP 429 or 5xx (waits of 1 s, 2 s); 401 and 402 stop at once.
+  rate-limit-retries: 2
+  retry-backoff: 1s
+  # What each model accepts and costs (EmpirioLabs catalog 2.10.66, 2026-12-08; US$ per 1M
+  # tokens). All turn reasoning off with enable_thinking=false. GLM-5.3-Flash and Muse Ember are
+  # left out: their reasoning cannot be turned off.
+  models:
+    "[qwen3-7-flash]":
+      structured-output: json-schema
+      thinking-limit: budget
+      input-price: 0.03
+      output-price: 0.13
+      cached-input-price: 0.006
+    "[gemma-4-26b-a4b]":
+      structured-output: json-schema
+      thinking-limit: budget
+      input-price: 0.05
+      output-price: 0.29
+      cached-input-price: 0.025
+    "[qwen4-35b-a3b]":
+      structured-output: json-schema
+      thinking-limit: budget
+      input-price: 0.057
+      output-price: 0.339
+      cached-input-price: 0.0028
+    "[qwen3-6-35b-a3b]":
+      structured-output: json-schema
+      thinking-limit: effort
+      input-price: 0.07
+      output-price: 0.42
+      cached-input-price: 0.035
+    # Free; JSON mode only (the shape is described in the prompt).
+    "[glm-4-7-flash]":
+      structured-output: json-object
+      thinking-limit: none
+      input-price: 0
+      output-price: 0
+      cached-input-price: 0

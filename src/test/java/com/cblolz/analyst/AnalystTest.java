@@ -1,0 +1,401 @@
+package com.cblolz.analyst;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.cblolz.TestDatabase;
+import com.cblolz.analyst.AnalystException.Kind;
+import com.cblolz.analyst.LlmClient.Mode;
+import com.cblolz.analyst.LlmClient.Role;
+import com.cblolz.analyst.LlmProperties.Thinking;
+import com.cblolz.query.DatabaseSchema;
+import com.cblolz.query.QueryEngine;
+import com.cblolz.query.QueryFailedException;
+import com.cblolz.query.QueryProperties;
+import com.cblolz.query.QueryResult;
+import com.cblolz.query.QueryResult.Truncation;
+import com.cblolz.query.ReadOnlyDatabase;
+import com.cblolz.query.SqlExecutor;
+import com.cblolz.query.SqlValidator;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.util.unit.DataSize;
+
+/** The question loop with a scripted LLM and the real query engine over the fixture database. */
+class AnalystTest {
+
+  private static ReadOnlyDatabase database;
+  private static QueryEngine engine;
+
+  private final ObjectMapper json = new ObjectMapper();
+  private final ScriptedLlm llm = new ScriptedLlm();
+  private final AtomicLong now = new AtomicLong();
+  private final List<Long> sleeps = new ArrayList<>();
+
+  @BeforeAll
+  static void open() {
+    QueryProperties limits =
+        new QueryProperties(
+            TestDatabase.fixture(),
+            200,
+            2000,
+            100,
+            262_144,
+            Duration.ofSeconds(5),
+            "128MB",
+            1,
+            10_000,
+            64,
+            2,
+            Duration.ofSeconds(2),
+            new QueryProperties.Worker(
+                DataSize.ofMegabytes(256),
+                DataSize.ofMegabytes(64),
+                Duration.ofSeconds(30),
+                Duration.ofSeconds(2),
+                false));
+    database = new ReadOnlyDatabase(limits);
+    engine = new QueryEngine(database, new SqlValidator(10_000, 64), limits);
+  }
+
+  @AfterAll
+  static void close() throws Exception {
+    database.close();
+  }
+
+  private static LlmProperties properties() {
+    return LlmTestSupport.properties("http://unused", "qwen3-7-flash", Thinking.OFF);
+  }
+
+  private Analyst analyst(SqlExecutor executor, LlmProperties properties, DailyBudget budget) {
+    return new Analyst(llm, executor, properties, budget, json, now::get, sleeps::add);
+  }
+
+  private Analyst analyst() {
+    return analyst(engine, properties(), budget("0.11"));
+  }
+
+  private static DailyBudget budget(String limit) {
+    return new DailyBudget(new BigDecimal(limit), Clock.systemUTC());
+  }
+
+  @Test
+  void answersOnTheFirstTry() {
+    llm.thenSql("SELECT count(*) AS games FROM games").then("A LTA South 2025 teve 1 jogo.");
+
+    Answer answer = analyst().ask("Quantos jogos teve?");
+
+    assertThat(answer.answer()).isEqualTo("A LTA South 2025 teve 1 jogo.");
+    assertThat(answer.sql()).isEqualTo("SELECT count(*) AS games FROM games");
+    assertThat(answer.assumptions()).containsExactly("Considerei todos os jogos.");
+    assertThat(((Number) answer.data().rows().get(0).get(0)).longValue()).isOne();
+    assertThat(llm.modes()).containsExactly(Mode.SQL, Mode.ANSWER);
+    assertThat(answer.usage().llmCalls()).isEqualTo(2);
+    assertThat(answer.usage().sqlAttempts()).isOne();
+    assertThat(answer.usage().costUsd())
+        .isEqualByComparingTo(ScriptedLlm.COST.multiply(BigDecimal.TWO));
+    assertThat(answer.usage().promptTokens()).isEqualTo(18_000);
+    assertThat(answer.usage().model()).isEqualTo("qwen3-7-flash");
+    // The SQL call sees the schema; the answer call sees the question, the SQL and the rows.
+    ScriptedLlm.Call sql = llm.calls().get(0);
+    assertThat(sql.messages().get(0).role()).isEqualTo(Role.SYSTEM);
+    assertThat(sql.messages().get(0).text()).contains("## games", "list_contains");
+    assertThat(sql.lastUserText()).isEqualTo("Pergunta: Quantos jogos teve?");
+    assertThat(llm.calls().get(1).lastUserText())
+        .contains("Quantos jogos teve?", "SELECT count(*) AS games FROM games", "[[1]]", "games");
+  }
+
+  @Test
+  void sendsARejectionBackAndRunsTheCorrection() {
+    llm.thenSql("SELECT getenv('HOME') AS h")
+        .thenSql("SELECT count(*) AS teams FROM teams")
+        .then("São 2 times.");
+
+    Answer answer = analyst().ask("Quantos times?");
+
+    assertThat(answer.sql()).isEqualTo("SELECT count(*) AS teams FROM teams");
+    assertThat(answer.usage().sqlAttempts()).isEqualTo(2);
+    assertThat(llm.modes()).containsExactly(Mode.SQL, Mode.SQL, Mode.ANSWER);
+    ScriptedLlm.Call retry = llm.calls().get(1);
+    assertThat(retry.lastUserText()).startsWith("A consulta falhou:").contains("getenv");
+    // The correction keeps the conversation: its own previous reply comes before the failure.
+    assertThat(retry.messages().get(retry.messages().size() - 2).text()).contains("getenv");
+  }
+
+  @Test
+  void sendsAnExecutionErrorBackToo() {
+    llm.thenSql("SELECT CAST('abc' AS INTEGER) AS n").thenSql("SELECT 1 AS n").then("Um.");
+
+    assertThat(analyst().ask("Teste?").usage().sqlAttempts()).isEqualTo(2);
+    assertThat(llm.calls().get(1).lastUserText()).contains("Conversion");
+  }
+
+  @Test
+  void stopsAfterThreeFailedAttempts() {
+    llm.thenSql("SELECT * FROM jogos").thenSql("SELECT * FROM jogos").thenSql("DROP TABLE games");
+
+    assertThatThrownBy(() -> analyst().ask("Quantos jogos?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.NO_VALID_SQL);
+              assertThat(e.userMessage()).contains("consulta válida");
+              assertThat(e.getMessage()).contains("3 attempts");
+            });
+    assertThat(llm.modes()).containsExactly(Mode.SQL, Mode.SQL, Mode.SQL);
+  }
+
+  @Test
+  void questionsTheDataCannotAnswerRunNoSql() {
+    AtomicInteger runs = new AtomicInteger();
+    SqlExecutor counting = counting(runs);
+    llm.then(
+        "{\"sql\": null, \"assumptions\": [], \"cannot_answer\":"
+            + " \"O banco não tem as vendas de itens, só as compras.\"}");
+
+    Answer answer = analyst(counting, properties(), budget("0.11")).ask("Quem vendeu mais itens?");
+
+    assertThat(answer.answer()).contains("vendas");
+    assertThat(answer.sql()).isNull();
+    assertThat(answer.data()).isNull();
+    assertThat(answer.usage().llmCalls()).isOne();
+    assertThat(runs).hasValue(0);
+  }
+
+  @Test
+  void aReplyThatIsNotJsonCountsAsAnAttempt() {
+    llm.then("Claro! Vou montar a consulta.")
+        .then(
+            "```json\n{\"sql\": \"SELECT 2 AS n\", \"assumptions\": [], \"cannot_answer\": null}\n```")
+        .then("Dois.");
+
+    Answer answer = analyst().ask("Teste?");
+
+    assertThat(answer.sql()).isEqualTo("SELECT 2 AS n");
+    assertThat(answer.usage().sqlAttempts()).isEqualTo(2);
+    assertThat(llm.calls().get(1).lastUserText()).contains("objeto JSON");
+  }
+
+  @Test
+  void aBusyExecutorIsTriedAgainWithoutAskingTheLlm() {
+    AtomicInteger runs = new AtomicInteger();
+    SqlExecutor busyOnce =
+        new SqlExecutor() {
+          @Override
+          public QueryResult run(String sql) {
+            if (runs.incrementAndGet() == 1) {
+              throw new QueryFailedException(QueryFailedException.Kind.BUSY, "ocupado", null);
+            }
+            return engine.run(sql);
+          }
+
+          @Override
+          public DatabaseSchema schema() {
+            return engine.schema();
+          }
+        };
+    llm.thenSql("SELECT 1 AS n").then("Um.");
+
+    Answer answer = analyst(busyOnce, properties(), budget("0.11")).ask("Teste?");
+
+    assertThat(answer.answer()).isEqualTo("Um.");
+    assertThat(runs).hasValue(2);
+    assertThat(sleeps).containsExactly(2000L);
+    assertThat(llm.modes()).containsExactly(Mode.SQL, Mode.ANSWER);
+  }
+
+  @Test
+  void aBusyExecutorTwiceTellsTheUserToTryAgain() {
+    SqlExecutor busy =
+        failing(new QueryFailedException(QueryFailedException.Kind.BUSY, "ocupado", null));
+    llm.thenSql("SELECT 1 AS n");
+
+    assertThatThrownBy(() -> analyst(busy, properties(), budget("0.11")).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.BUSY));
+    assertThat(llm.calls()).hasSize(1);
+  }
+
+  @Test
+  void unavailableDataStopsTheQuestion() {
+    SqlExecutor unavailable =
+        failing(new QueryFailedException(QueryFailedException.Kind.UNAVAILABLE, "sem banco", null));
+    llm.thenSql("SELECT 1 AS n");
+
+    assertThatThrownBy(() -> analyst(unavailable, properties(), budget("0.11")).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.DATA_UNAVAILABLE));
+    assertThat(llm.calls()).hasSize(1);
+  }
+
+  @Test
+  void anUnavailableSchemaStopsBeforeAnyCall() {
+    SqlExecutor noSchema =
+        new SqlExecutor() {
+          @Override
+          public QueryResult run(String sql) {
+            throw new AssertionError("no query expected");
+          }
+
+          @Override
+          public DatabaseSchema schema() {
+            throw new QueryFailedException(QueryFailedException.Kind.UNAVAILABLE, "x", null);
+          }
+        };
+
+    assertThatThrownBy(() -> analyst(noSchema, properties(), budget("0.11")).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.DATA_UNAVAILABLE));
+    assertThat(llm.calls()).isEmpty();
+  }
+
+  @Test
+  void theDailyBudgetIsCheckedBeforeEveryCall() {
+    DailyBudget budget = budget("0.0003");
+    llm.thenSql("SELECT 1 AS n").then("Um.");
+    analyst(engine, properties(), budget).ask("Primeira?");
+
+    // 0.0004 spent: over the limit, so the next question makes no call at all.
+    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Segunda?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.BUDGET_EXCEEDED);
+              assertThat(e.userMessage()).contains("limite diário");
+            });
+    assertThat(llm.calls()).hasSize(2);
+  }
+
+  @Test
+  void theQuestionDeadlineCoversEveryCall() {
+    llm.then(call -> {
+      now.addAndGet(Duration.ofSeconds(61).toNanos());
+      return ScriptedLlm.reply(
+          "{\"sql\": \"SELECT 1 AS n\", \"assumptions\": [], \"cannot_answer\": null}");
+    });
+
+    assertThatThrownBy(() -> analyst().ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.TIMEOUT));
+    assertThat(llm.calls()).hasSize(1);
+  }
+
+  @Test
+  void aCallStillRunningAtTheDeadlineIsAbandoned() {
+    LlmProperties shortQuestion =
+        LlmTestSupport.properties(
+            "http://unused",
+            "sk",
+            "qwen3-7-flash",
+            Thinking.OFF,
+            Duration.ofSeconds(20),
+            Duration.ofMillis(300),
+            "0.11");
+    llm.then(call -> {
+      try {
+        Thread.sleep(5000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return ScriptedLlm.reply("{}");
+    });
+    Analyst analyst =
+        new Analyst(llm, engine, shortQuestion, budget("0.11"), json, System::nanoTime, ms -> {});
+    long start = System.nanoTime();
+
+    assertThatThrownBy(() -> analyst.ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.TIMEOUT));
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+  }
+
+  @Test
+  void cutsAreToldToTheModelThatWritesTheAnswer() {
+    // 370 x 370 rows: the executor returns 200, and the answer call sees 50 of them.
+    llm.thenSql("SELECT a.minute FROM player_frames a, player_frames b").then("Muitos minutos.");
+
+    Answer answer = analyst().ask("Liste os minutos.");
+
+    assertThat(answer.data().truncations()).contains(Truncation.ROWS);
+    assertThat(llm.calls().get(1).lastUserText())
+        .contains(Truncation.ROWS.note(), "primeiras 50 de 200 linhas");
+  }
+
+  @Test
+  void llmFailuresKeepTheirKind() {
+    llm.then(call -> {
+      throw new AnalystException(Kind.LLM_OUT_OF_CREDIT, "HTTP 402");
+    });
+
+    assertThatThrownBy(() -> analyst().ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.LLM_OUT_OF_CREDIT));
+  }
+
+  @Test
+  void emptyOrLongQuestionsAreRefusedWithoutACall() {
+    for (String question : new String[] {null, "  ", "x".repeat(501)}) {
+      assertThatThrownBy(() -> analyst().ask(question))
+          .isInstanceOfSatisfying(
+              AnalystException.class,
+              e -> {
+                assertThat(e.kind()).isEqualTo(Kind.INVALID_QUESTION);
+                assertThat(e.userMessage()).contains("500");
+              });
+    }
+    assertThat(llm.calls()).isEmpty();
+  }
+
+  @Test
+  void parsesOnlyTheJsonAskedFor() {
+    assertThat(Analyst.SqlPlan.parse("{\"sql\": \"SELECT 1\"}", json).sql()).isEqualTo("SELECT 1");
+    assertThat(Analyst.SqlPlan.parse("{\"sql\": null, \"cannot_answer\": null}", json)).isNull();
+    assertThat(Analyst.SqlPlan.parse("{\"sql\": \"S\", \"cannot_answer\": \"x\"}", json)).isNull();
+    assertThat(Analyst.SqlPlan.parse("[1]", json)).isNull();
+    assertThat(Analyst.SqlPlan.parse("{sql: x", json)).isNull();
+    assertThat(Analyst.SqlPlan.parse(null, json)).isNull();
+    assertThat(
+            Analyst.SqlPlan.parse(
+                    "{\"sql\": \"S\", \"assumptions\": [\"a\", 3, \" \", \"b \"]}", json)
+                .assumptions())
+        .containsExactly("a", "b");
+  }
+
+  private static SqlExecutor failing(RuntimeException failure) {
+    return new SqlExecutor() {
+      @Override
+      public QueryResult run(String sql) {
+        throw failure;
+      }
+
+      @Override
+      public DatabaseSchema schema() {
+        return engine.schema();
+      }
+    };
+  }
+
+  private static SqlExecutor counting(AtomicInteger runs) {
+    return new SqlExecutor() {
+      @Override
+      public QueryResult run(String sql) {
+        runs.incrementAndGet();
+        return engine.run(sql);
+      }
+
+      @Override
+      public DatabaseSchema schema() {
+        return engine.schema();
+      }
+    };
+  }
+}
