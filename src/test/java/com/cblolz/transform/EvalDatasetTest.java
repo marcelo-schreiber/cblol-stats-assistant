@@ -63,10 +63,9 @@ class EvalDatasetTest {
       assertThat(expectation).as(id).isIn(EXPECTATIONS.toArray());
       assertThat(item.getOrDefault("ordem_importa", false)).as(id).isInstanceOf(Boolean.class);
       assertThat(item.getOrDefault("conferido", false)).as(id).isInstanceOf(Boolean.class);
-      assertThat(item.getOrDefault("nao_deve_conter", List.of()))
-          .as(id)
-          .isInstanceOfSatisfying(
-              List.class, list -> assertThat(list).allMatch(String.class::isInstance));
+      Object forbidden = item.getOrDefault("nao_deve_conter", List.of());
+      assertThat(forbidden).as(id).isInstanceOf(List.class);
+      assertThat((List<?>) forbidden).as(id).allMatch(String.class::isInstance);
       if (WITH_REFERENCE.contains(expectation)) {
         assertThat(item).as(id + " needs sql_referencia").containsKey("sql_referencia");
         List<List<String>> rows = TransformerTest.query(db, (String) item.get("sql_referencia"));
