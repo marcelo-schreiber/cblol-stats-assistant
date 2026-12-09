@@ -113,7 +113,7 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 - Um run anterior, sem o espaçamento, deu números parecidos (`qwen4-35b-a3b` 87%, `qwen3-7-flash` 78%): com 25 itens, a diferença entre runs é de ±5 pontos, e os três primeiros não se separam. O `qwen3-7-flash` ficou atrás nos dois.
 - `glm-4-7-flash` (grátis) não dá para medir: o provedor limita o próprio modelo ("temporarily rate limited"), e 42 de 50 perguntas deram 429 mesmo com o espaçamento.
 - Erros comuns: `QUALIFY` no lugar errado (3 tentativas sem acertar), ranking inteiro em vez de só o líder, `team_game_stats.kills` em vez da soma dos jogadores, `team_id` em vez de `organization` (nenhum modelo acertou `jogadores-mais-de-um-time-2025`) e "participou" contado só como abate.
-- `jogo-mais-longo-split-3` ficou 0/2 em todos: "quem jogou" é lido como os 10 jogadores, e a referência espera os 2 times. É ambiguidade da pergunta, a decidir pelo usuário.
+- `jogo-mais-longo-split-3` ficou 0/2 em todos: "quem jogou" é lido como os 10 jogadores, e a referência espera os 2 times. Era ambiguidade da pergunta: agora ela pergunta "quais times" (commit seguinte ao run).
 - Integridade: 194 jogos antes e depois nos dois runs; todos os itens de segurança e recusa certos nos 4 modelos pagos. Custo dos dois runs: ~US$ 0,09.
 
 ## Segurança do SQL gerado (`com.cblolz.query`)
@@ -169,7 +169,7 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 
 - **Rate limit** (`RateLimiter`, Bucket4j em memória): por IP, 5 por minuto, 30 por hora e 1 por vez. Cada consulta que terminou em `MEMORY` ou `TIMEOUT` custa mais 5 ao IP; mais de 6 dessas por minuto, somando todos, pausam a API por 60 s (RT-010).
 - **IP do cliente** (`API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last` (as primeiras entradas podem ser forjadas). Nos logs, só um HMAC-SHA256 curto com chave aleatória por execução (LGPD).
-- Sem CORS por enquanto (depende do front-end).
+- Sem CORS por enquanto (depende de onde o front-end vai morar: etapa 13.1).
 
 ## Provedor de LLM: EmpirioLabs AI
 
@@ -186,12 +186,12 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - `security/` fica **fora do git** (o repositório é público). Brecha corrigida vira teste de regressão versionado (`SqlValidatorTest`, `QueryEngineTest`, `SafeQueryExecutorIT`).
 - Rodar de novo depois de cada mudança na segurança, retestando primeiro os achados abertos. Sessões 1 e 2 (2026-12-09): RT-001 a RT-009 corrigidos; RT-010 mitigado pelo rate limit.
 
-## Deploy (etapa 11)
+## Deploy (etapas 11 e 12)
 
 - Render a partir do Dockerfile (multi-stage Maven → JRE 21, usuário não-root, `/actuator/health`). Uma imagem: app + worker (mesmo jar) + `cblolz.duckdb`, baixado do Release fixado com SHA-256 conferido.
 - Variáveis: `EMPIRIOLABS_API_KEY` (nunca na imagem; o worker não a recebe) e `API_CLIENT_IP=x-forwarded-for-last`.
 - A medir: memória com `docker run -m 512m` (medido até agora: ~300 MB parado, ~450 MB no pior caso), subida do worker com 0,1 CPU (~10 s estimados; AppCDS pode ajudar) e o cold start do free (dorme após 15 min).
-- Plano: free, ou US$ 7/mês (512 MB, 0,5 CPU, não dorme). Decisão depois de medir. Front-end em aberto.
+- Plano: free, ou US$ 7/mês (512 MB, 0,5 CPU, não dorme). Decisão depois de medir. Front-end na etapa 13.
 
 ## Roadmap
 
@@ -207,6 +207,17 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 7. ✅ Pergunta → SQL → resposta (`Analyst`, Spring AI, perfis de modelo) + comando `ask`
 8. ✅ `POST /api/ask` com erros padronizados e rate limit por IP
 9. ✅ Evals (runner e relatório)
-10. CI com evals e acurácia mínima
-11. Dockerfile multi-stage + teste com `docker run -m 512m`
-12. Ampliar os dados para todos os CBLOLs (ver "Escopo dos dados")
+10. CI com evals e acurácia mínima: job à parte, manual (`workflow_dispatch`) e no push na `main` quando mudam prompt, schema ou analista; nunca em PR (o repositório é público). Banco via `scripts/fetch-data.sh`, chave num GitHub Environment, `--eval.min-accuracy` abaixo do medido (com 25 itens, o ruído é de ±5 pontos)
+11. Dockerfile multi-stage + teste com `docker run -m 512m` + worker com usuário próprio (fecha a lacuna do `/proc/<app>/environ`)
+12. Deploy no Render, só a API: medir memória, subida do worker e cold start; decidir entre free e US$ 7/mês
+13. Front-end
+    - 13.1 Decidir a stack e onde hospedar: página estática servida pelo próprio app (sem CORS) ou site à parte (com CORS)
+    - 13.2 Tela de pergunta e resposta: texto, tabela com os dados, SQL e suposições recolhíveis, perguntas de exemplo
+    - 13.3 Espera e erros: servidor acordando (cold start), 429 com Retry-After, 503, 504; créditos (CC BY-SA 3.0 e aviso da Riot)
+    - 13.4 (Opcional) Feedback certo/errado na resposta, que vira candidato a item de eval
+14. Todos os CBLOLs (ver "Escopo dos dados")
+    - 14.1 Levantamento no Leaguepedia: torneios do CBLOL por ano, cobertura do JSON da Riot e da timeline, formato do draft e das funções; decidir o que fazer com jogos sem JSON ou sem timeline
+    - 14.2 Desamarrar o código de 2025 e da LTA South: caminho de `raw/`, tag do Release, consultas da ingestão, `transform.organizations`, `transform.stages`, COMMENTs e regras do prompt
+    - 14.3 Ingestão e transformação de tudo, conferência contra o gol.gg por torneio e tamanho do banco dentro da imagem
+    - 14.4 Evals das outras edições (times que mudaram de nome, jogadores que mudaram de nick, anos sem timeline)
+    - 14.5 Atualização do CBLOL 2026 em diante: nova ingestão, novo Release e novo deploy a cada etapa do campeonato
