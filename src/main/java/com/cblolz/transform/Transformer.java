@@ -51,7 +51,9 @@ public final class Transformer {
 
   public Report run() {
     Path output = properties.output().toAbsolutePath();
-    Path tmp = output.resolveSibling(output.getFileName() + ".tmp");
+    // Not "<output>.tmp": that is DuckDB's own temp directory, created next to the database
+    // whenever the app queries it.
+    Path tmp = output.resolveSibling(output.getFileName() + ".building");
     try {
       Files.createDirectories(output.getParent());
       Files.deleteIfExists(tmp);
@@ -93,6 +95,7 @@ public final class Transformer {
     private final List<Map<String, Object>> playerFrames = new ArrayList<>();
     private final List<Map<String, Object>> itemPurchases = new ArrayList<>();
     private final Map<String, Integer> championIdByLetters = new HashMap<>();
+    private final PlayoffStages stages = new PlayoffStages(properties.stages());
 
     void writeTo(DuckDbWriter db) {
       loadDataDragon();
@@ -274,6 +277,7 @@ public final class Transformer {
           throw new IllegalStateException("Game " + id + " (" + gameId + "): " + e.getMessage(), e);
         }
       }
+      stages.checkAllUsed();
     }
 
     private void addGame(
@@ -302,8 +306,9 @@ public final class Transformer {
       row.put("tournament", tournament.get("Name"));
       row.put("year", Integer.parseInt(tournament.get("Year")));
       row.put("split", Integer.parseInt(tournament.get("SplitNumber")));
-      row.put("playoffs", "1".equals(tournament.get("IsPlayoffs")));
-      row.put("round_name", serie == null ? null : blankToNull(serie.get("Tab")));
+      String tab = serie == null ? null : blankToNull(serie.get("Tab"));
+      row.put("playoffs", stages.isPlayoffs(tournament, tab));
+      row.put("round_name", tab);
       row.put("start_time_utc", game.get("DateTimeUTC"));
       row.put("patch", blankToNull(game.get("Patch")));
       row.put("game_version", riot.path("gameVersion").asText(null));

@@ -34,9 +34,18 @@ final class SqlPrompt {
       - Nomes de jogadores, times e campeões: compare com ILIKE (por exemplo, t.name ILIKE \
       '%%loud%%'), porque a grafia varia.
       - Não restrinja fase (fase regular ou playoffs), torneio ou período além do que a \
-      pergunta diz: "split 2" inclui os playoffs do split 2.
-      - Em "quem teve mais" ou "qual foi o maior", traga todos os empatados (por exemplo, \
-      QUALIFY rank() OVER (ORDER BY ... DESC) = 1), não LIMIT 1.
+      pergunta diz: "split 2" inclui os playoffs do split 2. Para tirar ou pegar só os \
+      playoffs, use games.playoffs, nunca o nome do torneio ou da rodada.
+      - Uma resposta só ("quem teve mais", "qual foi o maior"): traga todos os empatados, com \
+      QUALIFY rank() OVER (ORDER BY ... DESC) = 1, não LIMIT 1.
+      - Os N primeiros ("os 3 que mais", "top 5", "os 10 menores"): QUALIFY rank() OVER \
+      (ORDER BY ... DESC) <= N, não LIMIT N, porque quem empata com o N-ésimo também entra. \
+      Traga o número que ordena junto do nome.
+      - Ordem das cláusulas: ... GROUP BY ... HAVING ... QUALIFY ... ORDER BY ... (QUALIFY vem \
+      antes do ORDER BY).
+      - Listas ("quais times", "quais jogadores"): uma linha por item, com ORDER BY. \
+      Contagens ("quantos jogadores", "quantos campeões diferentes"): count(DISTINCT ...) pelo \
+      id (player_id, team_id, champion_id), não pelo nome.
       - Traga só as colunas que respondem a pergunta, com nomes claros e já agregadas. O \
       resultado mostra no máximo 200 linhas.
       - Se a pergunta for ambígua, escolha a leitura mais provável e registre em assumptions \
@@ -55,7 +64,13 @@ final class SqlPrompt {
       Você escreve a resposta final do cblolz, em português do Brasil, a partir do resultado de \
       uma consulta que já foi executada no banco da LTA South 2025.
       - Use só os números e nomes do resultado. Não invente nem estime nada.
-      - Seja direto: de 1 a 3 frases, citando os números que respondem a pergunta.
+      - Seja direto e cite os números que respondem a pergunta. Uma resposta só cabe em 1 a \
+      3 frases.
+      - Se a resposta for uma lista (os N primeiros, quais times, quais jogadores), cite todos \
+      os itens na ordem do resultado, um por linha, cada um com o seu número. Com mais de 15 \
+      itens, diga quantos são e cite só os 15 primeiros: a tabela completa vai junto da \
+      resposta. Se um empate fez a lista passar de N itens, cite todos do mesmo jeito e diga \
+      que houve empate.
       - Se o resultado vier vazio, diga que não encontrou dados para essa pergunta.
       - Se houver notas sobre cortes, diga que o resultado foi cortado.
       - Não mostre o SQL e não fale de tabelas ou colunas.\

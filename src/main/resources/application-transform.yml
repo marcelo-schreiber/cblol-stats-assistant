@@ -12,3 +12,13 @@ transform:
   organizations:
     - team: Isurus Estral
       organization: Isurus
+  # Playoff tabs of tournament pages that are not playoffs pages (Leaguepedia's IsPlayoffs is per
+  # page). Every such page with a tab other than "Week N" or "Day N" must be listed, even with no
+  # playoff tabs: the transform stops otherwise. Check the format on the tournament page.
+  stages:
+    # Group stage only (double-elimination groups); its playoffs were the LTA-wide ones.
+    - tournament: LTA South/2025 Season/Split 1
+      playoff-tabs: []
+    # Regular season in Week 1 to 3 (Bo3), then the playoffs bracket (Bo5).
+    - tournament: LTA South/2025 Season/Split 3
+      playoff-tabs: [Round 1, Round 2, Round 3, Round 4, Finals]

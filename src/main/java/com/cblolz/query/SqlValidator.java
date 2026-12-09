@@ -319,7 +319,13 @@ public final class SqlValidator {
     }
     if (tree.path("error").asBoolean()) {
       if ("parser".equals(tree.path("error_type").asText())) {
-        throw new QueryRejectedException("Erro de sintaxe: " + tree.path("error_message").asText());
+        String message = tree.path("error_message").asText();
+        if (message.toUpperCase(Locale.ROOT).contains("NEAR \"QUALIFY\"")) {
+          // The models keep writing ORDER BY before QUALIFY and fall back to LIMIT, which drops
+          // ties: say where it goes.
+          message += ". QUALIFY vem depois de GROUP BY e HAVING e antes de ORDER BY e LIMIT.";
+        }
+        throw new QueryRejectedException("Erro de sintaxe: " + message);
       }
       throw new QueryRejectedException(
           "Só é permitida uma consulta SELECT (leitura). Comandos que alteram dados, configuração"

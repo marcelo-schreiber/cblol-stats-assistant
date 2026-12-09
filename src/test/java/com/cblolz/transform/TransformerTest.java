@@ -3,6 +3,7 @@ package com.cblolz.transform;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cblolz.TestDatabase;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -136,6 +137,89 @@ class TransformerTest {
   }
 
   @Test
+  void aTabListedInStagesMakesTheGameAPlayoffsGame() throws Exception {
+    Path db = dir.resolve("cblolz.duckdb");
+    transform(FIXTURE, db, List.of(), split1("Round 1"));
+
+    assertThat(query(db, "SELECT playoffs, round_name FROM games"))
+        .containsExactly(List.of("true", "Round 1"));
+  }
+
+  @Test
+  void weekTabsNeedNoStages() throws Exception {
+    Path raw = fixtureWith("cargo/match_schedule.json", "\"Round 1\"", "\"Week 2\"");
+    Path db = dir.resolve("cblolz.duckdb");
+    transform(raw, db, List.of(), List.of());
+
+    assertThat(query(db, "SELECT playoffs, round_name FROM games"))
+        .containsExactly(List.of("false", "Week 2"));
+  }
+
+  @Test
+  void aPlayoffsPageMakesEveryGameAPlayoffsGame() throws Exception {
+    Path raw =
+        fixtureWith("cargo/tournaments.json", "\"IsPlayoffs\": \"0\"", "\"IsPlayoffs\": \"1\"");
+    Path db = dir.resolve("cblolz.duckdb");
+    transform(raw, db, List.of(), List.of());
+
+    assertThat(query(db, "SELECT playoffs FROM games")).containsExactly(List.of("true"));
+  }
+
+  @Test
+  void refusesUnlistedPagesWithTabsThatAreNotWeeks() {
+    assertThatThrownBy(() -> transform(FIXTURE, dir.resolve("cblolz.duckdb"), List.of(), List.of()))
+        .hasMessageContaining("'Round 1'")
+        .hasMessageContaining("transform.stages");
+    assertThat(dir.resolve("cblolz.duckdb")).doesNotExist();
+  }
+
+  @Test
+  void refusesGamesWithoutATabOnPagesThatAreNotPlayoffs() throws Exception {
+    Path raw = fixtureWith("cargo/match_schedule.json", "\"Round 1\"", "\"\"");
+
+    assertThatThrownBy(() -> transform(raw, dir.resolve("cblolz.duckdb")))
+        .hasMessageContaining("No MatchSchedule tab");
+  }
+
+  @Test
+  void refusesStagesForPlayoffsPages() throws Exception {
+    Path raw =
+        fixtureWith("cargo/tournaments.json", "\"IsPlayoffs\": \"0\"", "\"IsPlayoffs\": \"1\"");
+
+    assertThatThrownBy(() -> transform(raw, dir.resolve("cblolz.duckdb")))
+        .hasMessageContaining("playoffs page");
+  }
+
+  @Test
+  void refusesStagesThatNameUnknownTabsOrPages() {
+    assertThatThrownBy(
+            () -> transform(FIXTURE, dir.resolve("cblolz.duckdb"), List.of(), split1("Round 9")))
+        .hasMessageContaining("Split 1 / round 9");
+    List<TransformProperties.Stages> unknownPage =
+        List.of(
+            TestDatabase.FIXTURE_STAGES.getFirst(),
+            new TransformProperties.Stages("LTA South/2025 Season/Split 7", List.of()));
+    assertThatThrownBy(
+            () -> transform(FIXTURE, dir.resolve("cblolz.duckdb"), List.of(), unknownPage))
+        .hasMessageContaining("Split 7");
+    List<TransformProperties.Stages> twice =
+        List.of(unknownPage.getFirst(), unknownPage.getFirst());
+    assertThatThrownBy(() -> transform(FIXTURE, dir.resolve("cblolz.duckdb"), List.of(), twice))
+        .hasMessageContaining("twice");
+  }
+
+  @Test
+  void buildsNextToTheTempDirectoryThatDuckDbLeavesBehind() throws Exception {
+    Path db = dir.resolve("cblolz.duckdb");
+    Path duckDbTemp = Files.createDirectories(dir.resolve("cblolz.duckdb.tmp"));
+    Files.createFile(duckDbTemp.resolve("duckdb_temp_1_0_owner"));
+
+    transform(FIXTURE, db);
+
+    assertThat(query(db, "SELECT count(*) FROM games")).containsExactly(List.of("1"));
+  }
+
+  @Test
   void unescapesHtmlFromInfoboxes() {
     assertThat(Transformer.unescapeHtml("Gabriel&nbsp;Agust&amp;n")).isEqualTo("Gabriel Agust&n");
   }
@@ -146,9 +230,32 @@ class TransformerTest {
 
   static Transformer.Report transform(
       Path raw, Path db, List<TransformProperties.Organization> organizations) {
+    return transform(raw, db, organizations, TestDatabase.FIXTURE_STAGES);
+  }
+
+  static Transformer.Report transform(
+      Path raw,
+      Path db,
+      List<TransformProperties.Organization> organizations,
+      List<TransformProperties.Stages> stages) {
     return new Transformer(
-            new ObjectMapper(), new TransformProperties(raw, db, "LTA South", organizations))
+            new ObjectMapper(),
+            new TransformProperties(raw, db, "LTA South", organizations, stages))
         .run();
+  }
+
+  private static List<TransformProperties.Stages> split1(String... playoffTabs) {
+    return List.of(
+        new TransformProperties.Stages("LTA South/2025 Season/Split 1", List.of(playoffTabs)));
+  }
+
+  private Path fixtureWith(String file, String from, String to) throws IOException {
+    Path raw = copyFixture(dir);
+    Path path = raw.resolve(file);
+    String text = Files.readString(path);
+    assertThat(text).contains(from);
+    Files.writeString(path, text.replace(from, to));
+    return raw;
   }
 
   static List<List<String>> query(Path db, String sql) throws Exception {

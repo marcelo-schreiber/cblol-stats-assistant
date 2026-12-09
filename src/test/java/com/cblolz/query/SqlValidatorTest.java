@@ -173,7 +173,14 @@ class SqlValidatorTest {
   void reasonsAreUsefulToTheModel() {
     assertThatThrownBy(() -> validate("SELEC 1"))
         .isInstanceOf(QueryRejectedException.class)
-        .hasMessageContaining("syntax error");
+        .hasMessageContaining("syntax error")
+        .message()
+        .doesNotContain("QUALIFY");
+    assertThatThrownBy(() ->
+            validate(
+                "SELECT champion, count(*) AS n FROM player_game_stats GROUP BY champion"
+                    + " ORDER BY n DESC QUALIFY rank() OVER (ORDER BY n DESC) <= 5"))
+        .hasMessageContaining("antes de ORDER BY");
     assertThatThrownBy(() -> validate("SELECT 1; SELECT 2")).hasMessageContaining("vieram 2");
     assertThatThrownBy(() -> validate("SELECT * FROM jogos")).hasMessageContaining("jogos");
     assertThatThrownBy(() -> validate("SELECT getenv('HOME')")).hasMessageContaining("getenv");

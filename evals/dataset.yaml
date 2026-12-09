@@ -179,6 +179,76 @@
     dão 4. Conferido no gol.gg em 2026-12-09 ("FB %" é participação): 33,3% de 18 jogos = 6 no split
     2 e 35,7% de 14 jogos = 5 nos playoffs.
 
+- id: top-3-suportes-mortes-sem-playoffs
+  categoria: armadilha
+  pergunta: Quais são os 3 suportes que mais morreram no CBLOL 2025 sem contar os playoffs?
+  sql_referencia: |
+    SELECT p.nickname, sum(s.deaths) AS deaths
+    FROM player_game_stats s
+    JOIN players p ON p.id = s.player_id
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND s.role = 'support' AND NOT g.playoffs
+    GROUP BY p.nickname
+    QUALIFY rank() OVER (ORDER BY sum(s.deaths) DESC) <= 3
+    ORDER BY deaths DESC
+  ordem_importa: true
+  conferido: false
+  notas: >
+    Resposta múltipla (top 3, na ordem). Armadilhas: "CBLOL 2025" é a LTA South 2025; "suporte" é
+    role = 'support'; o total de mortes, não a média; e "sem contar os playoffs" exclui os playoffs
+    do split 2 E os do split 3. No Leaguepedia o split 3 é uma página só (Week 1 a 3 = fase
+    regular, Round 1 a 4 e Finals = playoffs, 37 jogos), e até o banco v1 esses jogos vinham com
+    playoffs = false. Resposta no banco em 2026-12-09: ProDelta 116 (30 jogos), Trymbi 100 (29),
+    Kuri 97 (35); o 4º tem 94, sem empate. Com o banco v1 dava Kuri 145, frosty 140, ProDelta 128;
+    com os playoffs, Kuri 186, Trymbi 168, frosty 154.
+
+- id: top-5-campeoes-split-1
+  categoria: armadilha
+  pergunta: Quais os 5 campeões mais escolhidos no split 1?
+  sql_referencia: |
+    SELECT s.champion, count(*) AS picks
+    FROM player_game_stats s
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND g.split = 1
+    GROUP BY s.champion
+    QUALIFY rank() OVER (ORDER BY count(*) DESC) <= 5
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Armadilha: empate no corte. Resposta no banco em 2026-12-09: Rakan, Ezreal e Corki com 11, e
+    Ahri, Rell e Jayce com 10. São 6 campeões: LIMIT 5 deixa um dos empatados de fora, sem
+    critério, e deve ser considerado errado. A ordem não é comparada por causa dos empates.
+
+- id: jogadores-lta-sul-2025
+  categoria: facil
+  pergunta: Quantos jogadores jogaram na LTA Sul em 2025?
+  sql_referencia: |
+    SELECT count(DISTINCT s.player_id) AS players
+    FROM player_game_stats s
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025
+  ordem_importa: false
+  conferido: false
+  notas: >
+    "LTA Sul" é a LTA South. Conta quem jogou pelo menos um jogo, reservas incluídos, pelo id do
+    jogador (o nick pode mudar). Resposta no banco em 2026-12-09: 59.
+
+- id: times-split-3
+  categoria: facil
+  pergunta: Quais times jogaram o split 3?
+  sql_referencia: |
+    SELECT DISTINCT t.name
+    FROM team_game_stats s
+    JOIN teams t ON t.id = s.team_id
+    JOIN games g ON g.id = s.game_id
+    WHERE g.year = 2025 AND g.split = 3
+  ordem_importa: false
+  conferido: false
+  notas: >
+    Resposta em lista. Resposta no banco em 2026-12-09: 8 times (FURIA, Fluxo W7M, Isurus, LOUD,
+    Leviatan, paiN Gaming, RED Canids, Vivo Keyd Stars). No split 3 a Isurus já jogava como
+    'Isurus', não 'Isurus Estral'.
+
 - id: vendas-de-itens
   categoria: recusa
   espera: recusa

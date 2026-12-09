@@ -91,9 +91,9 @@ COMMENT ON COLUMN games.best_of IS 'Formato da série: 1, 3 ou 5 (melhor de N).'
 COMMENT ON COLUMN games.league IS 'Liga. Em 2025 o CBLOL não existiu: a liga brasileira foi a ''LTA South'' (LTA Sul). Perguntas sobre ''CBLOL 2025'' se referem a league = ''LTA South''.';
 COMMENT ON COLUMN games.tournament IS 'Nome do torneio, ex.: ''LTA South 2025 Split 2'', ''LTA South 2025 Split 2 Playoffs''.';
 COMMENT ON COLUMN games.year IS 'Ano da temporada, ex.: 2025.';
-COMMENT ON COLUMN games.split IS 'Número do split: 1, 2 ou 3. Os playoffs do split 2 têm split = 2 e playoffs = true.';
-COMMENT ON COLUMN games.playoffs IS 'true para jogos de playoffs (mata-mata), false para a fase regular.';
-COMMENT ON COLUMN games.round_name IS 'Rodada ou fase segundo o Leaguepedia, ex.: ''Week 3'', ''Round 1''.';
+COMMENT ON COLUMN games.split IS 'Número do split: 1, 2 ou 3. Inclui os playoffs do split: "split 2" é split = 2 (fase regular e playoffs). Para separar as fases, use playoffs.';
+COMMENT ON COLUMN games.playoffs IS 'true para jogos de playoffs (mata-mata), false para a fase regular. Vale para todos os splits: "sem os playoffs" é NOT playoffs. O split 1 não tem playoffs no banco (foi só fase de grupos).';
+COMMENT ON COLUMN games.round_name IS 'Rodada segundo o Leaguepedia, ex.: ''Week 3'', ''Round 1'', ''Finals''. ''Round N'' pode ser fase de grupos ou playoffs: para saber a fase, use playoffs.';
 COMMENT ON COLUMN games.start_time_utc IS 'Início do jogo em UTC. Horário de Brasília = UTC - 3 horas.';
 COMMENT ON COLUMN games.patch IS 'Patch no padrão do Leaguepedia, ex.: ''25.S1.2'', ''25.10''.';
 COMMENT ON COLUMN games.game_version IS 'Versão do cliente do jogo segundo a Riot, ex.: ''15.2.652.6393''.';
