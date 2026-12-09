@@ -33,8 +33,12 @@ public final class AnalystException extends RuntimeException {
 
   private final Kind kind;
   private final String userMessage;
+  private int heavyQueries;
 
-  AnalystException(Kind kind, String detail) {
+  /**
+   * @param detail for the log, never shown to the user
+   */
+  public AnalystException(Kind kind, String detail) {
     this(kind, kind.userMessage, detail, null);
   }
 
@@ -54,6 +58,17 @@ public final class AnalystException extends RuntimeException {
 
   public Kind kind() {
     return kind;
+  }
+
+  /** SQL attempts of the question that ran out of memory or time before it failed. */
+  public int heavyQueries() {
+    return heavyQueries;
+  }
+
+  /** Records the heavy SQL attempts of the question; returns this exception. */
+  public AnalystException withHeavyQueries(int count) {
+    this.heavyQueries = count;
+    return this;
   }
 
   /** A Portuguese sentence for the user, without internal details. */

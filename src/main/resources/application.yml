@@ -129,3 +129,19 @@ llm:
       input-price: 0
       output-price: 0
       cached-input-price: 0
+
+# The public API (com.cblolz.api): POST /api/ask. Each client IP has a budget: the LLM is the most
+# expensive resource, and a heavy query can cost a new worker process (RT-010).
+api:
+  # remote-addr locally; on Render, x-forwarded-for-last (the hop its proxy appends; the first
+  # entries come from the client and can be forged).
+  client-ip: ${API_CLIENT_IP:remote-addr}
+  per-minute: 5
+  per-hour: 30
+  # A SQL attempt that ran out of memory or time costs this many questions more.
+  heavy-cost: 5
+  max-tracked-ips: 10000
+  # Heavy queries per minute for everyone together before the API pauses.
+  heavy-per-minute: 6
+  pause: 60s
+  max-body-bytes: 4096

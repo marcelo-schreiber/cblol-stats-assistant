@@ -17,48 +17,49 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** A local OpenAI-compatible /v1/chat/completions standing in for the LLM provider in tests. */
-final class FakeLlmServer implements AutoCloseable {
+public final class FakeLlmServer implements AutoCloseable {
 
   static final ObjectMapper JSON = new ObjectMapper();
 
-  record Request(String authorization, JsonNode body) {}
+  public record Request(String authorization, JsonNode body) {}
 
-  record Response(int status, String body, long delayMillis) {}
+  public record Response(int status, String body, long delayMillis) {}
 
   private final HttpServer server;
   private final List<Request> requests = new CopyOnWriteArrayList<>();
   private final Deque<Response> script = new ArrayDeque<>();
 
-  FakeLlmServer() throws IOException {
+  public FakeLlmServer() throws IOException {
     server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     server.createContext("/v1/chat/completions", this::handle);
     server.start();
   }
 
-  String baseUrl() {
+  public String baseUrl() {
     return "http://127.0.0.1:" + server.getAddress().getPort();
   }
 
-  List<Request> requests() {
+  public List<Request> requests() {
     return requests;
   }
 
   /** The next responses, in order; after them, a plain success. */
-  synchronized FakeLlmServer then(Response response) {
+  public synchronized FakeLlmServer then(Response response) {
     script.add(response);
     return this;
   }
 
-  synchronized FakeLlmServer thenContent(String content) {
+  public synchronized FakeLlmServer thenContent(String content) {
     return then(new Response(200, completion(content, 1000, 800, 50, 20), 0));
   }
 
-  synchronized FakeLlmServer thenStatus(int status) {
+  public synchronized FakeLlmServer thenStatus(int status) {
     return then(new Response(status, "{\"error\":{\"message\":\"status " + status + "\"}}", 0));
   }
 
   /** A chat completion as the provider sends it, usage and its own cost field included. */
-  static String completion(String content, int prompt, int cached, int completion, int reasoning) {
+  public static String completion(
+      String content, int prompt, int cached, int completion, int reasoning) {
     ObjectNode root = JSON.createObjectNode();
     root.put("id", "chatcmpl-test").put("object", "chat.completion").put("created", 1);
     root.put("model", "test-model");

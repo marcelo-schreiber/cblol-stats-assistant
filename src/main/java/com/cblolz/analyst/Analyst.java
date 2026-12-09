@@ -117,7 +117,7 @@ public final class Analyst {
           run.cost.toPlainString(),
           e.getMessage(),
           abbreviate(question));
-      throw e;
+      throw e.withHeavyQueries(run.heavyQueries);
     }
   }
 
@@ -146,6 +146,11 @@ public final class Analyst {
         return new Answer(
             written.content().strip(), plan.sql(), plan.assumptions(), result, run.usage());
       } catch (QueryException e) {
+        if (e instanceof QueryFailedException failed
+            && (failed.kind() == QueryFailedException.Kind.MEMORY
+                || failed.kind() == QueryFailedException.Kind.TIMEOUT)) {
+          run.heavyQueries++;
+        }
         lastUserMessage = e.userMessage();
         lastDetail = e.detailForModel();
         messages.add(Message.user(SqlPrompt.sqlFailed(e.detailForModel())));
@@ -336,6 +341,7 @@ public final class Analyst {
     final long start = nanoTime.getAsLong();
     int llmCalls;
     int sqlAttempts;
+    int heavyQueries;
     int promptTokens;
     int cachedTokens;
     int completionTokens;
@@ -364,6 +370,7 @@ public final class Analyst {
           properties.thinking() == Thinking.ON,
           llmCalls,
           sqlAttempts,
+          heavyQueries,
           promptTokens,
           cachedTokens,
           completionTokens,

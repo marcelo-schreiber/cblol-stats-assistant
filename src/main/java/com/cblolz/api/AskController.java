@@ -1,0 +1,68 @@
+package com.cblolz.api;
+
+import com.cblolz.analyst.Analyst;
+import com.cblolz.analyst.AnalystException;
+import com.cblolz.analyst.Answer;
+import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * {@code POST /api/ask}: a question in Portuguese in, the answer, the SQL, the assumptions and the
+ * rows out. Every client IP has a budget ({@link RateLimiter}); errors are {@link ApiError}s.
+ */
+@RestController
+@RequestMapping("/api")
+class AskController {
+
+  private static final Logger log = LoggerFactory.getLogger(AskController.class);
+
+  private final Analyst analyst;
+  private final RateLimiter limiter;
+  private final ApiProperties properties;
+
+  AskController(Analyst analyst, RateLimiter limiter, ApiProperties properties) {
+    this.analyst = analyst;
+    this.limiter = limiter;
+    this.properties = properties;
+  }
+
+  @PostMapping(
+      path = "/ask",
+      consumes = MediaType.APPLICATION_JSON_VALUE,
+      produces = MediaType.APPLICATION_JSON_VALUE)
+  AskResponse ask(@RequestBody AskRequest body, HttpServletRequest request) {
+    String ip = ClientIp.of(request, properties.clientIp());
+    RateLimiter.Refusal refusal = limiter.start(ip);
+    if (refusal != null) {
+      log.info("POST /api/ask refused ({}) ip={}", refusal.reason(), ClientIp.hash(ip));
+      throw new RateLimitedException(refusal);
+    }
+    long start = System.nanoTime();
+    int heavy = 0;
+    String outcome = "OK";
+    try {
+      Answer answer = analyst.ask(body == null ? null : body.question());
+      heavy = answer.usage().heavyQueries();
+      return AskResponse.of(answer);
+    } catch (AnalystException e) {
+      heavy = e.heavyQueries();
+      outcome = e.kind().name();
+      throw e;
+    } finally {
+      limiter.finish(ip, heavy);
+      log.info(
+          "POST /api/ask {} ip={} heavy={} ms={}",
+          outcome,
+          ClientIp.hash(ip),
+          heavy,
+          Duration.ofNanos(System.nanoTime() - start).toMillis());
+    }
+  }
+}

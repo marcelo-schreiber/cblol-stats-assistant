@@ -16,12 +16,16 @@ public record Answer(
     assumptions = List.copyOf(assumptions);
   }
 
-  /** What answering cost: calls, tokens, estimated US$ and time. */
+  /**
+   * What answering cost: calls, tokens, estimated US$ and time. {@code heavyQueries} counts SQL
+   * attempts that ran out of memory or time (each may have cost a new worker process).
+   */
   public record Usage(
       String model,
       boolean thinking,
       int llmCalls,
       int sqlAttempts,
+      int heavyQueries,
       int promptTokens,
       int cachedTokens,
       int completionTokens,

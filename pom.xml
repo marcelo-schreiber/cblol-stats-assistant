@@ -21,6 +21,7 @@
     <java.version>21</java.version>
     <duckdb.version>2.0.1.0</duckdb.version>
     <spring-ai.version>1.1.8</spring-ai.version>
+    <bucket4j.version>8.17.0</bucket4j.version>
 
     <!-- Quality gates -->
     <coverage.minLines>0.70</coverage.minLines>
@@ -61,6 +62,13 @@
     <dependency>
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-openai</artifactId>
+    </dependency>
+
+    <!-- Rate limit of the API (token buckets in memory) -->
+    <dependency>
+      <groupId>com.bucket4j</groupId>
+      <artifactId>bucket4j_jdk17-core</artifactId>
+      <version>${bucket4j.version}</version>
     </dependency>
 
     <dependency>

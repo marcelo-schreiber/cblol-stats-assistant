@@ -150,7 +150,7 @@ Conexão (`ReadOnlyDatabase`, aberta uma vez no worker; uma conexão duplicada p
 **Erros** (`QueryRejectedException`, `QueryFailedException` com `kind`) trazem duas mensagens: `detailForModel` (para o LLM corrigir o SQL) e `userMessage` (genérica, em português). O detalhe completo só vai para o log. O `detailForModel` vem sem caminhos absolutos (URLs e caminhos relativos que a própria consulta escreveu ficam), sem o SQL embrulhado, sem as sugestões do DuckDB (`SET memory_limit=...`, links: o LLM tentaria seguir) e sem números de memória. Como a etapa 7 deve reagir a cada um:
 
 | Erro | O que é | Etapa 7 |
-|---|---|---|
+| --- | --- | --- |
 | `QueryRejectedException` | o SQL não pode rodar (não é SELECT, tabela/função fora da lista, fundo demais, sintaxe) | mandar o `detailForModel` ao LLM e pedir outro SQL |
 | `ERROR` | rodou e o DuckDB recusou (conversão, coluna inexistente...) | idem |
 | `TIMEOUT`, `MEMORY` | pesado demais | idem, pedindo uma consulta mais leve (agregar, filtrar antes) |
@@ -159,7 +159,7 @@ Conexão (`ReadOnlyDatabase`, aberta uma vez no worker; uma conexão duplicada p
 
 **Para a etapa 7**: injetar `SqlExecutor` (o bean é o `SafeQueryExecutor`). `schema()` devolve tabelas, colunas, tipos e COMMENTs lidos do banco (`DatabaseSchema`, na ordem do catálogo: dimensões, `games`, fatos), para montar o prompt. Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade sem processo separado. Os números de `QueryResult.rows` voltam do worker como `Integer`/`Long`/`BigDecimal` (JSON).
 
-Risco residual (RT-010, medido pelo red team): há **um worker só**, compartilhado. Quem repete ataques de memória ou de tempo obriga o worker a subir de novo a cada vez (~35 trocas por minuto aqui, 0,8 a 4,4 s cada; ~10 s no Render free), e durante a troca toda consulta espera. Não derruba, mas deixa indisponível para todos. O `max-concurrent` não protege disso (o gargalo é a troca, não a vaga), e dois workers não cabem em 512 MB (app 182 + 260 no pico + 111). Defesa na **etapa 8**: o rate limit por IP conta uma consulta que terminou em `MEMORY` ou `TIMEOUT` como cara (uma JVM nova), com bloqueio curto depois de poucas, mais um teto global de trocas por minuto. Na etapa 11: AppCDS para o worker subir mais rápido.
+Risco residual (RT-010, medido pelo red team): há **um worker só**, compartilhado. Quem repete ataques de memória ou de tempo obriga o worker a subir de novo a cada vez (~35 trocas por minuto aqui, 0,8 a 4,4 s cada; ~10 s no Render free), e durante a troca toda consulta espera. Não derruba, mas deixa indisponível para todos. O `max-concurrent` não protege disso (o gargalo é a troca, não a vaga), e dois workers não cabem em 512 MB (app 182 + 260 no pico + 111). Defesa (etapa 8, ver "API"): cada consulta que terminou em `MEMORY` ou `TIMEOUT` custa 5 perguntas ao IP, e mais de 6 dessas por minuto, somando todos os clientes, pausam a API por 60 s. Na etapa 11: AppCDS para o worker subir mais rápido.
 
 ## Limites do agente da etapa 7 (para não rodar sem fim nem gastar sem fim)
 
@@ -179,11 +179,36 @@ O agente de red team também tem fim: a regra de parada está em `.claude/agents
 - **Back-end**: um Web Service gratuito do Render, a partir do Dockerfile do repositório (o Render constrói a imagem a cada push no `main`, depois do CI). Uma imagem só: app + worker (o mesmo jar) + `cblolz.duckdb`.
 - **Dados na imagem**: o `.duckdb` não está no git. O build do Docker baixa o arquivo do Release fixado (`data-lta-south-2025-vN`) e confere o SHA-256, como o `scripts/fetch-data.sh`. Trocar os dados = nova tag + mudar a tag fixada.
 - **Segredos**: `EMPIRIOLABS_API_KEY` como variável de ambiente do Render, nunca no repositório nem na imagem. O worker não a recebe.
+- **Variáveis no Render**: `API_CLIENT_IP=x-forwarded-for-last` (sem ela, todos os clientes teriam o IP do proxy e dividiriam o mesmo limite).
 - **Imagem**: multi-stage (Maven → JRE 21), usuário não-root, `/actuator/health` como health check. Avaliar dois usuários do sistema (app e worker) para fechar a lacuna de privilégio mínimo acima, sem dar ao app poder de virar root.
 - **Plano gratuito**: o serviço dorme depois de 15 min sem acesso e a primeira requisição espera ~1 min (JVM + worker com 0,1 CPU: medir). Medir também a memória com `docker run -m 512m`.
 - **Custo para não dormir** (preços de render.com/pricing em 2026-12-09; a cobrança é proporcional ao segundo): workspace Hobby US$ 0 (1 pessoa; 5 GB de saída e 500 min de build por mês inclusos). Instância de US$ 7/mês (512 MB, 0,5 CPU) não dorme e tem 5× a CPU do free (o worker deve subir em ~2 s em vez de ~10). A de US$ 25/mês (2 GB, 1 CPU) só se 512 MB não bastarem (medido com o Spring AI: 296 MB parado; 288 MB no pico de uma pergunta real; ~450 MB no pior caso, com o worker no teto). O LLM é à parte, limitado pelo teto diário. Estimativa por mês: melhor caso ~US$ 7,50 (US$ 7 + ~US$ 0,50 de LLM); pior caso com o plano de US$ 7 ~US$ 10,30 (LLM no teto de US$ 0,11 todo dia); pior caso se precisar de 2 GB ~US$ 28,30. Saída e build não devem passar do incluso (respostas de ~5 KB; build de ~5 min). Decisão do plano: depois de medir na etapa 11.
 - **LLM**: externo (EmpirioLabs), chamado só pelo app.
 - **Front-end**: decisão em aberto (a API funciona sozinha com `curl`).
+
+## API (`com.cblolz.api`, etapa 8)
+
+- `POST /api/ask`, `Content-Type: application/json`, corpo `{"question": "..."}` (no máximo 4 KB; a pergunta, 500 caracteres). Resposta 200: `{"answer", "sql", "assumptions", "data": {"columns", "rows"}, "notes"}`. `notes` traz em português o que um limite cortou. Quando o banco não responde à pergunta, `sql` e `data` vêm null. Custo e tokens ficam só no log.
+- Erros sempre como `{"error": "<CÓDIGO>", "message": "<frase em português>"}`, nunca com stack trace ou detalhe interno (`ApiExceptionHandler`):
+
+| Situação | HTTP | `error` |
+|---|---|---|
+| JSON malformado, corpo que não é JSON | 400 / 415 | `INVALID_REQUEST` |
+| Pergunta vazia ou com mais de 500 caracteres | 400 | `INVALID_QUESTION` |
+| Corpo com mais de 4 KB (por Content-Length ou contado durante a leitura, se vier em pedaços) | 413 | `PAYLOAD_TOO_LARGE` |
+| Limite do IP, ou o IP já tem uma pergunta rodando | 429 + Retry-After | `RATE_LIMITED` |
+| Teto diário do LLM | 429 + Retry-After (até 0h UTC) | `DAILY_LIMIT` |
+| Sem SQL válido depois de 3 tentativas | 422 | `NO_VALID_SQL` |
+| Executor ocupado ou API em pausa | 503 + Retry-After | `BUSY` |
+| LLM ou banco indisponível, sem crédito, sem chave | 503 + Retry-After | `UNAVAILABLE` |
+| Passou de 60 s | 504 | `TIMEOUT` |
+| Outro método, outro endereço | 405 / 404 | `METHOD_NOT_ALLOWED` / `NOT_FOUND` |
+| Qualquer outra coisa | 500 | `INTERNAL` (frase genérica; detalhe no log) |
+
+- **Rate limit** (`RateLimiter`, Bucket4j 8.17 em memória, `api.*` no application.yml): por IP, 5 perguntas por minuto e 30 por hora, e 1 por vez. Cada consulta pesada da pergunta (SQL que terminou em `MEMORY` ou `TIMEOUT`, contada pelo `Analyst` em `heavyQueries`) cobra mais 5 do IP, que fica devendo. Mais de 6 consultas pesadas por minuto, somando todos os IPs, pausam a API por 60 s (o worker é um só: RT-010). Guarda no máximo 10 mil IPs e esquece os menos recentes. Zera quando o app reinicia.
+- **IP do cliente** (`api.client-ip`, variável `API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last`, a última entrada do `X-Forwarded-For`, que o proxy da plataforma acrescenta. As primeiras entradas vêm do cliente e podem ser forjadas (testado). Confirmar no Render na etapa 11. Nos logs o IP aparece como um hash curto com sal aleatório por execução (LGPD), nunca em texto.
+- Sem CORS por enquanto: depende da decisão do front-end.
+- Testes: `RateLimiterTest` (relógio falso), `ClientIpTest`, `AskControllerTest` (MockMvc, analista simulado) e `AskApiIT` (app real numa porta aleatória, worker real sobre a fixture, `FakeLlmServer` no lugar do provedor).
 
 ## Provedor de LLM: EmpirioLabs AI (pouco conhecido; resumo da documentação, lida em 2026-12-09)
 
@@ -233,7 +258,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git. El
 6. ✅ Validação e execução seguras do SQL
 6.5. ✅ Consultas num processo separado (worker) com RLIMIT_DATA, ambiente vazio e prazo duro que mata o worker; limite de profundidade e CTE `NOT MATERIALIZED` barrados; mensagens sem sugestões do DuckDB; `SqlExecutor` + `schema()` prontos para a etapa 7.
 7. ✅ Pergunta → SQL → resposta (`Analyst`, Spring AI, provedor e modelo por variável de ambiente; EmpirioLabs `qwen3-7-flash` como padrão, 5 perfis) + comando `ask`
-8. `POST /api/ask`, com **rate limit por IP** (protege o servidor e o gasto com o LLM, o recurso mais caro), somado ao semáforo do executor
+8. ✅ `POST /api/ask` com erros padronizados, limite de corpo e **rate limit por IP** (Bucket4j), incluindo o peso das consultas pesadas e a pausa global (RT-010)
 9. Evals (`evals/dataset.yaml`, runner, relatório)
 10. CI com evals e acurácia mínima
 11. Dockerfile multi-stage + teste com `docker run -m 512m`

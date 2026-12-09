@@ -1,0 +1,216 @@
+package com.cblolz.api;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.cblolz.analyst.Analyst;
+import com.cblolz.analyst.AnalystException;
+import com.cblolz.analyst.Answer;
+import com.cblolz.api.ApiProperties.ClientIpSource;
+import com.cblolz.query.QueryResult;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+/** POST /api/ask over MockMvc, with the analyst simulated: shapes, statuses and limits. */
+class AskControllerTest {
+
+  private final Analyst analyst = mock(Analyst.class);
+  private final ApiProperties properties =
+      new ApiProperties(
+          ClientIpSource.X_FORWARDED_FOR_LAST, 3, 30, 5, 100, 6, Duration.ofSeconds(60), 256);
+  private final RateLimiter limiter = new RateLimiter(properties);
+  private final MockMvc mvc =
+      MockMvcBuilders.standaloneSetup(new AskController(analyst, limiter, properties))
+          .setControllerAdvice(
+              new ApiExceptionHandler(
+                  Clock.fixed(Instant.parse("2026-12-09T23:00:00Z"), ZoneOffset.UTC)))
+          .addFilters(new BodySizeFilter(properties.maxBodyBytes(), new ObjectMapper()))
+          .build();
+
+  private static Answer answer(int heavy) {
+    return new Answer(
+        "A LTA South 2025 teve 194 jogos.",
+        "SELECT count(*) AS games FROM games",
+        List.of("Considerei todos os torneios."),
+        new QueryResult(
+            List.of(new QueryResult.Column("games", "BIGINT")),
+            List.of(List.of(194L)),
+            Set.of(QueryResult.Truncation.ROWS)),
+        new Answer.Usage(
+            "qwen3-7-flash",
+            false,
+            2,
+            1,
+            heavy,
+            6000,
+            5000,
+            100,
+            0,
+            new BigDecimal("0.0001"),
+            3000));
+  }
+
+  private static AnalystException failure(AnalystException.Kind kind) {
+    return new AnalystException(kind, "detail for the log");
+  }
+
+  private org.springframework.test.web.servlet.ResultActions ask(String ip, String body)
+      throws Exception {
+    return mvc.perform(
+        post("/api/ask")
+            .header("X-Forwarded-For", ip)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  @Test
+  void answersWithTheSqlTheAssumptionsAndTheRows() throws Exception {
+    when(analyst.ask("Quantos jogos?")).thenReturn(answer(0));
+
+    ask("1.1.1.1", "{\"question\": \"Quantos jogos?\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.answer").value("A LTA South 2025 teve 194 jogos."))
+        .andExpect(jsonPath("$.sql").value("SELECT count(*) AS games FROM games"))
+        .andExpect(jsonPath("$.assumptions[0]").value("Considerei todos os torneios."))
+        .andExpect(jsonPath("$.data.columns[0]").value("games"))
+        .andExpect(jsonPath("$.data.rows[0][0]").value(194))
+        .andExpect(jsonPath("$.notes[0]").value(QueryResult.Truncation.ROWS.note()))
+        // Cost and tokens stay in the log.
+        .andExpect(jsonPath("$.usage").doesNotExist());
+  }
+
+  @Test
+  void aQuestionTheDataCannotAnswerHasNoSqlNorData() throws Exception {
+    when(analyst.ask(any()))
+        .thenReturn(
+            new Answer(
+                "O banco não tem vendas.",
+                null,
+                List.of(),
+                null,
+                new Answer.Usage("m", false, 1, 1, 0, 1, 0, 1, 0, BigDecimal.ZERO, 1)));
+
+    ask("1.1.1.2", "{\"question\": \"Quem vendeu mais?\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.answer").value("O banco não tem vendas."))
+        .andExpect(jsonPath("$.sql").isEmpty())
+        .andExpect(jsonPath("$.data").isEmpty())
+        .andExpect(jsonPath("$.notes").isEmpty());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "INVALID_QUESTION, 400, INVALID_QUESTION, ",
+    "BUDGET_EXCEEDED, 429, DAILY_LIMIT, 3600",
+    "NO_VALID_SQL, 422, NO_VALID_SQL, ",
+    "TIMEOUT, 504, TIMEOUT, ",
+    "BUSY, 503, BUSY, 5",
+    "LLM_UNAVAILABLE, 503, UNAVAILABLE, 30",
+    "LLM_OUT_OF_CREDIT, 503, UNAVAILABLE, 300",
+    "LLM_MISCONFIGURED, 503, UNAVAILABLE, 300",
+    "DATA_UNAVAILABLE, 503, UNAVAILABLE, 300"
+  })
+  void analystFailuresBecomeApiErrors(
+      AnalystException.Kind kind, int status, String code, String retryAfter) throws Exception {
+    AnalystException failure = failure(kind);
+    when(analyst.ask(any())).thenThrow(failure);
+
+    var result =
+        ask("2.2.2." + kind.ordinal(), "{\"question\": \"x\"}")
+            .andExpect(status().is(status))
+            .andExpect(jsonPath("$.error").value(code))
+            .andExpect(jsonPath("$.message").value(failure.userMessage()));
+    if (retryAfter == null) {
+      result.andExpect(header().doesNotExist("Retry-After"));
+    } else {
+      result.andExpect(header().string("Retry-After", retryAfter));
+    }
+  }
+
+  @Test
+  void eachIpHasALimitAndIsToldWhenToComeBack() throws Exception {
+    when(analyst.ask(any())).thenReturn(answer(0));
+    for (int i = 0; i < 3; i++) {
+      ask("3.3.3.3", "{\"question\": \"q\"}").andExpect(status().isOk());
+    }
+
+    ask("3.3.3.3", "{\"question\": \"q\"}")
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.error").value("RATE_LIMITED"))
+        .andExpect(header().exists("Retry-After"));
+    // Forging an earlier X-Forwarded-For entry does not make a new client.
+    ask("9.9.9.9, 3.3.3.3", "{\"question\": \"q\"}").andExpect(status().isTooManyRequests());
+    ask("3.3.3.4", "{\"question\": \"q\"}").andExpect(status().isOk());
+  }
+
+  @Test
+  void aHeavyQueryChargesTheIp() throws Exception {
+    when(analyst.ask(any())).thenReturn(answer(1));
+    ask("4.4.4.4", "{\"question\": \"q\"}").andExpect(status().isOk());
+
+    ask("4.4.4.4", "{\"question\": \"q\"}").andExpect(status().isTooManyRequests());
+  }
+
+  @Test
+  void aFailedHeavyQueryChargesTheIpToo() throws Exception {
+    when(analyst.ask(any()))
+        .thenThrow(failure(AnalystException.Kind.NO_VALID_SQL).withHeavyQueries(2));
+
+    ask("4.4.4.5", "{\"question\": \"q\"}").andExpect(status().isUnprocessableEntity());
+    ask("4.4.4.5", "{\"question\": \"q\"}").andExpect(status().isTooManyRequests());
+  }
+
+  @Test
+  void badRequestsGetAClearErrorAndNeverReachTheAnalyst() throws Exception {
+    ask("5.5.5.5", "{not json")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    mvc.perform(post("/api/ask").contentType(MediaType.TEXT_PLAIN).content("Quantos jogos?"))
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    mvc.perform(get("/api/ask"))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(jsonPath("$.error").value("METHOD_NOT_ALLOWED"));
+    verify(analyst, never()).ask(any());
+  }
+
+  @Test
+  void bigBodiesAreRefusedBeforeParsing() throws Exception {
+    String big = "{\"question\": \"" + "x".repeat(300) + "\"}";
+
+    ask("6.6.6.6", big)
+        .andExpect(status().isPayloadTooLarge())
+        .andExpect(jsonPath("$.error").value("PAYLOAD_TOO_LARGE"));
+    verify(analyst, never()).ask(any());
+  }
+
+  @Test
+  void unexpectedErrorsSayNothingInternal() throws Exception {
+    when(analyst.ask(any())).thenThrow(new IllegalStateException("/home/secret/path"));
+
+    ask("7.7.7.7", "{\"question\": \"q\"}")
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.error").value("INTERNAL"))
+        .andExpect(jsonPath("$.message").value(ApiExceptionHandler.INTERNAL));
+  }
+}
