@@ -31,6 +31,7 @@ import org.springframework.ai.retry.TransientAiException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.lang.NonNull;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.web.client.ResponseErrorHandler;
 import org.springframework.web.client.RestClient;
@@ -280,12 +281,13 @@ public final class SpringAiLlmClient implements LlmClient {
   private static final class ErrorHandler implements ResponseErrorHandler {
 
     @Override
-    public boolean hasError(ClientHttpResponse response) throws IOException {
+    public boolean hasError(@NonNull ClientHttpResponse response) throws IOException {
       return response.getStatusCode().isError();
     }
 
     @Override
-    public void handleError(URI url, HttpMethod method, ClientHttpResponse response)
+    public void handleError(
+        @NonNull URI url, @NonNull HttpMethod method, @NonNull ClientHttpResponse response)
         throws IOException {
       int status = response.getStatusCode().value();
       String message = "HTTP %d from the LLM: %s".formatted(status, excerpt(response));

@@ -192,7 +192,7 @@ O agente de red team também tem fim: a regra de parada está em `.claude/agents
 - Erros sempre como `{"error": "<CÓDIGO>", "message": "<frase em português>"}`, nunca com stack trace ou detalhe interno (`ApiExceptionHandler`):
 
 | Situação | HTTP | `error` |
-|---|---|---|
+| --- | --- | --- |
 | JSON malformado, corpo que não é JSON | 400 / 415 | `INVALID_REQUEST` |
 | Pergunta vazia ou com mais de 500 caracteres | 400 | `INVALID_QUESTION` |
 | Corpo com mais de 4 KB (por Content-Length ou contado durante a leitura, se vier em pedaços) | 413 | `PAYLOAD_TOO_LARGE` |
@@ -206,7 +206,7 @@ O agente de red team também tem fim: a regra de parada está em `.claude/agents
 | Qualquer outra coisa | 500 | `INTERNAL` (frase genérica; detalhe no log) |
 
 - **Rate limit** (`RateLimiter`, Bucket4j 8.17 em memória, `api.*` no application.yml): por IP, 5 perguntas por minuto e 30 por hora, e 1 por vez. Cada consulta pesada da pergunta (SQL que terminou em `MEMORY` ou `TIMEOUT`, contada pelo `Analyst` em `heavyQueries`) cobra mais 5 do IP, que fica devendo. Mais de 6 consultas pesadas por minuto, somando todos os IPs, pausam a API por 60 s (o worker é um só: RT-010). Guarda no máximo 10 mil IPs e esquece os menos recentes. Zera quando o app reinicia.
-- **IP do cliente** (`api.client-ip`, variável `API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last`, a última entrada do `X-Forwarded-For`, que o proxy da plataforma acrescenta. As primeiras entradas vêm do cliente e podem ser forjadas (testado). Confirmar no Render na etapa 11. Nos logs o IP aparece como um hash curto com sal aleatório por execução (LGPD), nunca em texto.
+- **IP do cliente** (`api.client-ip`, variável `API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last`, a última entrada do `X-Forwarded-For`, que o proxy da plataforma acrescenta. As primeiras entradas vêm do cliente e podem ser forjadas (testado). Confirmar no Render na etapa 11. Nos logs o IP aparece como um HMAC-SHA256 curto (8 hex), com chave aleatória de 256 bits por execução, nunca guardada (LGPD), nunca em texto. HMAC em vez de SHA-256 com sal porque é a construção feita para hash com chave; SipHash ficou de fora por não estar no JDK.
 - Sem CORS por enquanto: depende da decisão do front-end.
 - Testes: `RateLimiterTest` (relógio falso), `ClientIpTest`, `AskControllerTest` (MockMvc, analista simulado) e `AskApiIT` (app real numa porta aleatória, worker real sobre a fixture, `FakeLlmServer` no lugar do provedor).
 

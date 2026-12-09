@@ -3,17 +3,24 @@ package com.cblolz.api;
 import com.cblolz.api.ApiProperties.ClientIpSource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
+import java.security.GeneralSecurityException;
 import java.util.HexFormat;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 
 /**
  * The client's IP for the rate limit, and a short hash of it for the logs (never the IP itself).
  */
 final class ClientIp {
 
-  private static final byte[] SALT = new SecureRandom().generateSeed(16);
+  private static final String HMAC = "HmacSHA256";
+
+  /**
+   * A random key per run (256 bits, never stored): without it nobody can map a hash back to an IP,
+   * even by trying all 2^32 IPv4 addresses, and the same IP hashes differently after a restart.
+   */
+  private static final SecretKey KEY = newKey();
 
   private ClientIp() {}
 
@@ -31,14 +38,27 @@ final class ClientIp {
     return request.getRemoteAddr();
   }
 
-  /** 8 hex characters of a salted hash: enough to follow one client in the logs of one run. */
+  /**
+   * 8 hex characters of the IP's HMAC-SHA256 under the run's key: enough to follow one client in
+   * the logs of one run. A keyed MAC, not a salted digest, is the construction meant for this.
+   */
   static String hash(String ip) {
     try {
-      MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      digest.update(SALT);
-      return HexFormat.of().formatHex(digest.digest(ip.getBytes(StandardCharsets.UTF_8)), 0, 4);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
+      Mac mac = Mac.getInstance(HMAC); // not thread-safe, and cheap to create
+      mac.init(KEY);
+      return HexFormat.of().formatHex(mac.doFinal(ip.getBytes(StandardCharsets.UTF_8)), 0, 4);
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(HMAC + " is always available", e);
+    }
+  }
+
+  private static SecretKey newKey() {
+    try {
+      KeyGenerator generator = KeyGenerator.getInstance(HMAC);
+      generator.init(256);
+      return generator.generateKey();
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(HMAC + " is always available", e);
     }
   }
 }
