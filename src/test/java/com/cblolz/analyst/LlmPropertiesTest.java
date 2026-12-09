@@ -49,7 +49,7 @@ class LlmPropertiesTest {
             "qwen4-35b-a3b",
             "qwen3-6-35b-a3b",
             "glm-4-7-flash");
-    assertThat(properties.model()).isEqualTo("qwen3-7-flash");
+    assertThat(properties.model()).isEqualTo("qwen4-35b-a3b");
     assertThat(properties.thinking()).isEqualTo(Thinking.OFF);
     assertThat(properties.baseUrl()).isEqualTo("https://api.empiriolabs.ai");
     assertThat(properties.dailyBudgetUsd()).isEqualByComparingTo("0.11");
@@ -57,7 +57,7 @@ class LlmPropertiesTest {
     assertThat(properties.maxSqlAttempts()).isEqualTo(3);
     assertThat(properties.maxLlmCalls()).isEqualTo(4);
     assertThat(properties.profile().structuredOutput()).isEqualTo(StructuredOutput.JSON_SCHEMA);
-    assertThat(properties.profile().inputPrice()).isEqualByComparingTo("0.03");
+    assertThat(properties.profile().inputPrice()).isEqualByComparingTo("0.057");
     assertThat(properties.models().get("glm-4-7-flash").structuredOutput())
         .isEqualTo(StructuredOutput.JSON_OBJECT);
     assertThat(properties.models().get("qwen3-6-35b-a3b").thinkingLimit())

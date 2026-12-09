@@ -74,7 +74,7 @@ llm:
   base-url: ${LLM_BASE_URL:https://api.empiriolabs.ai}
   # Never in the repository: the environment, or .env locally.
   api-key: ${LLM_API_KEY:${EMPIRIOLABS_API_KEY:}}
-  model: ${LLM_MODEL:qwen3-7-flash}
+  model: ${LLM_MODEL:qwen4-35b-a3b}
   # Reasoning before the SQL (the answer never reasons). Quoted: YAML reads a bare off as false.
   thinking: "off"
   reasoning-effort: low

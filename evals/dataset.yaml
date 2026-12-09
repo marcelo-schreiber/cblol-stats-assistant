@@ -92,20 +92,20 @@
 - id: jogo-mais-longo-split-3
   conjunto: dev
   categoria: facil
-  pergunta: Qual foi o jogo mais longo do split 3 e quem jogou?
+  pergunta: Quais times jogaram o jogo mais longo do split 3?
   sql_referencia: |
-    SELECT b.name AS blue_team, r.name AS red_team
+    SELECT t.name
     FROM games g
-    JOIN teams b ON b.id = g.blue_team_id
-    JOIN teams r ON r.id = g.red_team_id
+    JOIN teams t ON t.id IN (g.blue_team_id, g.red_team_id)
     WHERE g.year = 2025 AND g.split = 3
     QUALIFY rank() OVER (ORDER BY g.duration_seconds DESC) = 1
   ordem_importa: false
   conferido: true
   notas: >
-    Resposta no banco: Vivo Keyd Stars (azul) x RED Canids (vermelho), jogo 3 da final do split 3,
-    47:48 (2868 s). A resposta pode trazer a duração em qualquer unidade: só os times são comparados.
+    Resposta no banco: Vivo Keyd Stars e RED Canids, jogo 3 da final do split 3, 47:48 (2868 s).
     Conferido no gol.gg em 2026-12-08 (estatísticas do torneio: jogo mais longo, 47:48, VKS x RED).
+    Reescrita em 2026-12-09: a pergunta original ("qual foi o jogo mais longo e quem jogou?") era
+    ambígua, e os 4 modelos liam "quem jogou" como os 10 jogadores, contra os 2 times da referência.
 
 - id: campeao-mais-escolhido-playoffs-split-2
   conjunto: dev

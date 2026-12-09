@@ -108,7 +108,7 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 | `qwen4-35b-a3b` | 82% (41/50) | 82% | 82% | 0,0001 | 4,6 s |
 | `qwen3-6-35b-a3b` | 82% (41/50) | 82% | 82% | 0,0004 | 6,7 s |
 | `gemma-4-26b-a4b` | 80% (40/50) | 89% | 68% | 0,0002 | 3,5 s |
-| `qwen3-7-flash` (padrão atual) | 76% (38/50) | 71% | 82% | 0,0001 | 8,3 s |
+| `qwen3-7-flash` (padrão até 2026-12-09) | 76% (38/50) | 71% | 82% | 0,0001 | 8,3 s |
 
 - Um run anterior, sem o espaçamento, deu números parecidos (`qwen4-35b-a3b` 87%, `qwen3-7-flash` 78%): com 25 itens, a diferença entre runs é de ±5 pontos, e os três primeiros não se separam. O `qwen3-7-flash` ficou atrás nos dois.
 - `glm-4-7-flash` (grátis) não dá para medir: o provedor limita o próprio modelo ("temporarily rate limited"), e 42 de 50 perguntas deram 429 mesmo com o espaçamento.
@@ -176,7 +176,7 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: foi colada pelo usuário e **não pode ser commitada**.
 
 - `https://api.empiriolabs.ai/v1/chat/completions`, compatível com a OpenAI. Chave em `EMPIRIOLABS_API_KEY`. Para conferir a chave sem gastar: `GET /v1/account/usage?limit=1`.
-- Modelo padrão: `qwen3-7-flash`, com JSON Schema em `response_format`. Até 32K tokens de prompt: US$ 0,03/1M de entrada, 0,13/1M de saída (raciocínio conta como saída), 0,006/1M em cache. O prompt de sistema fica quase todo em cache a partir da segunda pergunta.
+- Modelo padrão: `qwen4-35b-a3b` (desde 2026-12-09, pelos evals), com JSON Schema em `response_format`: US$ 0,057/1M de entrada, 0,339/1M de saída (raciocínio conta como saída), 0,0028/1M em cache. O `qwen3-7-flash` (US$ 0,03/0,13/0,006) foi o padrão até então. O prompt de sistema fica quase todo em cache a partir da segunda pergunta.
 - `enable_thinking` vem ligado por padrão no provedor. Parâmetros fora da OpenAI vão pelo `extraBody` do `OpenAiChatOptions`. O custo é calculado por tokens × preços do perfil (bate com o do provedor).
 - Limites da conta: 50 requisições e 2M tokens por minuto (o runner de evals espaça as chamadas para não passar). US$ 5 de crédito. O `glm-4-7-flash` grátis tem um limite próprio do modelo, bem menor.
 
