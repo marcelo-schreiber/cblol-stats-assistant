@@ -1,6 +1,6 @@
 # CLAUDE.md — cblolz
 
-cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API devolve `{resposta, sql, suposicoes, dados}`.
+cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API (`POST /api/ask`) devolve `{answer, sql, assumptions, data}`.
 
 ## Stack (versões fixas)
 
@@ -22,7 +22,7 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 
 ## Convenções
 
-- **Idioma**: Java (classes, métodos, variáveis) em inglês. **Nomes do banco em inglês, COMMENTs em português**: tabelas, colunas e valores de categoria (`side` = 'blue'/'red', `role` = 'support', `league` = 'LTA South') em inglês; os COMMENTs explicam cada coluna em português e traduzem os termos das perguntas ('suporte' = 'support'). API (`/pergunta`, campos JSON), prompts, docs, o dataset de evals e este arquivo em português.
+- **Idioma**: Java (classes, métodos, variáveis) em inglês. **Nomes do banco em inglês, COMMENTs em português**: tabelas, colunas e valores de categoria (`side` = 'blue'/'red', `role` = 'support', `league` = 'LTA South') em inglês; os COMMENTs explicam cada coluna em português e traduzem os termos das perguntas ('suporte' = 'support'). **API em inglês**: URL (`POST /api/ask`) e campos JSON (pedido `{"question": "..."}`; resposta `{"answer", "sql", "assumptions", "data"}`; erros `{"error", "message"}`). O conteúdo dos textos (`answer`, `assumptions`, `message`) é em português, para o usuário. Prompts, docs, o dataset de evals e este arquivo em português.
 - **Commits**: em inglês, Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`...). Terminam com a linha `Co-Authored-By` do Claude.
 - **Testes**: `*Test`/`*Tests` são unitários (Surefire); `*IT` são de integração (Failsafe). Nenhum teste acessa a rede: Leaguepedia e LLM são simulados com fixtures.
 - **Segredos**: nunca no código. Tudo por variável de ambiente ou pelo `.env` na raiz (ignorado pelo git; o Spring importa via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`, e o código nunca registra senhas em log.
@@ -118,6 +118,7 @@ A segurança não depende do prompt. Desde a etapa 6.5, o SQL roda num **process
 - **Ambiente vazio** (só `MALLOC_ARENA_MAX=2`): nada do app (chaves de API incluídas) chega ao processo que roda SQL. Diretório de trabalho: o temp do sistema. Sem hs_err nem core dump (`-XX:ErrorFile=/dev/null`); saída da JVM vai para o stderr.
 - Protocolo: uma linha JSON por mensagem (`WorkerProtocol`). stdin: configuração e pedidos; stdout: "pronto" (com o schema do banco) e respostas; stderr: logs, que o app registra de novo com o mesmo nível. Linhas com tamanho máximo dos dois lados. O worker sai quando o stdin fecha (app parou), depois de deixar as consultas em andamento terminarem.
 - Responde até `max-concurrent` consultas em paralelo, em threads com pilha de 8 MB (o parser do DuckDB é recursivo).
+- **Privilégio mínimo** (seguro por padrão, sem depender do validador): um `getenv` que passasse da validação não acharia nada, porque o worker não tem as variáveis do app (`SafeQueryExecutorIT` lê `/proc/<worker>/environ`); ler arquivo, rede, extensão, `SET` e escrita são barrados pela própria conexão (`enable_external_access=false`, `lock_configuration`, read-only), testados sem validação; e o `getenv` nem existe no driver. **Lacuna conhecida**: o worker roda com o mesmo usuário do sistema que o app. Só SQL não consegue sair do DuckDB, mas quem conseguisse executar código nativo no worker (uma falha de memória no DuckDB, não uma consulta) leria `/proc/<app>/environ` (dono = o mesmo usuário), onde estaria a chave do LLM. Fechar isso exige um usuário do sistema separado para o worker, decidido na etapa 11 junto com o Dockerfile (ver Deploy).
 
 Por que o RLIMIT_DATA (medido nesta máquina): a JVM + DuckDB ocupa ~110 MB de VmData parado (24 threads nativas fixas do DuckDB, que com a pilha padrão de 8 MB somariam 192 MB a mais; daí o `ulimit -s 256`). Com 256 MB, os ataques do red team param em 0,1 a 3 s com pico de 180 a 235 MB de RSS: o `malloc` falha, o DuckDB devolve "Out of Memory" (kind `MEMORY`) e o worker é trocado; se o worker morre, a consulta também vira `MEMORY`. **Parado no cgroup de 512 MB** (o jar real, como `docker run -m 512m`): app 182 MB + worker 111 MB de RSS, 284 MB no cgroup. Pico possível: app + ~260 MB do worker. Um worker sobe em ~0,9 s aqui; no Render (0,1 CPU) deve levar ~10 s (medir na etapa 11; AppCDS pode ajudar).
 
@@ -151,6 +152,29 @@ Conexão (`ReadOnlyDatabase`, aberta uma vez no worker; uma conexão duplicada p
 **Para a etapa 7**: injetar `SqlExecutor` (o bean é o `SafeQueryExecutor`). `schema()` devolve tabelas, colunas, tipos e COMMENTs lidos do banco (`DatabaseSchema`, na ordem do catálogo: dimensões, `games`, fatos), para montar o prompt. Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade sem processo separado. Os números de `QueryResult.rows` voltam do worker como `Integer`/`Long`/`BigDecimal` (JSON).
 
 Risco residual: quem repete ataques de memória ou de tempo obriga o worker a subir de novo a cada vez (~0,9 s de CPU aqui, ~10 s no Render). Isso é negação de serviço por CPU, não queda: o **rate limit por IP da etapa 8** é a defesa.
+
+## Limites do agente da etapa 7 (para não rodar sem fim nem gastar sem fim)
+
+O LLM não decide quantas vezes tenta: **quem controla o laço é o código**. O modelo não chama ferramentas; cada chamada devolve um JSON (JSON Schema) com o SQL e as suposições, e o código decide o que fazer. Valores iniciais, configuráveis e a ajustar com os evals (etapa 9):
+
+- **Tentativas de SQL por pergunta: no máximo 3** (a primeira + 2 correções, mandando ao LLM o `detailForModel` de `REJECTED`, `ERROR`, `TIMEOUT` ou `MEMORY`). Na terceira falha, responde a `userMessage` do último erro.
+- **Chamadas ao LLM por pergunta: no máximo 4** (até 3 para o SQL + 1 para redigir a resposta a partir das linhas). `BUSY` e `UNAVAILABLE` não gastam chamada: `BUSY` tenta o mesmo SQL uma vez depois de 2 s; `UNAVAILABLE` responde na hora.
+- **Tempo**: 20 s por chamada ao LLM e **60 s por pergunta**, contando tudo. Passou, responde que demorou demais.
+- **Tokens**: `max_tokens` por chamada (saída, raciocínio incluído) e `thinking_budget` se o raciocínio ficar ligado; valores definidos na etapa 7, medindo o custo nos evals.
+- **Gasto**: soma o `cost_usd` de cada resposta; **teto diário global** (ponto de partida: US$ 0,50 por dia, ou seja, os US$ 5 duram pelo menos 10 dias). Passou do teto, a API responde "limite diário atingido" sem chamar o LLM. Erro 402 (sem crédito) e 429 também param na hora (o 429 com no máximo 2 novas tentativas, com espera).
+- Por IP, o rate limit da etapa 8.
+
+O agente de red team também tem fim: a regra de parada está em `.claude/agents/sql-red-team.md` (80 ataques, ou duas rodadas sem novidade, ou um achado crítico).
+
+## Deploy (planejado; detalhes na etapa 11)
+
+- **Back-end**: um Web Service gratuito do Render, a partir do Dockerfile do repositório (o Render constrói a imagem a cada push no `main`, depois do CI). Uma imagem só: app + worker (o mesmo jar) + `cblolz.duckdb`.
+- **Dados na imagem**: o `.duckdb` não está no git. O build do Docker baixa o arquivo do Release fixado (`data-lta-south-2025-vN`) e confere o SHA-256, como o `scripts/fetch-data.sh`. Trocar os dados = nova tag + mudar a tag fixada.
+- **Segredos**: `EMPIRIOLABS_API_KEY` como variável de ambiente do Render, nunca no repositório nem na imagem. O worker não a recebe.
+- **Imagem**: multi-stage (Maven → JRE 21), usuário não-root, `/actuator/health` como health check. Avaliar dois usuários do sistema (app e worker) para fechar a lacuna de privilégio mínimo acima, sem dar ao app poder de virar root.
+- **Plano gratuito**: o serviço dorme depois de ~15 min sem acesso e a primeira requisição espera ele subir (JVM + worker com 0,1 CPU: medir). Medir também a memória com `docker run -m 512m`.
+- **LLM**: externo (EmpirioLabs), chamado só pelo app.
+- **Front-end**: decisão em aberto (a API funciona sozinha com `curl`).
 
 ## Provedor de LLM: EmpirioLabs AI (pouco conhecido; resumo da documentação, lida em 2026-12-09)
 
@@ -189,7 +213,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git. El
 6. ✅ Validação e execução seguras do SQL
 6.5. ✅ Consultas num processo separado (worker) com RLIMIT_DATA, ambiente vazio e prazo duro que mata o worker; limite de profundidade e CTE `NOT MATERIALIZED` barrados; mensagens sem sugestões do DuckDB; `SqlExecutor` + `schema()` prontos para a etapa 7.
 7. Pergunta → SQL → resposta (Spring AI, provedor escolhido por variável de ambiente; o primeiro é EmpirioLabs com `qwen3-7-flash`)
-8. `POST /pergunta`, com **rate limit por IP** (protege o servidor e o gasto com o LLM, o recurso mais caro), somado ao semáforo do executor
+8. `POST /api/ask`, com **rate limit por IP** (protege o servidor e o gasto com o LLM, o recurso mais caro), somado ao semáforo do executor
 9. Evals (`evals/dataset.yaml`, runner, relatório)
 10. CI com evals e acurácia mínima
 11. Dockerfile multi-stage + teste com `docker run -m 512m`

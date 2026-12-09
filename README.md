@@ -4,12 +4,13 @@ Analista de bolso do CBLOL: você pergunta em português, um LLM escreve o SQL, 
 DuckDB somente leitura e a resposta vem com o SQL usado, as suposições feitas e os dados.
 
 ```text
-POST /pergunta  {"pergunta": "Quem teve mais first bloods no split 2 de 2025?"}
-→ {"resposta": "Disamis, com 7 first bloods em 27 jogos.", "sql": "SELECT ...", "suposicoes": [...], "dados": [...]}
+POST /api/ask  {"question": "Quem teve mais first bloods no split 2 de 2025?"}
+→ {"answer": "Disamis, com 7 first bloods em 27 jogos.", "sql": "SELECT ...", "assumptions": [...], "data": [...]}
 ```
 
-> **Estado atual:** os dados estão prontos e conferidos (etapas 0 a 5). O endpoint `/pergunta`
-> ainda está em construção (etapas 6 a 8).
+> **Estado atual:** os dados estão prontos e conferidos, e o SQL gerado já roda num processo
+> isolado e somente leitura (etapas 0 a 6.5). O endpoint `/api/ask` ainda está em construção
+> (etapas 7 e 8).
 
 ## Os dados
 
