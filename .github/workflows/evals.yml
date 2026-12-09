@@ -1,0 +1,111 @@
+name: Evals
+
+# Runs the evals against the real LLM (spends a little credit) and fails below a minimum accuracy.
+# Only when something that changes the answers reaches main, or by hand (Actions > Evals > Run
+# workflow). Never on pull requests: the repository is public, and the job uses the provider key.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/main/java/com/cblolz/analyst/**"
+      - "src/main/java/com/cblolz/query/**"
+      - "src/main/java/com/cblolz/transform/**"
+      - "src/main/java/com/cblolz/eval/**"
+      - "src/main/resources/db/**"
+      - "src/main/resources/application.yml"
+      - "src/main/resources/application-eval.yml"
+      - "src/main/resources/application-transform.yml"
+      - "evals/dataset.yaml"
+      - ".github/workflows/evals.yml"
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Modelos separados por vírgula (vazio = o modelo padrão do app)"
+        required: false
+        default: ""
+      repeat:
+        description: "Vezes que cada pergunta é feita a cada modelo"
+        required: false
+        default: "2"
+      min-accuracy:
+        description: "Acurácia mínima de cada modelo (0 a 1)"
+        required: false
+        default: "0.7"
+
+permissions:
+  contents: read
+
+# One run at a time: a push during a run waits, and only the newest waiting push runs.
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+env:
+  # The raw snapshot the database is built from (scripts/fetch-data.sh). Bump with a new Release.
+  DATA_TAG: data-lta-south-2025-v2
+
+jobs:
+  evals:
+    name: Evals with the real LLM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Holds the EMPIRIOLABS_API_KEY secret.
+    environment: evals
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Tests and gates run in the CI workflow; here only the jar is needed.
+      - name: Build the jar
+        run: ./mvnw -B -ntp package -DskipTests -Djacoco.skip=true
+
+      # The database is built from the raw snapshot by this commit's transform, so its data and
+      # COMMENTs (which go into the prompt) always match the code being measured.
+      - name: Build the database
+        env:
+          REPO: ${{ github.repository }}
+          # fetch-data.sh downloads with gh, which also reads Releases of a private repository.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/fetch-data.sh "$DATA_TAG"
+          rm -f data/cblolz.duckdb
+          java -jar target/cblolz-*.jar --spring.profiles.active=transform
+
+      - name: Run the evals
+        env:
+          EMPIRIOLABS_API_KEY: ${{ secrets.EMPIRIOLABS_API_KEY }}
+          MODELS: ${{ inputs.models || '' }}
+          REPEAT: ${{ inputs.repeat || '2' }}
+          MIN_ACCURACY: ${{ inputs.min-accuracy || '0.7' }}
+        run: |
+          if [[ -z $EMPIRIOLABS_API_KEY ]]; then
+            echo "::error::Falta o secret EMPIRIOLABS_API_KEY no environment 'evals'"
+            exit 1
+          fi
+          args=(--spring.profiles.active=eval "--eval.repeat=$REPEAT" "--eval.min-accuracy=$MIN_ACCURACY")
+          if [[ -n $MODELS ]]; then args+=("--eval.models=$MODELS"); fi
+          # 2 s between LLM calls: leaves part of the account's 50 requests/minute to the live app.
+          java -jar target/cblolz-*.jar "${args[@]}" --eval.min-call-interval=2s
+
+      - name: Report in the job summary
+        if: always()
+        run: |
+          report=$(ls -d evals/report/*/ 2>/dev/null | tail -n 1)
+          if [[ -n $report && -f $report/report.md ]]; then
+            cat "$report/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Sem relatório: o run não chegou ao fim." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: evals/report/
+          if-no-files-found: ignore

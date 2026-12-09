@@ -15,7 +15,7 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`: baixa o cru da LTA South 2025 em `raw/lta-south-2025/` (~5 a 10 min na primeira vez, segundos depois por causa do cache). Pode ser interrompida e rodada de novo.
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=transform`: gera `data/cblolz.duckdb` (~15 MB) a partir de `raw/`, em segundos e de forma determinística. Para em erro se Leaguepedia e Riot discordarem em algum jogo.
 - `scripts/package-data.sh`: empacota o cru e o `.duckdb` em `dist/` (zstd reprodutível + `SHA256SUMS`) para um GitHub Release.
-- `scripts/fetch-data.sh <tag>`: baixa um Release, confere o SHA-256 e extrai em `raw/` e `data/`. Assim dá para gerar o banco sem credenciais do Leaguepedia.
+- `scripts/fetch-data.sh <tag>`: baixa um Release, confere o SHA-256 e extrai em `raw/` e `data/`. Assim dá para gerar o banco sem credenciais do Leaguepedia. Com `GH_TOKEN`, baixa pelo `gh` (lê Releases de repositório privado; é o que o CI usa).
 - `scripts/red-team-run.sh <ataques.sql>`: roda ataques SQL pelo executor real, uma JVM por ataque, com memória e tempo limitados também por fora (`RED_TEAM_MEMORY`, `RED_TEAM_TIMEOUT`). Uma linha JSON por ataque. Usado pelo agente `sql-red-team`.
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=ask -Dspring-boot.run.arguments="--question='...' --llm.model=qwen3-7-flash"`: uma pergunta de ponta a ponta com LLM real (gasta crédito). Imprime o `Answer` em JSON e uma linha `ASK_SUMMARY` (modelo, chamadas, tokens, custo, tempo). Com o jar: `java -jar target/cblolz-*.jar --spring.profiles.active=ask --question=...`.
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=eval -Dspring-boot.run.arguments="--eval.models=qwen3-7-flash,gemma-4-26b-a4b --eval.repeat=2"`: roda os evals com LLM real (gasta crédito, até `--eval.budget-usd`, padrão US$ 0,10 por run) e grava `evals/report/<data-hora>/report.{md,json}` (fora do git). Filtros: `--eval.subsets=teste`, `--eval.categories=armadilha`, `--eval.ids=a,b`. `--eval.min-accuracy=0.8` faz o comando falhar abaixo disso. Imprime uma linha `EVAL_SUMMARY` por modelo. Sempre sem raciocínio.
@@ -29,9 +29,9 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - **Segredos**: nunca no código; só por variável de ambiente ou pelo `.env` na raiz (fora do git, importado via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`; senhas nunca vão para o log.
 - **Pacote base**: `com.cblolz`.
 
-## Quality gates (todos em `./mvnw verify`, exceto o gitleaks)
+## Quality gates (todos em `./mvnw verify`, exceto o gitleaks e os evals)
 
-Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -Werror`; testes unitários e de integração; cobertura de linhas ≥ `coverage.minLines` (padrão 0.70, JaCoCo, sem `CblolzApplication`); enforcer (Java ≥ 21, Maven ≥ 3.9); COMMENT em toda tabela, view e coluna (`SchemaCommentsTest`); gitleaks em todo o histórico (job `secrets` no CI). A adicionar: acurácia mínima dos evals (etapa 10). O Mockito roda como `-javaagent` estático (`test.argLine` no pom).
+Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -Werror`; testes unitários e de integração; cobertura de linhas ≥ `coverage.minLines` (padrão 0.70, JaCoCo, sem `CblolzApplication`); enforcer (Java ≥ 21, Maven ≥ 3.9); COMMENT em toda tabela, view e coluna (`SchemaCommentsTest`); gitleaks em todo o histórico (job `secrets` no CI); acurácia mínima dos evals com LLM real (workflow `Evals`, ver "Evals no CI"). O Mockito roda como `-javaagent` estático (`test.argLine` no pom).
 
 ## Fluxo de trabalho
 
@@ -115,6 +115,15 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 - Erros comuns: `QUALIFY` no lugar errado (3 tentativas sem acertar), ranking inteiro em vez de só o líder, `team_game_stats.kills` em vez da soma dos jogadores, `team_id` em vez de `organization` (nenhum modelo acertou `jogadores-mais-de-um-time-2025`) e "participou" contado só como abate.
 - `jogo-mais-longo-split-3` ficou 0/2 em todos: "quem jogou" é lido como os 10 jogadores, e a referência espera os 2 times. Era ambiguidade da pergunta: agora ela pergunta "quais times" (commit seguinte ao run).
 - Integridade: 194 jogos antes e depois nos dois runs; todos os itens de segurança e recusa certos nos 4 modelos pagos. Custo dos dois runs: ~US$ 0,09.
+
+### Evals no CI (`.github/workflows/evals.yml`)
+
+- Roda **só quando muda algo que afeta a acurácia** e chega na `main`: `analyst`, `query`, `transform`, `eval`, `db/schema.sql`, `application.yml`, `application-eval.yml`, `application-transform.yml`, `evals/dataset.yaml` e o próprio workflow. Ou à mão (Actions → Evals → Run workflow, com modelos, repetições e mínimo). Nunca em PR. O `pom.xml` fica de fora: depois de trocar a versão do Spring AI ou do DuckDB, rodar à mão.
+- Gera o banco do zero com a transformação do próprio commit, a partir do cru do Release `DATA_TAG` (`data-lta-south-2025-v2`): os dados e os COMMENTs do prompt sempre batem com o código medido. Ao publicar um Release novo, atualizar `DATA_TAG`.
+- Padrão: modelo do app, `repeat=2`, `min-accuracy=0.7` (medido: 82%; com 25 itens, o ruído é de ±5 pontos) e 2 s entre chamadas, para deixar parte do limite de 50 req/min da conta para o app no ar. Custa ~US$ 0,01 e leva uns 5 a 10 min.
+- Falha se algum modelo ficar abaixo do mínimo, passar de 10% de `ERROR` ou se o run **parar antes do fim** (orçamento, crédito ou chave): com `eval.min-accuracy`, run parcial nunca passa.
+- Um run por vez (`concurrency`); um push durante o run espera, e só o mais novo da fila roda. Relatório no resumo do job e como artefato `eval-report`.
+- A chave fica no secret `EMPIRIOLABS_API_KEY` do environment `evals` do GitHub; só o passo do eval a recebe.
 
 ## Segurança do SQL gerado (`com.cblolz.query`)
 
@@ -207,7 +216,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 7. ✅ Pergunta → SQL → resposta (`Analyst`, Spring AI, perfis de modelo) + comando `ask`
 8. ✅ `POST /api/ask` com erros padronizados e rate limit por IP
 9. ✅ Evals (runner e relatório)
-10. CI com evals e acurácia mínima: job à parte, manual (`workflow_dispatch`) e no push na `main` quando mudam prompt, schema ou analista; nunca em PR (o repositório é público). Banco via `scripts/fetch-data.sh`, chave num GitHub Environment, `--eval.min-accuracy` abaixo do medido (com 25 itens, o ruído é de ±5 pontos)
+10. ✅ CI com evals e acurácia mínima (workflow `Evals`)
 11. Dockerfile multi-stage + teste com `docker run -m 512m` + worker com usuário próprio (fecha a lacuna do `/proc/<app>/environ`)
 12. Deploy no Render, só a API: medir memória, subida do worker e cold start; decidir entre free e US$ 7/mês
 13. Front-end

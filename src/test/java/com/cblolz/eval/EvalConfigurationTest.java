@@ -58,6 +58,15 @@ class EvalConfigurationTest {
 
   private EvalProperties properties(
       List<String> models, List<String> subsets, List<String> ids, Double minAccuracy) {
+    return properties(models, subsets, ids, minAccuracy, "1");
+  }
+
+  private EvalProperties properties(
+      List<String> models,
+      List<String> subsets,
+      List<String> ids,
+      Double minAccuracy,
+      String budgetUsd) {
     return new EvalProperties(
         dataset,
         models,
@@ -65,7 +74,7 @@ class EvalConfigurationTest {
         subsets,
         List.of(),
         ids,
-        new BigDecimal("1"),
+        new BigDecimal(budgetUsd),
         dir.resolve("report"),
         Duration.ZERO,
         minAccuracy);
@@ -123,6 +132,22 @@ class EvalConfigurationTest {
     assertThatThrownBy(() -> run(properties(List.of(), List.of("nenhum"), List.of(), null)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("No eval item");
+  }
+
+  @Test
+  void aPartialRunFailsTheMinimumEvenWhenTheAskedQuestionsPass() throws Exception {
+    // The budget pays for the first question only: the second is skipped.
+    EvalProperties partial =
+        properties(List.of(), List.of(), List.of("jogos", "mvp"), null, "0.0015");
+    EvalReport report = run(partial);
+    assertThat(report.stoppedBecause()).isNotNull();
+    assertThat(report.summaries().get(0).accuracy().share()).isEqualTo(1.0);
+
+    assertThatThrownBy(
+            () -> run(properties(List.of(), List.of(), List.of("jogos", "mvp"), 0.5, "0.0015")))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("stopped before the end")
+        .hasMessageContaining("BUDGET_EXCEEDED");
   }
 
   @Test

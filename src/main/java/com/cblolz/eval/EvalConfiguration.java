@@ -44,8 +44,8 @@ class EvalConfiguration {
   }
 
   /**
-   * @throws IllegalStateException if the database changed during the run or a model stayed below
-   *     {@code eval.min-accuracy}
+   * @throws IllegalStateException if the database changed during the run or, with {@code
+   *     eval.min-accuracy}, the run stopped before the end or a model stayed below it
    */
   static EvalReport run(
       EvalProperties eval,
@@ -86,6 +86,12 @@ class EvalConfiguration {
               .formatted(report.gamesBefore(), report.gamesAfter()));
     }
     if (eval.minAccuracy() != null) {
+      // A partial run (budget, credit or key ran out) would grade only the questions it asked.
+      if (report.stoppedBecause() != null) {
+        throw new IllegalStateException(
+            "The run stopped before the end (%s): eval.min-accuracy is not checked on a partial run"
+                .formatted(report.stoppedBecause()));
+      }
       List<String> below =
           report.summaries().stream()
               .filter(s -> !s.valid() || s.accuracy().share() < eval.minAccuracy())
