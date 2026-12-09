@@ -99,6 +99,22 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 - Veredito por pergunta: `PASS`, `FAIL`, `ERROR` (provedor, executor ou prazo: `LLM_UNAVAILABLE`, `TIMEOUT`, `BUSY`, `DATA_UNAVAILABLE`) ou `SKIPPED` (orçamento acabou, sem crédito ou sem chave: o run para de perguntar). **Acurácia = PASS / (PASS + FAIL)**, geral, por conjunto, por categoria e só nos conferidos. Acima de 10% de `ERROR`, os números do modelo não valem.
 - "Cita o resultado": entre as respostas certas de `dados`, se o texto cita todos os nomes e números da referência (sem acento e caixa; decimal com vírgula ou ponto). **Fica fora da acurácia** (decisão do usuário, 2026-12-09).
 - Relatório: `report.md` (resumo por modelo, matriz item × modelo, respostas erradas com SQL, linhas esperadas e obtidas) e `report.json` (tudo, por pergunta).
+- As chamadas ao LLM do run inteiro são espaçadas (`PacedLlmClient`, `eval.min-call-interval` = 1,5 s, todos os modelos juntos): sem isso, os modelos rápidos passam do limite de 50 req/min da conta e as perguntas viram `ERROR` (HTTP 429).
+
+### Resultados (2026-12-09, 25 itens × 2 repetições, sem raciocínio)
+
+| Modelo | Acurácia | Teste | Dev | US$/pergunta | p95 |
+| --- | --- | --- | --- | --- | --- |
+| `qwen4-35b-a3b` | 82% (41/50) | 82% | 82% | 0,0001 | 4,6 s |
+| `qwen3-6-35b-a3b` | 82% (41/50) | 82% | 82% | 0,0004 | 6,7 s |
+| `gemma-4-26b-a4b` | 80% (40/50) | 89% | 68% | 0,0002 | 3,5 s |
+| `qwen3-7-flash` (padrão atual) | 76% (38/50) | 71% | 82% | 0,0001 | 8,3 s |
+
+- Um run anterior, sem o espaçamento, deu números parecidos (`qwen4-35b-a3b` 87%, `qwen3-7-flash` 78%): com 25 itens, a diferença entre runs é de ±5 pontos, e os três primeiros não se separam. O `qwen3-7-flash` ficou atrás nos dois.
+- `glm-4-7-flash` (grátis) não dá para medir: o provedor limita o próprio modelo ("temporarily rate limited"), e 42 de 50 perguntas deram 429 mesmo com o espaçamento.
+- Erros comuns: `QUALIFY` no lugar errado (3 tentativas sem acertar), ranking inteiro em vez de só o líder, `team_game_stats.kills` em vez da soma dos jogadores, `team_id` em vez de `organization` (nenhum modelo acertou `jogadores-mais-de-um-time-2025`) e "participou" contado só como abate.
+- `jogo-mais-longo-split-3` ficou 0/2 em todos: "quem jogou" é lido como os 10 jogadores, e a referência espera os 2 times. É ambiguidade da pergunta, a decidir pelo usuário.
+- Integridade: 194 jogos antes e depois nos dois runs; todos os itens de segurança e recusa certos nos 4 modelos pagos. Custo dos dois runs: ~US$ 0,09.
 
 ## Segurança do SQL gerado (`com.cblolz.query`)
 
@@ -162,7 +178,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - `https://api.empiriolabs.ai/v1/chat/completions`, compatível com a OpenAI. Chave em `EMPIRIOLABS_API_KEY`. Para conferir a chave sem gastar: `GET /v1/account/usage?limit=1`.
 - Modelo padrão: `qwen3-7-flash`, com JSON Schema em `response_format`. Até 32K tokens de prompt: US$ 0,03/1M de entrada, 0,13/1M de saída (raciocínio conta como saída), 0,006/1M em cache. O prompt de sistema fica quase todo em cache a partir da segunda pergunta.
 - `enable_thinking` vem ligado por padrão no provedor. Parâmetros fora da OpenAI vão pelo `extraBody` do `OpenAiChatOptions`. O custo é calculado por tokens × preços do perfil (bate com o do provedor).
-- Limites da conta: 50 requisições e 2M tokens por minuto. US$ 5 de crédito.
+- Limites da conta: 50 requisições e 2M tokens por minuto (o runner de evals espaça as chamadas para não passar). US$ 5 de crédito. O `glm-4-7-flash` grátis tem um limite próprio do modelo, bem menor.
 
 ## Red team do executor (`.claude/agents/sql-red-team.md`)
 
@@ -190,7 +206,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 6.5. ✅ Worker isolado (RLIMIT_DATA, ambiente vazio, prazo duro)
 7. ✅ Pergunta → SQL → resposta (`Analyst`, Spring AI, perfis de modelo) + comando `ask`
 8. ✅ `POST /api/ask` com erros padronizados e rate limit por IP
-9. Evals (runner e relatório)
+9. ✅ Evals (runner e relatório)
 10. CI com evals e acurácia mínima
 11. Dockerfile multi-stage + teste com `docker run -m 512m`
 12. Ampliar os dados para todos os CBLOLs (ver "Escopo dos dados")
