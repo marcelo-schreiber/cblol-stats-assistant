@@ -160,3 +160,7 @@ api:
   # Heavy questions per minute from everyone together above which the next one waits 1 h at once.
   heavy-per-minute: 6
   max-body-bytes: 4096
+  cors:
+    # Sites that may call the API from a browser, comma-separated (the front-end on Netlify; add
+    # its own domain here when it has one). Exact origins only, never *.
+    allowed-origins: ${API_CORS_ORIGINS:https://cblolz.netlify.app}

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>cblolz · analista de bolso do CBLOL</title>
+    <meta
+      name="description"
+      content="Pergunte em português sobre a LTA South 2025: um LLM escreve o SQL, ele roda num banco somente leitura e a resposta vem com o SQL e os dados."
+    />
+    <meta name="theme-color" content="#101010" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip-link" href="#question">Ir para a pergunta</a>
+
+    <header class="nav-wrap">
+      <nav class="nav" aria-label="Principal">
+        <a class="wordmark" href="/" aria-label="cblolz, início">cblolz</a>
+        <div class="nav-links">
+          <a href="#como-funciona">Como funciona</a>
+          <a href="#dados">Dados</a>
+        </div>
+        <span class="status-badge" id="server-status" data-status="checking" role="status"
+          >Conectando</span
+        >
+      </nav>
+    </header>
+
+    <main>
+      <section class="band hero" aria-labelledby="hero-title">
+        <div class="container">
+          <span class="eyebrow-tag eyebrow-tag-dark">Analista de bolso do CBLOL</span>
+          <h1 class="hero-title" id="hero-title">
+            Pergunte aos dados.
+            <span class="hero-title-soft">Receba a resposta, o SQL e as linhas.</span>
+          </h1>
+          <p class="hero-lead">
+            Os 194 jogos da LTA South 2025, jogador por jogador e minuto a minuto. Você pergunta em
+            português, um LLM escreve o SQL e ele roda num banco DuckDB somente leitura.
+          </p>
+
+          <form class="ask-form" id="ask-form" novalidate>
+            <label class="mono-label ask-label" for="question">Sua pergunta</label>
+            <textarea
+              id="question"
+              name="question"
+              rows="3"
+              maxlength="2000"
+              placeholder="Quem teve mais first bloods no split 2?"
+              autocomplete="off"
+              spellcheck="true"
+            ></textarea>
+            <div class="ask-row">
+              <span class="mono-label ask-hint"
+                ><span id="counter">0/500</span> · Enter pergunta, Shift+Enter quebra a linha</span
+              >
+              <button
+                class="btn btn-primary btn-lg"
+                id="ask-button"
+                type="submit"
+                autocomplete="off"
+              >
+                Perguntar
+              </button>
+            </div>
+          </form>
+
+          <div class="examples">
+            <p class="mono-label examples-label">Exemplos</p>
+            <ul class="examples-list">
+              <li>
+                <button
+                  class="command-chip"
+                  type="button"
+                  data-example="Quem teve mais first bloods no split 2 de 2025?"
+                >
+                  Quem teve mais first bloods no split 2 de 2025?
+                </button>
+              </li>
+              <li>
+                <button
+                  class="command-chip"
+                  type="button"
+                  data-example="Quais os 5 campeões mais banidos nos playoffs do split 2?"
+                >
+                  Quais os 5 campeões mais banidos nos playoffs do split 2?
+                </button>
+              </li>
+              <li>
+                <button
+                  class="command-chip"
+                  type="button"
+                  data-example="Qual a taxa de vitória do lado azul em 2025, em porcentagem?"
+                >
+                  Qual a taxa de vitória do lado azul em 2025?
+                </button>
+              </li>
+              <li>
+                <button
+                  class="command-chip"
+                  type="button"
+                  data-example="Qual atirador teve a maior média de dano por minuto no split 3?"
+                >
+                  Qual atirador teve a maior média de dano por minuto no split 3?
+                </button>
+              </li>
+              <li>
+                <button
+                  class="command-chip"
+                  type="button"
+                  data-example="Quantos barões a LOUD pegou em 2025?"
+                >
+                  Quantos barões a LOUD pegou em 2025?
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-canvas result-band" id="result-band" hidden aria-label="Resultado">
+        <div class="container" id="result"></div>
+      </section>
+
+      <section class="band band-oat" id="como-funciona" aria-labelledby="how-title">
+        <div class="container">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow-tag">Como funciona</span>
+              <h2 class="section-title" id="how-title">
+                Do português ao SQL, com as contas à vista.
+              </h2>
+            </div>
+            <p class="section-lead">
+              A resposta nunca é inventada pelo modelo: ela sai das linhas que a consulta devolveu.
+              O SQL e as suposições ficam logo abaixo de cada resposta, para você conferir.
+            </p>
+          </div>
+          <ol class="feature-row">
+            <li class="feature-cell">
+              <span class="mono-label step">01</span>
+              <h3>Você pergunta</h3>
+              <p>
+                Em português, do jeito que falaria: "quem", "quantos", "qual time", "no split 2".
+              </p>
+            </li>
+            <li class="feature-cell">
+              <span class="mono-label step">02</span>
+              <h3>O LLM escreve o SQL</h3>
+              <p>
+                Ele recebe o esquema do banco, com a descrição de cada coluna, e as regras da casa.
+                Nunca recebe os dados.
+              </p>
+            </li>
+            <li class="feature-cell">
+              <span class="mono-label step">03</span>
+              <h3>O banco roda a consulta</h3>
+              <p>
+                Num processo isolado, somente leitura, sem rede, com limite de memória e de tempo.
+                Se o SQL falhar, o LLM corrige.
+              </p>
+            </li>
+            <li class="feature-cell">
+              <span class="mono-label step">04</span>
+              <h3>A resposta cita os dados</h3>
+              <p>O texto é redigido a partir das linhas, que aparecem na tabela logo abaixo.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="band band-blue" aria-labelledby="numbers-title">
+        <div class="container">
+          <span class="eyebrow-tag eyebrow-tag-dark">Os números</span>
+          <h2 class="section-title section-title-inverse" id="numbers-title">
+            Um banco pequeno, conferido duas vezes.
+          </h2>
+          <ul class="stat-row">
+            <li class="stat-card">
+              <span class="stat-number">194</span>
+              <span class="mono-link">jogos</span>
+            </li>
+            <li class="stat-card">
+              <span class="stat-number">4</span>
+              <span class="mono-link">torneios em 2025</span>
+            </li>
+            <li class="stat-card">
+              <span class="stat-number">11</span>
+              <span class="mono-link">tabelas</span>
+            </li>
+            <li class="stat-card">
+              <span class="stat-number">2</span>
+              <span class="mono-link">fontes cruzadas por jogo</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band band-canvas" id="dados" aria-labelledby="data-title">
+        <div class="container">
+          <div class="section-intro">
+            <div>
+              <span class="eyebrow-tag">Dados</span>
+              <h2 class="section-title" id="data-title">LTA South 2025, por enquanto.</h2>
+            </div>
+            <div class="section-lead">
+              <p>
+                Em 2025 a liga brasileira fez parte da LTA: Split 1, Split 2, os playoffs do Split 2
+                e o Split 3. Por isso entram também a Isurus Estral e a Leviatán. As outras edições
+                do CBLOL e a temporada 2026 ainda não estão no banco.
+              </p>
+            </div>
+          </div>
+          <div class="data-grid">
+            <div class="data-item">
+              <h3>O que dá para perguntar</h3>
+              <p>
+                Resultados, lados, durações e patches; estatísticas de fim de jogo de time e de
+                jogador; o draft completo, na ordem; abates, objetivos e estruturas com o minuto;
+                ouro, XP e CS minuto a minuto; compras de itens.
+              </p>
+            </div>
+            <div class="data-item">
+              <h3>Como foi conferido</h3>
+              <p>
+                Cada jogo cruza o placar do Leaguepedia com o JSON da partida da Riot, e a timeline
+                com os totais do jogo. Os números batem com o gol.gg nos quatro torneios.
+              </p>
+            </div>
+            <div class="data-item">
+              <h3>Limites</h3>
+              <p>
+                5 perguntas por minuto por pessoa e um teto diário para todos. O servidor gratuito
+                dorme quando ninguém usa e leva cerca de 1 minuto para acordar.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="wordmark wordmark-inverse">cblolz</span>
+          <p class="caption">Analista de bolso do CBLOL. Projeto de fã, sem fins lucrativos.</p>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-heading">Créditos</h2>
+          <p class="caption">
+            Dados derivados do
+            <a href="https://lol.fandom.com" rel="noopener">Leaguepedia</a>, sob a licença
+            <a
+              href="https://creativecommons.org/licenses/by-sa/3.0/deed.pt-br"
+              rel="noopener license"
+              >CC BY-SA 3.0</a
+            >, com crédito aos seus editores. Nomes de campeões e itens vêm do Data Dragon da Riot
+            Games. Código sob licença MIT.
+          </p>
+        </div>
+        <div class="footer-col footer-legal">
+          <h2 class="footer-heading">Aviso legal</h2>
+          <p class="caption" lang="en">
+            cblolz isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
+            Games or anyone officially involved in producing or managing Riot Games properties. Riot
+            Games, and all associated properties are trademarks or registered trademarks of Riot
+            Games, Inc.
+          </p>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

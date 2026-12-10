@@ -6,16 +6,28 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.Ordered;
+import org.springframework.web.filter.CorsFilter;
 
-/** The public API of the web app: rate limit and body size limit for {@code /api/*}. */
+/** The public API of the web app: CORS, rate limit and body size limit for {@code /api/*}. */
 @Configuration(proxyBeanMethods = false)
 @Profile("!ingest & !transform")
-@EnableConfigurationProperties(ApiProperties.class)
+@EnableConfigurationProperties({ApiProperties.class, CorsProperties.class})
 class ApiConfiguration {
 
   @Bean
   RateLimiter rateLimiter(ApiProperties properties) {
     return new RateLimiter(properties);
+  }
+
+  /** First of all filters: every answer of the API, refusals included, carries the CORS headers. */
+  @Bean
+  FilterRegistrationBean<CorsFilter> apiCorsFilter(CorsProperties properties, ObjectMapper json) {
+    FilterRegistrationBean<CorsFilter> registration =
+        new FilterRegistrationBean<>(ApiCors.filter(properties, json));
+    registration.addUrlPatterns("/api/*");
+    registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+    return registration;
   }
 
   @Bean

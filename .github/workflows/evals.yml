@@ -7,27 +7,27 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/main/java/com/cblolz/analyst/**"
+      - "api/src/main/java/com/cblolz/analyst/**"
       # The command-line `ask` runner does not change the answers.
-      - "!src/main/java/com/cblolz/analyst/AskConfiguration.java"
-      - "src/main/java/com/cblolz/query/**"
+      - "!api/src/main/java/com/cblolz/analyst/AskConfiguration.java"
+      - "api/src/main/java/com/cblolz/query/**"
       # Process plumbing and logging (worker process, protocol, executor slots, credentials) cannot
       # change an answer. What decides them stays in: validator, engine, database, schema, results
       # and the error messages the model reads. A new file in query/ triggers the evals by default.
-      - "!src/main/java/com/cblolz/query/WorkerProcess.java"
-      - "!src/main/java/com/cblolz/query/QueryWorker.java"
-      - "!src/main/java/com/cblolz/query/WorkerProtocol.java"
-      - "!src/main/java/com/cblolz/query/SafeQueryExecutor.java"
-      - "!src/main/java/com/cblolz/query/ProcessCredentials.java"
-      - "!src/main/java/com/cblolz/query/ProcessEnvironment.java"
-      - "!src/main/java/com/cblolz/query/QueryConfiguration.java"
-      - "src/main/java/com/cblolz/transform/**"
-      - "src/main/java/com/cblolz/eval/**"
-      - "src/main/resources/db/**"
-      - "src/main/resources/application.yml"
-      - "src/main/resources/application-eval.yml"
-      - "src/main/resources/application-transform.yml"
-      - "evals/dataset.yaml"
+      - "!api/src/main/java/com/cblolz/query/WorkerProcess.java"
+      - "!api/src/main/java/com/cblolz/query/QueryWorker.java"
+      - "!api/src/main/java/com/cblolz/query/WorkerProtocol.java"
+      - "!api/src/main/java/com/cblolz/query/SafeQueryExecutor.java"
+      - "!api/src/main/java/com/cblolz/query/ProcessCredentials.java"
+      - "!api/src/main/java/com/cblolz/query/ProcessEnvironment.java"
+      - "!api/src/main/java/com/cblolz/query/QueryConfiguration.java"
+      - "api/src/main/java/com/cblolz/transform/**"
+      - "api/src/main/java/com/cblolz/eval/**"
+      - "api/src/main/resources/db/**"
+      - "api/src/main/resources/application.yml"
+      - "api/src/main/resources/application-eval.yml"
+      - "api/src/main/resources/application-transform.yml"
+      - "api/evals/dataset.yaml"
       - ".github/workflows/evals.yml"
   workflow_dispatch:
     inputs:
@@ -68,6 +68,9 @@ jobs:
     timeout-minutes: 30
     # Holds the EMPIRIOLABS_API_KEY secret.
     environment: evals
+    defaults:
+      run:
+        working-directory: api
     steps:
       - uses: actions/checkout@v7
 
@@ -76,6 +79,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: api/pom.xml
 
       # Tests and gates run in the CI workflow; here only the jar is needed.
       - name: Build the jar
@@ -129,5 +133,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: eval-report
-          path: evals/report/
+          path: api/evals/report/
           if-no-files-found: ignore

@@ -2,13 +2,18 @@
 
 cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("quem teve mais first bloods no split 2 de 2025?"), um LLM gera SQL, o SQL roda num DuckDB somente leitura e a API (`POST /api/ask`) devolve `{answer, sql, assumptions, data}`.
 
+**Repositório em duas pastas** (desde 2026-12-10, pedido do usuário): `api/` é o backend (Java, Maven, Dockerfile, scripts, evals, dados) e vai para o Render com Root Directory `api`; `web/` é o front-end (Vite + TypeScript) e vai para o Netlify (`netlify.toml` na raiz, base `web`). Na raiz ficam só este arquivo, README, LICENSE, `netlify.toml`, `.github/` e `.claude/`. **Todo comando do backend roda de dentro de `api/`** (`cd api`): os caminhos desta página (`scripts/`, `src/`, `data/`, `raw/`, `dist/`, `evals/`, `security/`, `.env`) são relativos a ela.
+
 ## Stack (versões fixas)
 
 - Java 21 (`--release 21`; CI em Temurin 21), Maven Wrapper 3.3.4 → Maven 3.10.2 (SHA-256 fixado)
 - Spring Boot 3.5.16, Spring AI 1.1.8 (só `spring-ai-openai`, sem o starter: o app monta o cliente e sobe sem chave), duckdb_jdbc 2.0.1.0
 - Deploy: Render (Docker, 512 MB de RAM, 0,1 CPU no plano free): o app tem que ser leve
+- Front-end: Node 24, Vite 8.4.2, TypeScript 7.0.2 (strict), Vitest 5.1.2 + happy-dom 21.0.4, Prettier 3.10.2, fontes do `@fontsource-variable` 5.3.1 (Inter Tight, Inter, JetBrains Mono). Sem framework: DOM direto, ~12 KB de JS. Versões exatas no `package.json` (`--save-exact`) e `package-lock.json`. Deploy: Netlify (site estático, de graça)
 
 ## Comandos
+
+Backend (de dentro de `api/`):
 
 - `./mvnw verify`: build com todos os quality gates (é o que o CI roda). `-Dcoverage.minLines=0.8` muda o mínimo de cobertura.
 - `./mvnw spotless:apply`: formata o código (google-java-format).
@@ -25,6 +30,12 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=eval -Dspring-boot.run.arguments="--eval.models=qwen3-7-flash,gemma-4-26b-a4b --eval.repeat=2"`: roda os evals com LLM real (gasta crédito, até `--eval.budget-usd`, padrão US$ 0,10 por run) e grava `evals/report/<data-hora>/report.{md,json}` (fora do git). Filtros: `--eval.subsets=teste`, `--eval.categories=armadilha`, `--eval.ids=a,b`. `--eval.min-accuracy=0.8` faz o comando falhar abaixo disso. Imprime uma linha `EVAL_SUMMARY` por modelo. Sempre sem raciocínio.
 - Testes ao vivo (desligados no build normal): `./mvnw verify -D<flag>=true -Dit.test=<IT> -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`, com `llm.live` + `AnalystLiveIT` (confere a chave sem gastar e faz uma pergunta) ou `leaguepedia.live` + `LeaguepediaLiveIT` / `IngestQueriesLiveIT`.
 
+Front-end (de dentro de `web/`, depois de `npm ci`):
+
+- `npm run dev`: servidor do Vite em `localhost:5173`, que repassa `/api` para `localhost:8080` (o app local; `CBLOLZ_DEV_API` troca o endereço). Mesma origem, sem CORS. Para testar sem gastar crédito: `python3 -I scripts/fake-llm.py 18089` e `LLM_BASE_URL=http://localhost:18089 LLM_API_KEY=x java -jar target/cblolz-*.jar` em `api/` (o LLM falso devolve a pergunta como SQL: pergunte em SQL).
+- `npm run verify`: Prettier (`--check`), `tsc --noEmit`, Vitest e o build de produção (`dist/`). É o que o CI (job `web`) e o Netlify rodam.
+- `npm run format`: formata com o Prettier.
+
 ## Convenções
 
 - **Idioma**: Java em inglês. Banco com nomes e valores de categoria em inglês (`side` = 'blue'/'red', `role` = 'support', `league` = 'LTA South') e COMMENTs em português, que traduzem os termos das perguntas ('suporte' = 'support'). API em inglês (URL e campos JSON); o conteúdo de `answer`, `assumptions` e `message` em português. Prompts, docs, dataset de evals e este arquivo em português.
@@ -32,14 +43,16 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 - **Testes**: `*Test`/`*Tests` são unitários (Surefire); `*IT` são de integração (Failsafe). Nenhum teste acessa a rede: Leaguepedia e LLM são simulados com fixtures.
 - **Segredos**: nunca no código; só por variável de ambiente ou pelo `.env` na raiz (fora do git, importado via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`; senhas nunca vão para o log.
 - **Pacote base**: `com.cblolz`.
+- **Front-end**: TypeScript em inglês; textos da página em português (`lang="pt-BR"`). Tudo o que vem da API (resposta, SQL, suposições, linhas, mensagens de erro) foi escrito por um LLM e entra na página **só como texto** (`textContent`, nunca `innerHTML`); `render.test.ts` confere com HTML malicioso. Nada de script ou estilo inline (a CSP do `netlify.toml` não deixa).
+- **Design**: seguir `web/DESIGN.md` (o design "docker" do getdesign.md) em todo trabalho de interface: layout, cores, tipografia, espaçamento e componentes. Usar os tokens de `web/src/styles/tokens.css` (`var(--...)`), sem hex, px de tipografia ou fonte soltos. As fontes GT (pagas) viram Inter Tight, Inter e JetBrains Mono, como o próprio DESIGN.md sugere, hospedadas no site (nenhuma requisição a terceiros). Antes de terminar um trabalho de interface, conferir contra o DESIGN.md.
 
-## Quality gates (todos em `./mvnw verify`, exceto o gitleaks, a imagem Docker e os evals)
+## Quality gates (backend em `./mvnw verify`, front-end em `npm run verify`, exceto o gitleaks, a imagem Docker e os evals)
 
-Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -Werror`; testes unitários e de integração; cobertura de linhas ≥ `coverage.minLines` (padrão 0.70, JaCoCo, sem `CblolzApplication`); enforcer (Java ≥ 21, Maven ≥ 3.9); COMMENT em toda tabela, view e coluna (`SchemaCommentsTest`); gitleaks em todo o histórico (job `secrets` no CI); imagem Docker e `scripts/docker-check.sh` (job `docker` no CI, com o cru do Release `DATA_TAG` baixado pelo `gh`); acurácia mínima dos evals com LLM real (workflow `Evals`, ver "Evals no CI"). O Mockito roda como `-javaagent` estático (`test.argLine` no pom).
+Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -Werror`; testes unitários e de integração; cobertura de linhas ≥ `coverage.minLines` (padrão 0.70, JaCoCo, sem `CblolzApplication`); enforcer (Java ≥ 21, Maven ≥ 3.9); COMMENT em toda tabela, view e coluna (`SchemaCommentsTest`); gitleaks em todo o histórico (job `secrets` no CI); imagem Docker e `scripts/docker-check.sh` (job `docker` no CI, com o cru do Release `DATA_TAG` baixado pelo `gh`); acurácia mínima dos evals com LLM real (workflow `Evals`, ver "Evals no CI"). O Mockito roda como `-javaagent` estático (`test.argLine` no pom). Front-end (job `web` no CI): Prettier, `tsc` estrito (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Vitest e o build.
 
 ## Fluxo de trabalho
 
-- Uma etapa por vez; cada uma termina com `./mvnw verify` passando e um commit.
+- Uma etapa por vez; cada uma termina com `./mvnw verify` (em `api/`) e, se mexeu no front, `npm run verify` (em `web/`) passando, e um commit.
 - Na dúvida, perguntar em vez de assumir. Consultar antes de instalar algo ou mudar o plano.
 - Registrar aqui novas convenções e decisões conforme o projeto avança.
 
@@ -122,7 +135,7 @@ Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -
 
 ### Evals no CI (`.github/workflows/evals.yml`)
 
-- Roda **só quando muda algo que afeta a acurácia** e chega na `main`: `analyst` (menos o `AskConfiguration`), `query` (menos o encanamento do processo: `WorkerProcess`, `QueryWorker`, `WorkerProtocol`, `SafeQueryExecutor`, `ProcessCredentials`, `ProcessEnvironment`, `QueryConfiguration`; arquivo novo em `query/` entra por padrão), `transform`, `eval`, `db/schema.sql`, `application.yml` (inteiro: mudar só o bloco `api` também dispara), `application-eval.yml`, `application-transform.yml`, `evals/dataset.yaml` e o próprio workflow. Ou à mão (Actions → Evals → Run workflow, com modelos, repetições e mínimo). Nunca em PR. O `pom.xml` fica de fora: depois de trocar a versão do Spring AI ou do DuckDB, rodar à mão.
+- Roda **só quando muda algo que afeta a acurácia** e chega na `main`: `analyst` (menos o `AskConfiguration`), `query` (menos o encanamento do processo: `WorkerProcess`, `QueryWorker`, `WorkerProtocol`, `SafeQueryExecutor`, `ProcessCredentials`, `ProcessEnvironment`, `QueryConfiguration`; arquivo novo em `query/` entra por padrão), `transform`, `eval`, `db/schema.sql`, `application.yml` (inteiro: mudar só o bloco `api` também dispara), `application-eval.yml`, `application-transform.yml`, `evals/dataset.yaml` e o próprio workflow (todos sob `api/`; o `web/` nunca dispara os evals). Ou à mão (Actions → Evals → Run workflow, com modelos, repetições e mínimo). Nunca em PR. O `pom.xml` fica de fora: depois de trocar a versão do Spring AI ou do DuckDB, rodar à mão.
 - Gera o banco do zero com a transformação do próprio commit, a partir do cru do Release `DATA_TAG` (`data-lta-south-2025-v2`): os dados e os COMMENTs do prompt sempre batem com o código medido. Ao publicar um Release novo, atualizar `DATA_TAG` aqui, no job `docker` do `ci.yml` e `DATA_TAG`/`DATA_SHA256` no `Dockerfile`.
 - Padrão (desde 2026-12-10, pedido do usuário para gastar menos tempo e dinheiro): modelo do app, `repeat=1`, **sem redigir as respostas** (`eval.write-answers=false`: a acurácia julga o SQL e as linhas, não o texto; só "cita o resultado" deixa de ser medido, e os itens `bloqueio` continuam redigidos, porque o texto deles é conferido), `min-accuracy=0.65` e 2 s entre chamadas, para deixar parte do limite de 50 req/min da conta para o app no ar. São ~30 chamadas ao LLM: cerca de 1 min no passo dos evals, em vez de ~190 s, e um quarto do custo (antes, `repeat=2` com as respostas: ~95 chamadas, ~US$ 0,01). Com 25 itens e uma repetição, o ruído é de ~8 pontos: com o 0,7 de antes, um run normal (82%) falharia ~6% das vezes; com 0,65, ~2%, e uma queda de verdade (para 60%) ainda falha. Para medir com calma, rodar à mão com mais repetições e `write-answers`.
 - Falha se algum modelo ficar abaixo do mínimo, passar de 10% de `ERROR` ou se o run **parar antes do fim** (orçamento, crédito ou chave): com `eval.min-accuracy`, run parcial nunca passa.
@@ -175,6 +188,7 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 | JSON malformado, corpo que não é JSON | 400 / 415 | `INVALID_REQUEST` |
 | Pergunta vazia ou longa demais | 400 | `INVALID_QUESTION` |
 | Corpo acima de 4 KB | 413 | `PAYLOAD_TOO_LARGE` |
+| Origem (`Origin`) fora de `api.cors.allowed-origins` | 403 | `ORIGIN_NOT_ALLOWED` |
 | Limite do IP, backoff do IP depois de uma consulta pesada, ou o IP já tem uma pergunta rodando | 429 + Retry-After | `RATE_LIMITED` |
 | Teto diário do LLM | 429 + Retry-After | `DAILY_LIMIT` |
 | Sem SQL válido depois de 3 tentativas | 422 | `NO_VALID_SQL` |
@@ -188,7 +202,7 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 - **IP do cliente** (`API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last` (as primeiras entradas podem ser forjadas). Nos logs, só um HMAC-SHA256 curto com chave aleatória por execução (LGPD).
 - `GET /api/status` (`StatusController`): `{"status": "ready" | "starting" | "unavailable"}`, sempre 200 e `Cache-Control: no-store`, para o front saber se uma pergunta seria respondida agora (servidor acordando, worker sendo trocado ou que não subiu). Lê o estado do worker (`SafeQueryExecutor.workerState()`) sem subir nenhum: um worker morto já é trocado em segundo plano (`starting`), e um que falhou ao subir fica `unavailable` até a próxima pergunta tentar de novo (no máximo uma vez a cada 10 s). Fica fora do rate limit das perguntas (é barato e não tem efeito) e não diz mais nada do servidor. Separado do `/actuator/health`, que responde assim que o app sobe, com ou sem worker, e é o que o Render confere.
 - Fora de `/api/ask` e `/api/status`, só `/actuator/health` (o check do Render), sem o índice `/actuator` (`management.endpoints.web.discovery.enabled=false`, RT-013). `/error` (para onde o servidor manda erros que não chegaram a um controller) responde no formato `{error, message}` (`ApiErrorController`, RT-012); chamado direto, é 404 `NOT_FOUND`.
-- Sem CORS por enquanto: o front-end vai para o Netlify (etapa 13.1), e o CORS entra na etapa 13, liberando só a origem do site.
+- **CORS** (`ApiCors`, `CorsProperties`, 2026-12-10): um filtro de servlet em `/api/*`, antes de todos os outros, então toda resposta da API (413, 404 e 405 inclusive) leva os cabeçalhos. Só as origens de `api.cors.allowed-origins` (`API_CORS_ORIGINS`, separadas por vírgula; padrão `https://cblolz.netlify.app`; quando o site tiver domínio próprio, por exemplo `cblolz.com`, acrescentar no Render: `API_CORS_ORIGINS=https://cblolz.netlify.app,https://cblolz.com`), cada uma exata (`https://host`, ou `http://localhost:porta`; `*`, caminho ou `http` público fazem o app não subir). GET e POST, só o cabeçalho `Content-Type`, sem credenciais, `Retry-After` exposto (o site espera o que a API pede), preflight guardado por 1 h. Uma requisição de outra origem (os deploy previews do Netlify inclusive) leva 403 `ORIGIN_NOT_ALLOWED` sem chegar aos controllers: outro site não gasta o teto diário pelo navegador dos visitantes. Sem `Origin` (curl, mesma origem), passa como antes.
 
 ## Provedor de LLM: EmpirioLabs AI
 
@@ -221,7 +235,9 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - **Conferido no Render (2026-12-10)**: o IP do cliente com `x-forwarded-for-last` é o real. Com perguntas vazias (contam no limite e param na validação, sem LLM: teste de graça), o 6º pedido seguido dá 429, e mandar `X-Forwarded-For: 1.2.3.4` ou uma lista forjada continua dando 429; outro IP (4G) passa normal. Cuidado ao repetir o teste: o limite por minuto volta aos poucos (1 pergunta a cada 12 s), então tudo tem que rodar em poucos segundos, senão um 200 não prova nada. **Cold start do free: ~40 s** (`time curl …/actuator/health` depois de 15 min parado).
 - **Memória no Render (2026-12-10)**: a aba Metrics (o detalhe é só para quem paga) mostra a média de uso de memória do container: pico de 40,94% de 512 MB (~210 MB), parecido com os ~195 MB medidos localmente com tudo parado.
 - **AppCDS e biblioteca já extraída (2026-12-10)**: a JVM mapeia, ao subir, as classes que o app e o worker carregaram no build (`/app/cds/app.jsa` e `worker.jsa`), e o worker carrega o DuckDB de `/app/native` em vez de descomprimir 71 MB em `/tmp` a cada subida. Medido com `--cpus 0.1` (2 runs de cada imagem): app de ~26,6 s para ~19,8 s, worker (o primeiro e cada troca) de ~14 s para ~6,2 s, `docker run` até o worker pronto de ~46 s para ~29 s; memória parada igual (container ~176 MB). Um arquivo de classes que não bate com a JVM ou os jars é ignorado sem erro: o app loga `cds=` no `Process environment:` e o worker, `cds` na linha `ready`, a partir do próprio `/proc/self/maps` (o root do container não lê o `maps` deles), e o `docker-check.sh` confere os dois.
-- **Front-end no Netlify, de graça** (decisão do usuário, 2026-12-10): o Render fica só com a API, sem servir página nenhuma (ver etapa 13.1).
+- **Front-end no Netlify, de graça** (decisão do usuário, 2026-12-10): o Render fica só com a API, sem servir página nenhuma (ver etapa 13).
+- **Render com Root Directory `api`** (desde a divisão em `api/` + `web/`, 2026-12-10): o Dockerfile e o contexto do build são os de `api/`, e só mudanças em `api/` disparam deploy automático.
+- **Netlify** (`netlify.toml` na raiz): base `web`, `npm run verify` (os mesmos gates do CI) e publica `web/dist`. `VITE_API_URL` diz para onde o site manda as perguntas (`https://cblolz.onrender.com`). Cabeçalhos: CSP estrita (só arquivos do próprio site; `connect-src` só ele e a API), `Referrer-Policy: no-referrer`, `nosniff`, sem frames, e cache eterno em `/assets/*` (nomes com hash). Se a API mudar de endereço, mudar no `VITE_API_URL` **e** na CSP.
 - **Plano: free por enquanto** (decisão do usuário, 2026-12-10); os US$ 7/mês (512 MB, 0,5 CPU, não dorme) quando o site estiver no ar e com uso. Front-end na etapa 13.
 
 ## Roadmap
@@ -242,10 +258,10 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 11. ✅ Dockerfile multi-stage + teste com `docker run -m 512m` + chave fora do alcance do worker (fecha a lacuna do `/proc/<app>/environ`; sem usuário próprio, que o Render não permite)
 12. ✅ Deploy no Render, só a API: memória, AppCDS, plano free e `GET /api/status` (o front sabe se o worker está pronto, sem mexer no health check do Render, que é `/actuator/health`)
 13. Front-end
-    - 13.1 Decidir a stack e onde hospedar. **Onde: decidido (2026-12-10), site estático à parte no Netlify, de graça por enquanto**, para tirar carga do Render (0,1 CPU no free): o Render só serve a API, e as páginas, os scripts e o cold start do site não passam por ele. Consequência: a API precisa de CORS liberando só a origem do Netlify (nada de `*`), e o front chama `https://cblolz.onrender.com` direto. Falta escolher a stack
-    - 13.2 Tela de pergunta e resposta: texto, tabela com os dados, SQL e suposições recolhíveis, perguntas de exemplo
-    - 13.3 Espera e erros: servidor acordando (cold start), 429 com Retry-After, 503, 504; créditos (CC BY-SA 3.0 e aviso da Riot)
-    - 13.4 (Opcional) Feedback certo/errado na resposta, que vira candidato a item de eval
+    - 13.1 ✅ Stack e hospedagem (decisões do usuário, 2026-12-10): site estático à parte no Netlify, de graça, para tirar carga do Render (0,1 CPU no free); Vite + TypeScript, sem framework; repositório dividido em `api/` + `web/`; fontes hospedadas no próprio site; CORS só para `cblolz.netlify.app` (e `cblolz.com` no futuro, pela variável)
+    - 13.2 ✅ Tela de pergunta e resposta: texto, tabela com os dados, SQL e suposições recolhíveis, perguntas de exemplo, link com `?q=` (preenche, nunca pergunta sozinho: cada pergunta gasta o teto)
+    - 13.3 ✅ Espera e erros: `GET /api/status` no canto (`Conectando`, `Pronto`, `Acordando`, `Sem conexão`, `Indisponível`); uma pergunta com o servidor dormindo espera ele acordar (até 2 min) antes de ir; com o worker `unavailable`, vai mesmo assim (é a pergunta que faz ele tentar de novo); 429/503 desabilitam o botão pelo `Retry-After`; 504 e erros de rede com mensagem própria; créditos (CC BY-SA 3.0 e aviso da Riot) no rodapé
+    - 13.4 (Opcional, não feito) Feedback certo/errado na resposta, que vira candidato a item de eval: precisa de onde guardar (o app não tem banco gravável)
 14. Todos os CBLOLs (ver "Escopo dos dados")
     - 14.1 Levantamento no Leaguepedia: torneios do CBLOL por ano, cobertura do JSON da Riot e da timeline, formato do draft e das funções; decidir o que fazer com jogos sem JSON ou sem timeline
     - 14.2 Desamarrar o código de 2025 e da LTA South: caminho de `raw/`, tag do Release, consultas da ingestão, `transform.organizations`, `transform.stages`, COMMENTs e regras do prompt

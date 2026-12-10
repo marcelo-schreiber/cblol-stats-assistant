@@ -132,6 +132,47 @@ class AskApiIT {
     assertThat(ask("6.6.6.6, 10.0.0.3", "Oi?").statusCode()).isEqualTo(429);
   }
 
+  private HttpResponse<String> fromOrigin(String origin, String path, String body)
+      throws Exception {
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Origin", origin)
+            .header("X-Forwarded-For", "10.0.0.9");
+    if (body == null) {
+      request.GET();
+    } else {
+      request
+          .header("Content-Type", "application/json")
+          .POST(HttpRequest.BodyPublishers.ofString(body));
+    }
+    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void theSiteReadsEveryAnswerOfTheApiAndOtherSitesNone() throws Exception {
+    String site = "https://cblolz.netlify.app";
+    HttpResponse<String> status = fromOrigin(site, "/api/status", null);
+    HttpResponse<String> tooLarge =
+        fromOrigin(site, "/api/ask", "{\"question\": \"" + "x".repeat(5000) + "\"}");
+    HttpResponse<String> missing = fromOrigin(site, "/api/nothing", null);
+
+    assertThat(status.statusCode()).isEqualTo(200);
+    assertThat(tooLarge.statusCode()).isEqualTo(413);
+    assertThat(missing.statusCode()).isEqualTo(404);
+    for (HttpResponse<String> response : java.util.List.of(status, tooLarge, missing)) {
+      assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).hasValue(site);
+    }
+
+    int before = LLM.requests().size();
+    HttpResponse<String> evil =
+        fromOrigin("https://evil.example", "/api/ask", "{\"question\": \"Quantos jogos?\"}");
+
+    assertThat(evil.statusCode()).isEqualTo(403);
+    assertThat(json(evil).path("error").asText()).isEqualTo("ORIGIN_NOT_ALLOWED");
+    assertThat(evil.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
+    assertThat(LLM.requests()).hasSize(before);
+  }
+
   @Test
   void anLlmWithoutCreditIsUnavailable() throws Exception {
     LLM.thenStatus(402);

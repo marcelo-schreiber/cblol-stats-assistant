@@ -8,9 +8,11 @@ POST /api/ask  {"question": "Quem teve mais first bloods no split 2 de 2025?"}
 → {"answer": "Disamis, com 7 first bloods em 27 jogos.", "sql": "SELECT ...", "assumptions": [...], "data": [...]}
 ```
 
-> **Estado atual:** os dados estão prontos e conferidos, e o SQL gerado já roda num processo
-> isolado e somente leitura (etapas 0 a 6.5). O endpoint `/api/ask` ainda está em construção
-> (etapas 7 e 8).
+O repositório tem duas partes:
+
+- [`api/`](api/): o backend (Java 21, Spring Boot, DuckDB), com a ingestão, a transformação, os
+  evals e a imagem Docker que roda no Render (`https://cblolz.onrender.com`);
+- [`web/`](web/): o site (Vite + TypeScript, sem framework), publicado no Netlify, que chama a API.
 
 ## Os dados
 
@@ -43,14 +45,17 @@ Os dados ficam nos [Releases](../../releases) do repositório, não no git:
 - `SHA256SUMS`.
 
 ```bash
+cd api
 scripts/fetch-data.sh data-lta-south-2025-v1   # baixa, confere o SHA-256 e extrai em raw/ e data/
 ```
 
 ## Rodar
 
-Requisitos: Java 21. Para os scripts de dados: `bash`, `curl` e `zstd`.
+Requisitos: Java 21. Para os scripts de dados: `bash`, `curl` e `zstd`. Os comandos do backend
+rodam de dentro de `api/`.
 
 ```bash
+cd api
 ./mvnw verify                                                # testes e quality gates
 scripts/fetch-data.sh data-lta-south-2025-v1                 # dados do Release
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=transform  # gera data/cblolz.duckdb a partir de raw/
@@ -61,6 +66,20 @@ Para baixar tudo de novo do Leaguepedia em vez de usar o Release, crie uma
 (`LEAGUEPEDIA_BOT_USER=Usuario@Bot` e `LEAGUEPEDIA_BOT_PASSWORD=...`), depois rode
 `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest` (5 a 10 minutos, respeitando o limite
 de requisições da API).
+
+### O site
+
+Requisitos: Node 24.
+
+```bash
+cd web
+npm ci
+npm run dev      # localhost:5173, repassando /api para o backend em localhost:8080
+npm run verify   # Prettier, tsc, testes e o build de produção (o que o CI e o Netlify rodam)
+```
+
+O visual segue o [`web/DESIGN.md`](web/DESIGN.md) (análise do getdesign.md), com Inter Tight, Inter e
+JetBrains Mono (licença OFL) servidas pelo próprio site.
 
 ## Stack
 

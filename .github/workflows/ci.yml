@@ -16,6 +16,9 @@ jobs:
   build:
     name: Build, tests and quality gates
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
     steps:
       - uses: actions/checkout@v7
 
@@ -24,6 +27,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: api/pom.xml
 
       # Gates: enforcer, -Werror, unit + integration tests, Spotless, JaCoCo line coverage.
       - name: Verify
@@ -34,12 +38,15 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: jacoco-report
-          path: target/site/jacoco/
+          path: api/target/site/jacoco/
           if-no-files-found: ignore
 
   docker:
     name: Docker image and isolation checks
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
     env:
       # Same raw snapshot as the Dockerfile (DATA_TAG there); bump both with a new Release.
       DATA_TAG: data-lta-south-2025-v2
@@ -60,6 +67,28 @@ jobs:
       # replacement, API and memory under 512 MB.
       - name: Check the image
         run: scripts/docker-check.sh cblolz:ci
+
+  web:
+    name: Front-end (format, types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # Prettier, tsc (strict), Vitest and the production build: what Netlify runs too.
+      - name: Verify
+        run: npm run verify
 
   secrets:
     name: Secret scan (gitleaks)

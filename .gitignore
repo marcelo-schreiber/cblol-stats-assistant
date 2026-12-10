@@ -10,7 +10,7 @@ raw/
 *.duckdb.building*
 
 # Eval reports are CI artifacts
-evals/report*
+api/evals/report*
 
 # Secrets
 .env
@@ -30,3 +30,6 @@ dist/
 EMPIRO-LABS-DOCS.md
 modelos.json
 security/
+
+# Front-end (web/)
+node_modules/

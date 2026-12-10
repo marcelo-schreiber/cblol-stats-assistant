@@ -1,0 +1,29 @@
+{
+  "name": "cblolz-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "verify": "prettier --check . && tsc --noEmit && vitest run && vite build"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/inter-tight": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1"
+  }
+}

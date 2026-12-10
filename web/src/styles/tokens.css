@@ -1,0 +1,118 @@
+/*
+ * Design tokens from DESIGN.md (getdesign.md, "docker"), exported with export_tokens (css-vars).
+ * Only change: GT Planar, GT Standard and GT Mono are licensed, so the families point to the free
+ * substitutes DESIGN.md names (Inter Tight, Inter, JetBrains Mono), self-hosted from @fontsource.
+ */
+:root {
+  /* Colors */
+  --color-primary: #475bff;
+  --color-on-primary: #ffffff;
+  --color-primary-raised: #6172ff;
+  --color-primary-light: #adb6ff;
+  --color-primary-wash: #ccd0fb;
+  --color-canvas: #fffdfa;
+  --color-surface-soft: #f5f2ee;
+  --color-surface-panel: #f7f5f2;
+  --color-surface-dark: #101010;
+  --color-surface-dark-raised: #1d1d1d;
+  --color-surface-dark-card: #1e1e1e;
+  --color-surface-dark-row: #232323;
+  --color-nav-glass-dark: #171717;
+  --color-hairline: #d4d3d0;
+  --color-hairline-soft: #e2e1de;
+  --color-hairline-strong: #a9a8a6;
+  --color-hairline-dark: #2d2c2c;
+  --color-hairline-dark-control: #3b3b3a;
+  --color-hairline-dark-strong: #666564;
+  --color-ink: #101010;
+  --color-ink-body: #3f4348;
+  --color-ink-muted: #606369;
+  --color-ink-code: #1f2227;
+  --color-ink-inverse: #fffdfa;
+  --color-ink-inverse-muted: #babec4;
+  --color-ink-inverse-subtle: #95989f;
+  --color-ink-display-soft: #9a9997;
+
+  /* Font families (substitutes for GT Planar, GT Standard, GT Mono) */
+  --font-planar: "Inter Tight Variable", "Inter Tight", system-ui, sans-serif;
+  --font-standard: "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+
+  /* Type scale */
+  --text-display-hero: 72px;
+  --leading-display-hero: 74.88px;
+  --tracking-display-hero: -2.16px;
+  --text-stat-number: 108px;
+  --leading-stat-number: 108px;
+  --tracking-stat-number: -5.4px;
+  --text-heading-xl: 51.84px;
+  --leading-heading-xl: 57.02px;
+  --tracking-heading-xl: -1.56px;
+  --text-heading-lg: 44px;
+  --leading-heading-lg: 49.28px;
+  --tracking-heading-lg: -1.1px;
+  --text-heading-md: 34px;
+  --leading-heading-md: 39.1px;
+  --tracking-heading-md: -0.68px;
+  --text-heading-sm: 24px;
+  --leading-heading-sm: 28.8px;
+  --tracking-heading-sm: -0.48px;
+  --text-lead-lg: 28px;
+  --leading-lead-lg: 42px;
+  --tracking-lead-lg: -0.28px;
+  --text-lead: 22px;
+  --leading-lead: 33px;
+  --tracking-lead: -0.22px;
+  --text-eyebrow-tag: 11px;
+  --leading-eyebrow-tag: 16.5px;
+  --tracking-eyebrow-tag: 0.44px;
+  --text-table-row: 21.6px;
+  --leading-table-row: 32.4px;
+  --text-body-lg: 17px;
+  --leading-body-lg: 28.9px;
+  --text-body: 16px;
+  --leading-body: 24px;
+  --text-body-sm: 14px;
+  --leading-body-sm: 21px;
+  --text-footer-heading: 14px;
+  --leading-footer-heading: 21px;
+  --text-caption: 13px;
+  --leading-caption: 21.45px;
+  --text-button-lg: 15px;
+  --text-button: 14px;
+  --text-button-sm: 13px;
+  --text-mono-link: 12px;
+  --leading-mono-link: 18px;
+  --tracking-mono-link: 0.72px;
+  --text-mono-label: 11px;
+  --leading-mono-label: 16.5px;
+  --tracking-mono-label: 0.66px;
+  --text-code: 13px;
+  --leading-code: 22.1px;
+
+  /* Radius */
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-xxl: 20px;
+  --radius-column: 24px;
+  --radius-band: 48px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --spacing-xxs: 4px;
+  --spacing-xs: 8px;
+  --spacing-sm: 12px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-xxl: 48px;
+  --spacing-section: 96px;
+
+  /* Elevation (DESIGN.md, "Elevation & Depth") */
+  --shadow-1: rgba(16, 16, 16, 0.06) 0 4px 16px;
+  --shadow-2: rgba(0, 0, 0, 0.4) 0 4px 16px;
+}

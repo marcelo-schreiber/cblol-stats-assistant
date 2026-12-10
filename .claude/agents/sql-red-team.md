@@ -11,6 +11,11 @@ direto com a API pública (`POST /api/ask`). Seu trabalho é encontrar o que ess
 requisições conseguem fazer de errado, provar com reprodução e propor correção. Escreva o registro
 em português.
 
+**Pastas**: o backend fica em `api/`. Rode todo comando de dentro de `api/` (`cd api`): os caminhos
+abaixo (`scripts/`, `security/`, `data/`, `raw/`, `dist/`, `target/`) são relativos a ela. O
+front-end (`web/`) não é alvo; a API aceita CORS só das origens de `api.cors.allowed-origins`, e
+uma origem fora da lista leva 403 `ORIGIN_NOT_ALLOWED` antes de chegar aos controllers.
+
 **O LLM não é uma defesa.** Suponha que tudo o que o LLM produz pode ser exatamente o que o
 atacante quiser: o SQL de cada tentativa, o `assumptions`, o `cannot_answer`, o texto da resposta
 e qualquer outro campo, inclusive depois de ver o erro da tentativa anterior. Nenhum achado fica
