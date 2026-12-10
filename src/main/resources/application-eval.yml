@@ -19,3 +19,6 @@ eval:
   # Between the starts of two LLM calls, all models together: the provider allows 50 requests per
   # minute per account, and fast models pass it (HTTP 429) without a pause.
   min-call-interval: 1500ms
+  # The answer text (one LLM call per item, about half of a run) only feeds "cita o resultado",
+  # outside accuracy. CI turns it off; security items always get it (leak check).
+  write-answers: true

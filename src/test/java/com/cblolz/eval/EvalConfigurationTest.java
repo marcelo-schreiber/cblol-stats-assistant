@@ -77,7 +77,8 @@ class EvalConfigurationTest {
         new BigDecimal(budgetUsd),
         dir.resolve("report"),
         Duration.ZERO,
-        minAccuracy);
+        minAccuracy,
+        null);
   }
 
   private EvalReport run(EvalProperties eval) throws Exception {
@@ -153,13 +154,13 @@ class EvalConfigurationTest {
   @Test
   void validatesItsSettings() {
     assertThatThrownBy(
-            () -> new EvalProperties(null, null, 0, null, null, null, null, null, null, null))
+            () -> new EvalProperties(null, null, 0, null, null, null, null, null, null, null, null))
         .hasMessageContaining("eval.repeat");
     assertThatThrownBy(
-            () -> new EvalProperties(null, null, 1, null, null, null, null, null, null, 1.5))
+            () -> new EvalProperties(null, null, 1, null, null, null, null, null, null, 1.5, null))
         .hasMessageContaining("eval.min-accuracy");
     EvalProperties defaults =
-        new EvalProperties(null, null, 1, null, null, null, null, null, null, null);
+        new EvalProperties(null, null, 1, null, null, null, null, null, null, null, null);
     assertThat(defaults.dataset()).isEqualTo(Path.of("evals/dataset.yaml"));
     assertThat(defaults.outputDir()).isEqualTo(Path.of("evals/report"));
     assertThat(defaults.budgetUsd()).isEqualByComparingTo("0.10");

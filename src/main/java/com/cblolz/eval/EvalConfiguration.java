@@ -76,7 +76,8 @@ class EvalConfiguration {
                   budget,
                   json)));
     }
-    EvalReport report = new EvalRunner(executor).run(items, contenders, eval.repeat(), budget);
+    EvalReport report =
+        new EvalRunner(executor).run(items, contenders, eval.repeat(), budget, eval.writeAnswers());
     Path dir = report.write(eval.outputDir(), json);
     out.print(report.console());
     out.println("EVAL_REPORT " + dir.resolve("report.md"));

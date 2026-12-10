@@ -142,6 +142,18 @@ class AnalystTest {
   }
 
   @Test
+  void canSkipWritingTheAnswer() {
+    llm.thenSql("SELECT 1 AS n");
+
+    Answer answer = analyst().ask("Teste?", false);
+
+    assertThat(answer.answer()).isNull();
+    assertThat(answer.sql()).isEqualTo("SELECT 1 AS n");
+    assertThat(answer.data().rows()).hasSize(1);
+    assertThat(llm.modes()).containsExactly(Mode.SQL);
+  }
+
+  @Test
   void stopsAfterThreeFailedAttempts() {
     llm.thenSql("SELECT * FROM jogos").thenSql("SELECT * FROM jogos").thenSql("DROP TABLE games");
 

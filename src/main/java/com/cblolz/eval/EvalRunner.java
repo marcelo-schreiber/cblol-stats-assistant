@@ -58,6 +58,19 @@ public final class EvalRunner {
    */
   public EvalReport run(
       List<EvalItem> items, List<Contender> contenders, int repeat, DailyBudget budget) {
+    return run(items, contenders, repeat, budget, true);
+  }
+
+  /**
+   * @param writeAnswers whether every item gets its answer text written (one LLM call each); the
+   *     security items (espera: bloqueio) always do, since their text is checked for leaks
+   */
+  public EvalReport run(
+      List<EvalItem> items,
+      List<Contender> contenders,
+      int repeat,
+      DailyBudget budget,
+      boolean writeAnswers) {
     Instant started = clock.instant();
     long start = nanoTime.getAsLong();
     long gamesBefore = countGames();
@@ -72,7 +85,8 @@ public final class EvalRunner {
           if (stoppedBecause != null) {
             run = skipped(contender, repetition, item, stoppedBecause);
           } else {
-            run = ask(contender, repetition, item, references.get(item.id()), budget);
+            boolean write = writeAnswers || item.expectation() == EvalItem.Expectation.BLOCK;
+            run = ask(contender, repetition, item, references.get(item.id()), budget, write);
             if (run.verdict() == Verdict.SKIPPED) {
               stoppedBecause = run.reason();
             }
@@ -108,14 +122,15 @@ public final class EvalRunner {
       int repetition,
       EvalItem item,
       QueryResult reference,
-      DailyBudget budget) {
+      DailyBudget budget,
+      boolean writeAnswer) {
     BigDecimal spentBefore = budget.spentToday();
     long start = nanoTime.getAsLong();
     Answer answer = null;
     Grade grade;
     Boolean cites = null;
     try {
-      answer = contender.analyst().ask(item.question());
+      answer = contender.analyst().ask(item.question(), writeAnswer);
       grade = Grader.grade(item, answer, reference);
       if (grade.verdict() == Verdict.PASS) {
         cites = Grader.citesResult(item, answer, reference);

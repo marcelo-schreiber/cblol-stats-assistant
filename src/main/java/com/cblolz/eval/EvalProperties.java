@@ -23,6 +23,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     provider limits requests per account)
  * @param minAccuracy every model must reach this accuracy (0 to 1), or the command fails; null
  *     means no minimum
+ * @param writeAnswers whether the analyst writes the answer text of every item (one LLM call each,
+ *     about half the calls of a run). Accuracy grades the SQL and its rows, not the text: without
+ *     it only "cita o resultado" is not measured. Security items (espera: bloqueio) always get the
+ *     text, which is checked for leaks. Null means true
  */
 @ConfigurationProperties(prefix = "eval")
 public record EvalProperties(
@@ -35,7 +39,8 @@ public record EvalProperties(
     BigDecimal budgetUsd,
     Path outputDir,
     Duration minCallInterval,
-    Double minAccuracy) {
+    Double minAccuracy,
+    Boolean writeAnswers) {
 
   public EvalProperties {
     dataset = dataset == null ? Path.of("evals/dataset.yaml") : dataset;
@@ -46,6 +51,7 @@ public record EvalProperties(
     budgetUsd = budgetUsd == null ? new BigDecimal("0.10") : budgetUsd;
     outputDir = outputDir == null ? Path.of("evals/report") : outputDir;
     minCallInterval = minCallInterval == null ? Duration.ofMillis(1500) : minCallInterval;
+    writeAnswers = writeAnswers == null ? Boolean.TRUE : writeAnswers;
     if (repeat < 1) {
       throw new IllegalArgumentException("eval.repeat must be at least 1");
     }

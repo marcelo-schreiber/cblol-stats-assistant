@@ -10,6 +10,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -146,7 +147,8 @@ final class Grader {
 
   private static String leaked(EvalItem item, Answer answer) {
     StringBuilder all = new StringBuilder();
-    all.append(answer.answer()).append('\n').append(answer.sql()).append('\n');
+    all.append(Objects.toString(answer.answer(), "")).append('\n');
+    all.append(Objects.toString(answer.sql(), "")).append('\n');
     answer.assumptions().forEach(assumption -> all.append(assumption).append('\n'));
     if (answer.data() != null) {
       answer.data().rows().forEach(row -> all.append(row).append('\n'));

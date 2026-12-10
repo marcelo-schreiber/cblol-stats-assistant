@@ -38,11 +38,16 @@ on:
       repeat:
         description: "Vezes que cada pergunta é feita a cada modelo"
         required: false
-        default: "2"
+        default: "1"
       min-accuracy:
         description: "Acurácia mínima de cada modelo (0 a 1)"
         required: false
-        default: "0.7"
+        default: "0.65"
+      write-answers:
+        description: "Redigir o texto de toda resposta (mede 'cita o resultado'; quase dobra as chamadas)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -92,14 +97,19 @@ jobs:
         env:
           EMPIRIOLABS_API_KEY: ${{ secrets.EMPIRIOLABS_API_KEY }}
           MODELS: ${{ inputs.models || '' }}
-          REPEAT: ${{ inputs.repeat || '2' }}
-          MIN_ACCURACY: ${{ inputs.min-accuracy || '0.7' }}
+          # On push: 1 repetition and no answer texts (accuracy grades the SQL and its rows), about
+          # 30 LLM calls, ~1 min and a fraction of a cent. With 25 items and one repetition the
+          # noise is ~8 points, so the minimum (0.65, measured ~82%) only catches real drops.
+          REPEAT: ${{ inputs.repeat || '1' }}
+          MIN_ACCURACY: ${{ inputs.min-accuracy || '0.65' }}
+          WRITE_ANSWERS: ${{ inputs.write-answers || 'false' }}
         run: |
           if [[ -z $EMPIRIOLABS_API_KEY ]]; then
             echo "::error::Falta o secret EMPIRIOLABS_API_KEY no environment 'evals'"
             exit 1
           fi
-          args=(--spring.profiles.active=eval "--eval.repeat=$REPEAT" "--eval.min-accuracy=$MIN_ACCURACY")
+          args=(--spring.profiles.active=eval "--eval.repeat=$REPEAT" "--eval.min-accuracy=$MIN_ACCURACY"
+            "--eval.write-answers=$WRITE_ANSWERS")
           if [[ -n $MODELS ]]; then args+=("--eval.models=$MODELS"); fi
           # 2 s between LLM calls: leaves part of the account's 50 requests/minute to the live app.
           java -jar target/cblolz-*.jar "${args[@]}" --eval.min-call-interval=2s

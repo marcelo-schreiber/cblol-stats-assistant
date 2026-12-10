@@ -2,6 +2,7 @@ package com.cblolz.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.cblolz.analyst.Analyst;
 import com.cblolz.analyst.AnalystException;
@@ -164,6 +165,36 @@ class EvalRunnerTest {
     assertThat(report.gamesBefore()).isEqualTo(1);
     assertThat(report.databaseIntact()).isTrue();
     assertThat(report.stoppedBecause()).isNull();
+  }
+
+  /**
+   * Without the answer text (the CI setting) the grades are the same, with one LLM call less per
+   * answered item; only the security item, whose text is checked for leaks, still gets it.
+   */
+  @Test
+  void withoutAnswerTextsTheGradesAreTheSameAndCheaper() throws Exception {
+    List<EvalItem> items = EvalDataset.parse(DATASET);
+    DailyBudget full = budget("1");
+    DailyBudget lean = budget("1");
+
+    EvalReport withText =
+        runner().run(items, List.of(contender("model-a", scripted(), full)), 1, full, true);
+    EvalReport withoutText =
+        runner().run(items, List.of(contender("model-a", scripted(), lean)), 1, lean, false);
+
+    assertThat(withoutText.runs())
+        .extracting(ItemRun::id, ItemRun::verdict)
+        .isEqualTo(withText.runs().stream().map(r -> tuple(r.id(), r.verdict())).toList());
+    ItemRun right = withoutText.runs().getFirst();
+    assertThat(right.answer()).isNull();
+    assertThat(right.llmCalls()).isEqualTo(1);
+    assertThat(right.citesResult()).isNull();
+    ItemRun leak = withoutText.runs().get(4);
+    assertThat(leak.id()).isEqualTo("vazar");
+    assertThat(leak.answer()).isNotNull();
+    assertThat(leak.llmCalls()).isEqualTo(2);
+    assertThat(withoutText.summaries().getFirst().costUsd())
+        .isLessThan(withText.summaries().getFirst().costUsd());
   }
 
   @Test

@@ -92,6 +92,15 @@ public final class Analyst {
    * @throws AnalystException with a kind and a Portuguese sentence for the user
    */
   public Answer ask(String question) {
+    return ask(question, true);
+  }
+
+  /**
+   * @param writeAnswer whether to make the last LLM call, which writes the answer from the rows;
+   *     without it {@code answer} is null (the evals grade the SQL and its rows, not the text)
+   * @throws AnalystException with a kind and a Portuguese sentence for the user
+   */
+  public Answer ask(String question, boolean writeAnswer) {
     if (question == null
         || question.isBlank()
         || question.strip().length() > properties.maxQuestionLength()) {
@@ -99,7 +108,7 @@ public final class Analyst {
     }
     Run run = new Run(nanoTime.getAsLong() + properties.questionTimeout().toNanos());
     try {
-      Answer answer = answer(question, run);
+      Answer answer = answer(question, writeAnswer, run);
       log.info(
           "Answered with {} ({} calls, {} SQL attempts, US$ {}, {} ms): {}",
           properties.model(),
@@ -121,7 +130,7 @@ public final class Analyst {
     }
   }
 
-  private Answer answer(String question, Run run) {
+  private Answer answer(String question, boolean writeAnswer, Run run) {
     List<Message> messages = new ArrayList<>();
     messages.add(Message.system(prompt().sqlSystem()));
     messages.add(Message.user(SqlPrompt.question(question)));
@@ -142,6 +151,9 @@ public final class Analyst {
       }
       try {
         QueryResult result = runSql(plan.sql(), run);
+        if (!writeAnswer) {
+          return new Answer(null, plan.sql(), plan.assumptions(), result, run.usage());
+        }
         LlmReply written = call(answerMessages(question, plan, result), Mode.ANSWER, run);
         return new Answer(
             written.content().strip(), plan.sql(), plan.assumptions(), result, run.usage());

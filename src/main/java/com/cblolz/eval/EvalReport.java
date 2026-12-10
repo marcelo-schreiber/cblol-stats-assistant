@@ -262,7 +262,8 @@ public record EvalReport(
     }
     md.append(
         "\n¹ Entre as respostas certas de dados: a resposta cita todos os nomes e números do"
-            + " resultado. Fora da acurácia.\n");
+            + " resultado. Fora da acurácia. \"–\" quando o run não redige as respostas"
+            + " (eval.write-answers=false, o padrão do CI).\n");
     itemTable(md);
     runList(md, Verdict.FAIL, "Respostas erradas");
     runList(md, Verdict.ERROR, "Erros de infraestrutura");
