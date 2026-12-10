@@ -48,6 +48,12 @@ public final class QueryEngine implements SqlExecutor {
    * Absolute Unix paths in DuckDB messages (database file, home directory); not inside URLs ({@code
    * https://...}) or relative paths ({@code ../x}).
    */
+  /** Characters kept of each quoted value in an error message (RT-015). */
+  static final int MAX_LITERAL_CHARS = 60;
+
+  /** Characters of a DuckDB message in the worker's log (stderr, forwarded by the app). */
+  static final int MAX_LOG_DETAIL_CHARS = 2000;
+
   private static final Pattern ABSOLUTE_PATH =
       Pattern.compile("(?<![\\w.:/~])/(?:[\\w.@-]+/)*[\\w.@-]+");
 
@@ -85,7 +91,10 @@ public final class QueryEngine implements SqlExecutor {
           validator.validateWrapped(connection, wrap(canonical, columns), database.tables());
       return execute(connection, wrapped, columns);
     } catch (QueryRejectedException e) {
-      log.warn("Query rejected: {} | sql: {}", e.detailForModel(), abbreviate(sql));
+      log.warn(
+          "Query rejected: {} | sql: {}",
+          WorkerProtocol.oneLine(e.detailForModel(), MAX_LOG_DETAIL_CHARS),
+          abbreviate(sql));
       throw e;
     } catch (SQLException e) {
       throw failure(e, sql);
@@ -246,13 +255,21 @@ public final class QueryEngine implements SqlExecutor {
       // A fatal DuckDB error invalidates the instance: every later query would fail too. The
       // worker answering UNAVAILABLE is replaced by the app; in this process, the database is
       // opened again at the next query.
-      log.error("The database stopped working after a query: {}", message);
+      log.error(
+          "The database stopped working after a query: {}",
+          WorkerProtocol.oneLine(message, MAX_LOG_DETAIL_CHARS));
       return new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
     } else {
       kind = Kind.ERROR;
       detail = sanitize(message);
     }
-    log.warn("Query failed ({}): {} | sql: {}", kind, message, abbreviate(sql));
+    // DuckDB's message can repeat values the query built (megabytes) and contain line breaks that
+    // would forge log lines (RT-015, RT-017).
+    log.warn(
+        "Query failed ({}): {} | sql: {}",
+        kind,
+        WorkerProtocol.oneLine(message, MAX_LOG_DETAIL_CHARS),
+        abbreviate(sql));
     return new QueryFailedException(kind, detail, e);
   }
 
@@ -262,18 +279,51 @@ public final class QueryEngine implements SqlExecutor {
 
   /**
    * Error text for the LLM: first lines only (not the internal wrapper), without DuckDB's advice
-   * (links, "SET ..." suggestions the model would try), memory figures or absolute paths.
+   * (links, "SET ..." suggestions the model would try), memory figures or absolute paths, and
+   * short. A message can quote a value the query built, megabytes long ("Could not convert string
+   * '...'"): every quoted literal is cut, and the whole text too, before it costs LLM tokens for
+   * nothing (RT-015).
    */
   static String sanitize(String message) {
+    String shortened = shortenLiterals(message, MAX_LITERAL_CHARS);
+    // The regular expressions below then run on a few KB at most.
+    if (shortened.length() > 16 * 1024) {
+      shortened = shortened.substring(0, 16 * 1024);
+    }
     String text =
-        message
+        shortened
             .lines()
             .takeWhile(line -> !line.startsWith("LINE "))
             .collect(Collectors.joining(" "));
     text = ADVICE.matcher(text).replaceAll("");
     text = dropFromSetAdvice(text);
     text = MEMORY_USE.matcher(text).replaceAll("");
-    return ABSOLUTE_PATH.matcher(text).replaceAll("<caminho>").replaceAll("\\s+", " ").strip();
+    text = ABSOLUTE_PATH.matcher(text).replaceAll("<caminho>").replaceAll("\\s+", " ").strip();
+    return WorkerProtocol.oneLine(text, WorkerProtocol.MAX_DETAIL_CHARS);
+  }
+
+  /** Cuts each text between single quotes to {@code max} characters, closing it with "…'". */
+  static String shortenLiterals(String text, int max) {
+    StringBuilder out = new StringBuilder(Math.min(text.length(), 4 * 1024));
+    int inside = -1;
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c == '\'') {
+        if (inside > max) {
+          out.append('…');
+        }
+        inside = inside < 0 ? 0 : -1;
+        out.append(c);
+      } else if (inside < 0) {
+        out.append(c);
+      } else if (inside++ < max) {
+        out.append(c);
+      }
+    }
+    if (inside > max) {
+      out.append('…');
+    }
+    return out.toString();
   }
 
   /** Cuts the text at the start of the sentence that suggests a SET statement. */

@@ -6,11 +6,10 @@ import com.cblolz.query.WorkerProtocol.Ready;
 import com.cblolz.query.WorkerProtocol.Request;
 import com.cblolz.query.WorkerProtocol.Response;
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -28,6 +27,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -56,6 +57,14 @@ final class WorkerProcess implements AutoCloseable {
 
   /** After a failed start, queries fail fast for this long instead of starting a JVM each. */
   private static final Duration START_RETRY = Duration.ofSeconds(10);
+
+  /** Bytes of a worker's log line the app keeps; the rest of the line is dropped (RT-016). */
+  static final int MAX_LOG_LINE_BYTES = 8 * 1024;
+
+  /** Bytes of a worker's log forwarded per minute; past it, lines are read and dropped (RT-016). */
+  static final long LOG_BYTES_PER_MINUTE = 1L << 20;
+
+  private static final long MINUTE_NANOS = Duration.ofMinutes(1).toNanos();
 
   private static final Pattern LOG_LEVEL =
       Pattern.compile("^(ERROR|WARN|INFO|DEBUG|TRACE)\\s+(.*)");
@@ -144,7 +153,9 @@ final class WorkerProcess implements AutoCloseable {
         List.of(
             "/bin/sh",
             "-c",
-            "ulimit -d \"$1\" && ulimit -s \"$2\" && shift 2 && exec \"$@\"",
+            // The app's stdout pipe becomes descriptor 3, the protocol; the worker's stdout goes
+            // to stderr with the logs, so the JVM cannot write on the protocol (RT-018).
+            "ulimit -d \"$1\" && ulimit -s \"$2\" && shift 2 && exec \"$@\" 3>&1 1>&2",
             "cblolz-query-worker",
             String.valueOf(properties.worker().memoryLimit().toKilobytes()),
             String.valueOf(NATIVE_STACK_KB)));
@@ -317,7 +328,9 @@ final class WorkerProcess implements AutoCloseable {
       Ready ready =
           worker.ready.get(properties.worker().startTimeout().toNanos(), TimeUnit.NANOSECONDS);
       if (!ready.ready()) {
-        throw new IllegalStateException(String.valueOf(ready.detail()));
+        throw new IllegalStateException(
+            WorkerProtocol.oneLine(
+                String.valueOf(ready.detail()), WorkerProtocol.MAX_DETAIL_CHARS));
       }
       ProcessCredentials credentials =
           ready.credentials() == null ? ProcessCredentials.UNKNOWN : ready.credentials();
@@ -340,7 +353,7 @@ final class WorkerProcess implements AutoCloseable {
           ready.dataLimitBytes() >> 20,
           credentials.uid(),
           credentials.seccompFilter(),
-          ready.classData());
+          WorkerProtocol.oneLine(String.valueOf(ready.classData()), 256));
       return worker;
     } catch (TimeoutException | ExecutionException | RuntimeException e) {
       failedStartAt = System.nanoTime();
@@ -487,24 +500,77 @@ final class WorkerProcess implements AutoCloseable {
       }
     }
 
+    /**
+     * Logs what the worker writes to stderr, its logs and anything its JVM prints. Its text is not
+     * trusted (native code in the worker after a DuckDB bug writes what it wants): lines capped, a
+     * budget per minute, one log line each with the worker's pid (RT-016, RT-017).
+     */
     private void forwardLogs() {
-      try (BufferedReader err =
-          new BufferedReader(
-              new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
-        String line;
-        while ((line = err.readLine()) != null) {
-          Matcher matcher = LOG_LEVEL.matcher(line);
-          String level = matcher.matches() ? matcher.group(1) : "INFO";
-          String text = matcher.matches() ? matcher.group(2) : line;
-          switch (level) {
-            case "ERROR" -> log.error("worker {}: {}", pid, text);
-            case "WARN" -> log.warn("worker {}: {}", pid, text);
-            case "DEBUG", "TRACE" -> log.debug("worker {}: {}", pid, text);
-            default -> log.info("worker {}: {}", pid, text);
-          }
-        }
+      try (InputStream err = new BufferedInputStream(process.getErrorStream())) {
+        forwardLines(
+            err, MAX_LOG_LINE_BYTES, LOG_BYTES_PER_MINUTE, System::nanoTime, this::logLine);
       } catch (IOException e) {
         // The process ended.
+      }
+    }
+
+    private void logLine(String line) {
+      Matcher matcher = LOG_LEVEL.matcher(line);
+      String level = matcher.matches() ? matcher.group(1) : "INFO";
+      String text =
+          WorkerProtocol.oneLine(matcher.matches() ? matcher.group(2) : line, MAX_LOG_LINE_BYTES);
+      switch (level) {
+        case "ERROR" -> log.error("worker {}: {}", pid, text);
+        case "WARN" -> log.warn("worker {}: {}", pid, text);
+        case "DEBUG", "TRACE" -> log.debug("worker {}: {}", pid, text);
+        default -> log.info("worker {}: {}", pid, text);
+      }
+    }
+  }
+
+  /**
+   * Reads lines from a worker's stderr in bytes, never holding more than {@code maxLine} of one (a
+   * longer line is cut, marked with "…", and the rest of it skipped), and passes to {@code sink} at
+   * most {@code budget} bytes per minute; past that, lines are read and dropped until the next
+   * minute, with one warning. So whatever the worker writes, the app's memory and log stay bounded.
+   */
+  static void forwardLines(
+      InputStream in, int maxLine, long budget, LongSupplier nanoTime, Consumer<String> sink)
+      throws IOException {
+    ByteArrayOutputStream line = new ByteArrayOutputStream(256);
+    boolean cut = false;
+    long windowStart = nanoTime.getAsLong();
+    long used = 0;
+    boolean dropping = false;
+    while (true) {
+      int b = in.read();
+      if (b == -1 && line.size() == 0 && !cut) {
+        return;
+      }
+      if (b == -1 || b == '\n') {
+        long now = nanoTime.getAsLong();
+        if (now - windowStart >= MINUTE_NANOS) {
+          windowStart = now;
+          used = 0;
+          dropping = false;
+        }
+        used += line.size() + 1;
+        if (used <= budget) {
+          sink.accept(line.toString(StandardCharsets.UTF_8) + (cut ? "…" : ""));
+        } else if (!dropping) {
+          dropping = true;
+          sink.accept(
+              "WARN more than " + budget + " bytes of log in a minute: the rest of it is dropped");
+        }
+        line.reset();
+        cut = false;
+        if (b == -1) {
+          return;
+        }
+      } else if (line.size() < maxLine) {
+        line.write(b);
+      } else {
+        cut = true;
       }
     }
   }

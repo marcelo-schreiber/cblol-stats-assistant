@@ -103,4 +103,13 @@ class SqlPromptTest {
   void staysSmall() {
     assertThat(prompt.length()).isBetween(10_000, 45_000);
   }
+
+  /** RT-015, again in the analyst: a long error detail never goes whole to the LLM. */
+  @Test
+  void theFailureSentBackToTheModelIsShortAndOnOneLine() {
+    String prompt = SqlPrompt.sqlFailed("z".repeat(1_000_000) + "\nERROR forged");
+
+    assertThat(prompt).hasSizeLessThan(SqlPrompt.MAX_FAILURE_DETAIL_CHARS + 200);
+    assertThat(prompt.lines().count()).isEqualTo(2);
+  }
 }

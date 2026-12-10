@@ -109,9 +109,16 @@ final class SqlPrompt {
     return "Pergunta: " + question.strip();
   }
 
+  /** Characters of the error detail sent back to the LLM (the executor already caps it). */
+  static final int MAX_FAILURE_DETAIL_CHARS = 500;
+
   static String sqlFailed(String detail) {
+    String flat = String.valueOf(detail).replaceAll("\\s+", " ").strip();
+    if (flat.length() > MAX_FAILURE_DETAIL_CHARS) {
+      flat = flat.substring(0, MAX_FAILURE_DETAIL_CHARS) + "…";
+    }
     return "A consulta falhou: "
-        + detail
+        + flat
         + "\nCorrija o SQL e responda de novo só com o objeto JSON no mesmo formato.";
   }
 

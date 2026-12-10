@@ -27,7 +27,34 @@ final class WorkerProtocol {
           .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
           .build();
 
+  /** Characters of an error detail that reach the LLM, in the worker and again in the app. */
+  static final int MAX_DETAIL_CHARS = 500;
+
   private WorkerProtocol() {}
+
+  /**
+   * Text that came from the worker or from DuckDB, made safe to log or to send to the LLM: on one
+   * line (line breaks become {@code ⏎}, other control characters, ESC included, {@code ?}), so it
+   * cannot forge log lines (RT-017), and at most {@code max} characters (RT-015).
+   */
+  static String oneLine(String text, int max) {
+    if (text == null) {
+      return null;
+    }
+    StringBuilder out = new StringBuilder(Math.min(text.length(), max + 1));
+    int i = 0;
+    for (; i < text.length() && out.length() < max; i++) {
+      char c = text.charAt(i);
+      if (c == '\n') {
+        out.append('⏎');
+      } else if (c == '\r') {
+        continue;
+      } else {
+        out.append(Character.isISOControl(c) ? '?' : c);
+      }
+    }
+    return i < text.length() ? out + "…" : out.toString();
+  }
 
   /** First line to the worker: the limits the engine needs. */
   record Config(
@@ -110,10 +137,12 @@ final class WorkerProtocol {
       };
     }
 
+    /** In the app: the worker's text is capped and kept on one line again, whatever it sent. */
     QueryException toException() {
+      String safe = oneLine(String.valueOf(detail), MAX_DETAIL_CHARS);
       return rejected
-          ? new QueryRejectedException(detail)
-          : new QueryFailedException(kind == null ? Kind.ERROR : kind, detail, null);
+          ? new QueryRejectedException(safe)
+          : new QueryFailedException(kind == null ? Kind.ERROR : kind, safe, null);
     }
   }
 

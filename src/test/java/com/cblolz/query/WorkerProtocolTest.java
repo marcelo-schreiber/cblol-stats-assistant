@@ -115,4 +115,26 @@ class WorkerProtocolTest {
             "maxConcurrent")
         .isEqualTo(limits);
   }
+
+  /** RT-017: text from the worker or DuckDB cannot start a new log line. */
+  @Test
+  void oneLineKeepsTextOnOneLineAndShort() {
+    assertThat(WorkerProtocol.oneLine("a\r\nERROR forged\u001b[31m", 100))
+        .isEqualTo("a⏎ERROR forged?[31m");
+    assertThat(WorkerProtocol.oneLine("abcdef", 3)).isEqualTo("abc…");
+    assertThat(WorkerProtocol.oneLine("abc", 3)).isEqualTo("abc");
+    assertThat(WorkerProtocol.oneLine(null, 3)).isNull();
+  }
+
+  /** RT-015: the app caps a failure again, whatever the worker sends. */
+  @Test
+  void failuresFromTheWorkerAreCappedInTheApp() {
+    String huge = "y".repeat(1_000_000) + "\nERROR forged";
+    for (Failure failure :
+        List.of(new Failure(true, null, huge), new Failure(false, Kind.ERROR, huge))) {
+      assertThat(failure.toException().detailForModel())
+          .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1)
+          .doesNotContain("\n");
+    }
+  }
 }

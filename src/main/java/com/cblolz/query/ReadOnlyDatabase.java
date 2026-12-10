@@ -57,7 +57,9 @@ public final class ReadOnlyDatabase implements AutoCloseable {
     try {
       return open().duplicate();
     } catch (SQLException e) {
-      log.warn("Reopening the database: {}", e.getMessage());
+      log.warn(
+          "Reopening the database: {}",
+          WorkerProtocol.oneLine(e.getMessage(), QueryEngine.MAX_LOG_DETAIL_CHARS));
       discard();
       return open().duplicate();
     }
@@ -94,7 +96,9 @@ public final class ReadOnlyDatabase implements AutoCloseable {
           return true;
         }
       } catch (SQLException e) {
-        log.warn("The database does not answer: {}", e.getMessage());
+        log.warn(
+            "The database does not answer: {}",
+            WorkerProtocol.oneLine(e.getMessage(), QueryEngine.MAX_LOG_DETAIL_CHARS));
       }
       discard();
     }

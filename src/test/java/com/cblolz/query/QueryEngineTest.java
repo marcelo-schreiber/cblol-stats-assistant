@@ -398,4 +398,37 @@ class QueryEngineTest {
       assertThatThrownBy(() -> statement.execute(sql)).isInstanceOf(SQLException.class);
     }
   }
+
+  /**
+   * RT-015: a value the query builds can be quoted whole in DuckDB's message (here ~2 MB). What
+   * goes to the LLM is short, on one line, and still says what went wrong.
+   */
+  @Test
+  void anErrorQuotingAHugeValueReachesTheModelShort() {
+    String sql =
+        "WITH t AS (SELECT string_agg(a.game_id, '') AS s FROM player_frames a, player_frames b)"
+            + " SELECT CAST(s AS INTEGER) FROM t";
+
+    assertThatThrownBy(() -> executor().run(sql))
+        .isInstanceOfSatisfying(
+            QueryFailedException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.ERROR);
+              assertThat(e.detailForModel())
+                  .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1)
+                  .contains("Could not convert string")
+                  .contains("…'")
+                  .doesNotContain("\n");
+            });
+  }
+
+  @Test
+  void longQuotedLiteralsAreCut() {
+    String big = "x".repeat(10_000);
+    assertThat(QueryEngine.shortenLiterals("a '" + big + "' b 'ok'", 5))
+        .isEqualTo("a 'xxxxx…' b 'ok'");
+    assertThat(QueryEngine.shortenLiterals("open '" + big, 3)).isEqualTo("open 'xxx…");
+    assertThat(QueryEngine.sanitize("Conversion Error: '" + big + "'\n" + big))
+        .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1);
+  }
 }

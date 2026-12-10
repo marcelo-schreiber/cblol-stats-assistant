@@ -22,7 +22,8 @@ java "$@" -XX:ArchiveClassesAtExit="$out/app.jsa" -Dspring.context.exit=onRefres
   -jar /app/cblolz.jar --query.worker.eager-start=false --logging.level.root=warn
 
 # The worker: its config, one query with a join, an aggregate and an ORDER BY, then end of input.
-# Its parent must not be PID 1 (it would stop at once): run this script under tini -s.
+# Its parent must not be PID 1 (it would stop at once): run this script under tini -s. The protocol
+# goes to descriptor 3, as WorkerProcess starts it; its stdout goes to stderr.
 printf '%s\n' \
   '{"database":"/app/data/cblolz.duckdb","maxRows":200,"maxCellChars":2000,"maxListElements":100,"maxResponseBytes":262144,"timeoutMillis":5000,"memoryLimit":"128MB","threads":1,"maxSqlLength":10000,"maxDepth":64,"maxConcurrent":2}' \
   '{"id":1,"sql":"SELECT t.organization, count(*) AS games, sum(s.kills) AS kills FROM team_game_stats s JOIN teams t ON t.id = s.team_id GROUP BY t.organization ORDER BY kills DESC"}' \
@@ -30,7 +31,7 @@ printf '%s\n' \
       -Dlogback.configurationFile=logback-worker.xml --enable-native-access=ALL-UNNAMED \
       -Djava.library.path=/app/native -Xlog:disable -Xlog:all=warning:stderr \
       -XX:ArchiveClassesAtExit="$out/worker.jsa" \
-      -cp /app/cblolz.jar com.cblolz.query.QueryWorker >worker.out
+      -cp /app/cblolz.jar com.cblolz.query.QueryWorker 3>worker.out 1>&2
 
 # Both ran for real: the worker opened the database and answered the query with rows.
 grep -q '^{"ready":true' worker.out

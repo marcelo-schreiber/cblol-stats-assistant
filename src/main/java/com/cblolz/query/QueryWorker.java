@@ -6,7 +6,6 @@ import com.cblolz.query.WorkerProtocol.Ready;
 import com.cblolz.query.WorkerProtocol.Request;
 import com.cblolz.query.WorkerProtocol.Response;
 import java.io.BufferedInputStream;
-import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,8 +24,9 @@ import org.slf4j.LoggerFactory;
 /**
  * The worker process: opens the database and runs queries for the app ({@link SafeQueryExecutor}).
  * Started by the app with an operating-system memory cap (RLIMIT_DATA) and an empty environment;
- * reads the config and then requests from stdin, writes the ready line and then responses to
- * stdout, logs to stderr. Exits when stdin closes (the app stopped or replaced it).
+ * reads the config and then requests from stdin, writes the ready line and then responses to file
+ * descriptor 3 ({@link #PROTOCOL_FD}), logs to stderr. Exits when stdin closes (the app stopped or
+ * replaced it).
  */
 public final class QueryWorker {
 
@@ -40,11 +40,26 @@ public final class QueryWorker {
   /** Prefix of the temp file DuckDB's driver extracts its native library to. */
   static final String DUCKDB_LIBRARY = "libduckdb_java";
 
+  /**
+   * Where the protocol goes: the app's pipe, which the launcher moves from stdout to this
+   * descriptor and replaces stdout with stderr ({@code exec "$@" 3>&1 1>&2}, see {@link
+   * WorkerProcess#command}). So nothing the JVM writes on its own, such as the header of a fatal
+   * error, which no option keeps off stdout (RT-018), can reach the protocol.
+   */
+  static final Path PROTOCOL_FD = Path.of("/proc/self/fd/3");
+
   private QueryWorker() {}
 
   public static void main(String[] args) {
-    // stdout carries the protocol only: anything printed (logs included) goes to stderr.
-    OutputStream protocol = new FileOutputStream(FileDescriptor.out);
+    OutputStream protocol;
+    try {
+      protocol = new FileOutputStream(PROTOCOL_FD.toFile());
+    } catch (IOException e) {
+      System.err.println("No protocol descriptor (3): start the worker through WorkerProcess");
+      System.exit(2);
+      return;
+    }
+    // Anything printed (logs included) goes to stderr.
     System.setOut(System.err);
     exitWithParent();
     System.exit(run(System.in, protocol));
@@ -134,7 +149,9 @@ public final class QueryWorker {
           credentials.uid());
       return serve(in, out, engine, limits);
     } catch (Exception e) {
-      log.error("Query worker failed: {}", e.toString());
+      log.error(
+          "Query worker failed: {}",
+          WorkerProtocol.oneLine(e.toString(), QueryEngine.MAX_LOG_DETAIL_CHARS));
       return 2;
     }
   }

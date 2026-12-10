@@ -408,6 +408,32 @@ class SafeQueryExecutorIT {
     assertThat(executor.run("SELECT 1 AS n").rows()).hasSize(1);
   }
 
+  /**
+   * RT-018: the JVM writes the header of a fatal error ("# A fatal error has been detected...") to
+   * stdout whatever its options say. The launcher moves the protocol to descriptor 3 and stdout to
+   * stderr, so such output never reaches the protocol: here a stand-in writes it to stdout just
+   * before the JVM starts.
+   */
+  @Test
+  void whatTheWorkerWritesOnStdoutDoesNotReachTheProtocol() {
+    QueryProperties limits = limits();
+    List<String> command =
+        new ArrayList<>(WorkerProcess.command(limits, System.getProperty("java.class.path")));
+    int java = command.indexOf(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+    command.addAll(
+        java,
+        List.of(
+            "/bin/sh",
+            "-c",
+            "echo '# A fatal error has been detected by the Java Runtime Environment:'; exec \"$@\"",
+            "stdout-noise"));
+    SafeQueryExecutor executor =
+        new SafeQueryExecutor(limits, new WorkerProcess(limits, command, Duration.ofSeconds(10)));
+    started.add(executor);
+
+    assertThat(executor.run("SELECT 1 AS n").rows()).hasSize(1);
+  }
+
   /** java -jar cblolz.jar: the worker's classes are nested in Boot's jar. */
   @Test
   void startsFromThePackagedJar() throws IOException {
