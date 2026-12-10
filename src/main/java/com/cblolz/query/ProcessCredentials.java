@@ -63,6 +63,22 @@ record ProcessCredentials(long uid, boolean privileged, boolean noNewPrivs) {
   }
 
   /**
+   * Whether this process is non-dumpable: then no other process of its user, without
+   * CAP_SYS_PTRACE, can open its {@code /proc} entries (environment, memory, maps), and the kernel
+   * makes them root's. Linux does that to a process that runs a program it may not read (the image
+   * makes the java binary execute-only). False when unknown, or when running as root.
+   */
+  static boolean selfNonDumpable() {
+    try {
+      Object owner = Files.getAttribute(Path.of("/proc/self/environ"), "unix:uid");
+      long uid = self().uid();
+      return uid > 0 && owner instanceof Integer id && id == 0;
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
    * Whether a process with these credentials is cut off from {@code app}: a known user other than
    * the app's, no capability and no way to gain one. Such a process cannot read the app's {@code
    * /proc} entries (environment, memory) nor signal it.

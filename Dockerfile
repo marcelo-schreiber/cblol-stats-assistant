@@ -71,6 +71,12 @@ FROM ${JRE_IMAGE}
 #   outside that group, with no capability and with no_new_privs, can neither run it nor gain
 #   anything from it.
 # - No setuid or setgid program left in the image.
+# - java and tini execute-only (0711): Linux makes a process that runs a program it may not read
+#   non-dumpable, so no other process of its user (a worker running native code, when it shares
+#   the app's user) can open its /proc entries: environment and memory. The app checks it before
+#   starting a worker. (The container runtime may start PID 1 while still holding capabilities,
+#   which defeats this for tini: hence the entrypoint, which keeps the keys out of every
+#   environment.)
 RUN set -eux \
  && apt-get update \
  && apt-get install -y --no-install-recommends tini libcap2-bin \
@@ -86,6 +92,7 @@ RUN set -eux \
  && getcap /usr/local/lib/cblolz/setpriv | grep -q 'cap_kill,cap_setgid,cap_setuid=ep' \
  && apt-get purge -y --auto-remove libcap2-bin \
  && rm -rf /var/lib/apt/lists/* \
+ && chmod 0711 /opt/java/openjdk/bin/java /usr/bin/tini \
  && find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
  && test -z "$(find / -xdev -type f -perm /6000)"
 
@@ -93,15 +100,21 @@ WORKDIR /app
 # Owned by root and read-only for both users: neither can change the code or the data.
 COPY --from=build --chown=root:root --chmod=a=rX /out/ /app/
 COPY --from=data --chown=root:root --chmod=a=r /work/data/cblolz.duckdb /app/data/cblolz.duckdb
+COPY --chown=root:root --chmod=0755 src/main/docker/entrypoint.sh /usr/local/bin/cblolz-entrypoint
 
+# On hosts that take CAP_SETUID away (Render), set QUERY_WORKER_RUN_AS_USER=none: the worker then
+# shares the app's user, and the key is protected by the app being non-dumpable.
 ENV QUERY_DATABASE=/app/data/cblolz.duckdb \
     QUERY_WORKER_RUN_AS_USER=cblolz-worker \
+    QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true \
     QUERY_WORKER_SETPRIV=/usr/local/lib/cblolz/setpriv
 
 USER cblolz:cblolz
 EXPOSE 8080
 # Sized for 512 MB in all: this JVM ~150-200 MB, the worker up to its 256 MB RLIMIT_DATA.
-ENTRYPOINT ["/usr/bin/tini", "--", "java", \
+# The entrypoint moves the API keys from the environment into files the app reads and deletes,
+# then runs tini -- java with these arguments.
+ENTRYPOINT ["/usr/local/bin/cblolz-entrypoint", \
   "-XX:+UseSerialGC", "-Xmx128m", "-Xss512k", "-XX:MaxMetaspaceSize=128m", \
   "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:TieredStopAtLevel=1", \
   "-XX:+ExitOnOutOfMemoryError", "-XX:-UsePerfData", "-Dfile.encoding=UTF-8", \

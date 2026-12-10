@@ -353,7 +353,8 @@ class SafeQueryExecutorIT {
                 defaults.killGrace(),
                 false,
                 "cblolz-worker",
-                setpriv));
+                setpriv,
+                false));
 
     List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
     assertThat(command.get(0)).isEqualTo(setpriv.toString());
@@ -383,6 +384,35 @@ class SafeQueryExecutorIT {
       Thread.sleep(50);
     }
     assertThat(pids).noneMatch(SafeQueryExecutorIT::running);
+  }
+
+  /**
+   * The image requires the app to be non-dumpable (its /proc closed to its own user), which
+   * protects the key when the worker shares the app's user (Render). A dumpable app, like this test
+   * JVM, starts no worker at all.
+   */
+  @Test
+  void startsNoWorkerWhenTheAppMustBeNonDumpableButIsNot() {
+    assumeThat(ProcessCredentials.selfNonDumpable()).isFalse();
+    QueryProperties.Worker defaults = QueryTestSupport.worker();
+    SafeQueryExecutor executor =
+        executor(
+            QueryTestSupport.limits(
+                new QueryProperties.Worker(
+                    defaults.memoryLimit(),
+                    defaults.heap(),
+                    defaults.startTimeout(),
+                    defaults.killGrace(),
+                    false,
+                    "none",
+                    null,
+                    true)));
+
+    assertThatThrownBy(() -> executor.run("SELECT 1"))
+        .isInstanceOfSatisfying(
+            QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE));
+    assertThat(executor.worker().starts()).isZero();
+    assertThat(executor.worker().pid()).isEmpty();
   }
 
   /** java -jar cblolz.jar: the worker's classes are nested in Boot's jar. */

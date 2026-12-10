@@ -70,6 +70,9 @@ class ProcessCredentialsTest {
     assumeThat(Path.of("/proc/self/status")).exists();
 
     assertThat(ProcessCredentials.self().uid()).isNotNegative();
+    // The test JVM runs a readable java binary: its /proc is open to its own user.
+    assumeThat(ProcessCredentials.self().uid()).isPositive();
+    assertThat(ProcessCredentials.selfNonDumpable()).isFalse();
   }
 
   @Test
@@ -80,20 +83,25 @@ class ProcessCredentialsTest {
     Duration grace = Duration.ofSeconds(2);
 
     QueryProperties.Worker blank =
-        new QueryProperties.Worker(cap, heap, start, grace, false, " ", null);
+        new QueryProperties.Worker(cap, heap, start, grace, false, " ", null, false);
     assertThat(blank.runAsUser()).isNull();
     assertThat(blank.switchesUser()).isFalse();
+    // Render cannot set an empty variable: "none" is the app's own user too.
+    assertThat(
+            new QueryProperties.Worker(cap, heap, start, grace, false, "none", null, true)
+                .switchesUser())
+        .isFalse();
     QueryProperties.Worker own =
         new QueryProperties.Worker(
-            cap, heap, start, grace, false, "cblolz-worker", Path.of("/usr/bin/setpriv"));
+            cap, heap, start, grace, false, "cblolz-worker", Path.of("/usr/bin/setpriv"), false);
     assertThat(own.switchesUser()).isTrue();
     assertThatThrownBy(() ->
             new QueryProperties.Worker(
-                cap, heap, start, grace, false, "root;id", Path.of("/usr/bin/setpriv")))
+                cap, heap, start, grace, false, "root;id", Path.of("/usr/bin/setpriv"), false))
         .hasMessageContaining("not a user name");
     assertThatThrownBy(() ->
             new QueryProperties.Worker(
-                cap, heap, start, grace, false, "cblolz-worker", Path.of("setpriv")))
+                cap, heap, start, grace, false, "cblolz-worker", Path.of("setpriv"), false))
         .hasMessageContaining("absolute");
   }
 }

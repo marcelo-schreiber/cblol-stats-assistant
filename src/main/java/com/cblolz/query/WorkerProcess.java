@@ -307,6 +307,14 @@ final class WorkerProcess implements AutoCloseable {
   }
 
   private Running start() {
+    if (properties.worker().requireNonDumpableApp() && !ProcessCredentials.selfNonDumpable()) {
+      // Fail closed: a worker could read this process's environment (the API key) and memory.
+      failedStartAt = System.nanoTime();
+      log.error(
+          "Query worker not started: the app is dumpable, so a worker could read its environment"
+              + " and memory (is the java binary execute-only, mode 0711?)");
+      throw unavailable();
+    }
     long begin = System.nanoTime();
     ProcessBuilder builder =
         new ProcessBuilder(command).directory(new File(System.getProperty("java.io.tmpdir")));
