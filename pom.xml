@@ -64,6 +64,12 @@
       <artifactId>spring-ai-openai</artifactId>
     </dependency>
 
+    <!-- Reads evals/dataset.yaml into records (version from the Spring Boot BOM) -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+    </dependency>
+
     <!-- Rate limit of the API (token buckets in memory) -->
     <dependency>
       <groupId>com.bucket4j</groupId>

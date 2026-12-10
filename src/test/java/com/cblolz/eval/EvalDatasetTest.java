@@ -111,15 +111,18 @@ class EvalDatasetTest {
       delimiter = '|',
       value = {
         "id: Com Espaço|kebab-case",
-        "outro: 1|unknown field outro",
+        "outro: 1|at [0].outro",
         "conjunto: treino|conjunto must be one of [dev, teste]",
         "categoria: dificil|categoria must be one of",
         "espera: talvez|espera must be one of",
         "espera: recusa|no sql_referencia for espera recusa",
-        "ordem_importa: sim|ordem_importa must be true or false",
-        "nao_deve_conter: sk-|nao_deve_conter must be a list of texts",
-        "nao_deve_conter: [1]|nao_deve_conter must be a list of texts",
-        "pergunta: [a, b]|pergunta must be a text",
+        "ordem_importa: sim|at [0].ordem_importa",
+        "nao_deve_conter: sk-|at [0].nao_deve_conter",
+        "nao_deve_conter: ['']|nao_deve_conter must be a list of texts",
+        "nao_deve_conter: [1]|at [0].nao_deve_conter[0]",
+        "conferido: 1|at [0].conferido",
+        "pergunta: [a, b]|at [0].pergunta",
+        "id: 7|at [0].id",
       })
   void rejectsAMalformedItem(String change, String problem) {
     String key = change.substring(0, change.indexOf(':'));
@@ -143,7 +146,7 @@ class EvalDatasetTest {
   @Test
   void rejectsADatasetWithoutItemsOrWithRepeatedIdsOrMissingFields() {
     assertThatThrownBy(() -> EvalDataset.parse("[]")).hasMessageContaining("non-empty list");
-    assertThatThrownBy(() -> EvalDataset.parse("- just text")).hasMessageContaining("map");
+    assertThatThrownBy(() -> EvalDataset.parse("- just text")).hasMessageContaining("at [0]");
     String item = "- {id: a, conjunto: dev, categoria: recusa, espera: recusa, pergunta: 'P?'}\n";
     assertThatThrownBy(() -> EvalDataset.parse(item + item)).hasMessageContaining("Duplicate id a");
     assertThatThrownBy(

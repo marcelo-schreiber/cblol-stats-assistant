@@ -1,5 +1,6 @@
 package com.cblolz.analyst;
 
+import com.cblolz.Sleeper;
 import com.cblolz.analyst.AnalystException.Kind;
 import com.cblolz.analyst.LlmClient.Message;
 import com.cblolz.analyst.LlmClient.Mode;
@@ -62,7 +63,7 @@ public final class Analyst {
       LlmProperties properties,
       DailyBudget budget,
       ObjectMapper json) {
-    this(llm, executor, properties, budget, json, System::nanoTime, Thread::sleep);
+    this(llm, executor, properties, budget, json, System::nanoTime, Sleeper.system());
   }
 
   Analyst(
@@ -80,12 +81,6 @@ public final class Analyst {
     this.json = json;
     this.nanoTime = nanoTime;
     this.sleeper = sleeper;
-  }
-
-  /** Blocks the calling thread; abstracted so tests do not really wait. */
-  @FunctionalInterface
-  interface Sleeper {
-    void sleep(long millis) throws InterruptedException;
   }
 
   /**
@@ -195,7 +190,7 @@ public final class Analyst {
             if (attempt == 2 || run.remainingNanos() < BUSY_WAIT.toNanos()) {
               throw new AnalystException(Kind.BUSY, e.userMessage(), e.detailForModel(), e);
             }
-            sleep(BUSY_WAIT.toMillis());
+            sleep(BUSY_WAIT);
           }
           default -> throw e;
         }
@@ -288,9 +283,9 @@ public final class Analyst {
     return current;
   }
 
-  private void sleep(long millis) {
+  private void sleep(Duration duration) {
     try {
-      sleeper.sleep(millis);
+      sleeper.sleep(duration);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new AnalystException(Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Interrupted", e);

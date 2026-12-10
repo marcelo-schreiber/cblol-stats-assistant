@@ -1,4 +1,4 @@
-package com.cblolz.leaguepedia;
+package com.cblolz;
 
 import java.time.Duration;
 

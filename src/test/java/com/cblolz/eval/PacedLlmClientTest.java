@@ -22,9 +22,9 @@ class PacedLlmClientTest {
     return new Pacer(
         Duration.ofNanos(100),
         now::get,
-        nanos -> {
-          sleeps.add(nanos);
-          now.addAndGet(nanos);
+        duration -> {
+          sleeps.add(duration.toNanos());
+          now.addAndGet(duration.toNanos());
         });
   }
 
@@ -59,7 +59,7 @@ class PacedLlmClientTest {
         new Pacer(
             Duration.ofSeconds(1),
             now::get,
-            nanos -> {
+            duration -> {
               throw new InterruptedException();
             });
     pacer.await();

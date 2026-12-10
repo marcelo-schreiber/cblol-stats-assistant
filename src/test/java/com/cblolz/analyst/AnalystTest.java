@@ -41,7 +41,7 @@ class AnalystTest {
   private final ObjectMapper json = new ObjectMapper();
   private final ScriptedLlm llm = new ScriptedLlm();
   private final AtomicLong now = new AtomicLong();
-  private final List<Long> sleeps = new ArrayList<>();
+  private final List<Duration> sleeps = new ArrayList<>();
 
   @BeforeAll
   static void open() {
@@ -260,7 +260,7 @@ class AnalystTest {
 
     assertThat(answer.answer()).isEqualTo("Um.");
     assertThat(runs).hasValue(2);
-    assertThat(sleeps).containsExactly(2000L);
+    assertThat(sleeps).containsExactly(Duration.ofSeconds(2));
     assertThat(llm.modes()).containsExactly(Mode.SQL, Mode.ANSWER);
   }
 
@@ -360,7 +360,7 @@ class AnalystTest {
       return ScriptedLlm.reply("{}");
     });
     Analyst analyst =
-        new Analyst(llm, engine, shortQuestion, budget("0.11"), json, System::nanoTime, ms -> {});
+        new Analyst(llm, engine, shortQuestion, budget("0.11"), json, System::nanoTime, d -> {});
     long start = System.nanoTime();
 
     assertThatThrownBy(() -> analyst.ask("Teste?"))

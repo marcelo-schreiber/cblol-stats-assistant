@@ -1,5 +1,6 @@
 package com.cblolz.leaguepedia;
 
+import com.cblolz.Sleeper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.CookieManager;
 import java.net.URI;

@@ -12,7 +12,7 @@ import java.util.TreeMap;
  * offset-based pagination is deterministic.
  */
 public record CargoQuery(
-    String tables, String fields, String where, String joinOn, String orderBy, String groupBy) {
+    String tables, String fields, String where, String joinOn, String orderBy) {
 
   public CargoQuery {
     Objects.requireNonNull(tables, "tables");
@@ -20,23 +20,19 @@ public record CargoQuery(
   }
 
   public static CargoQuery from(String tables, String fields) {
-    return new CargoQuery(tables, fields, null, null, null, null);
+    return new CargoQuery(tables, fields, null, null, null);
   }
 
   public CargoQuery withWhere(String value) {
-    return new CargoQuery(tables, fields, value, joinOn, orderBy, groupBy);
+    return new CargoQuery(tables, fields, value, joinOn, orderBy);
   }
 
   public CargoQuery withJoinOn(String value) {
-    return new CargoQuery(tables, fields, where, value, orderBy, groupBy);
+    return new CargoQuery(tables, fields, where, value, orderBy);
   }
 
   public CargoQuery withOrderBy(String value) {
-    return new CargoQuery(tables, fields, where, joinOn, value, groupBy);
-  }
-
-  public CargoQuery withGroupBy(String value) {
-    return new CargoQuery(tables, fields, where, joinOn, orderBy, value);
+    return new CargoQuery(tables, fields, where, joinOn, value);
   }
 
   /** API parameters for one page, sorted so equal queries produce equal cache keys. */
@@ -50,7 +46,6 @@ public record CargoQuery(
     putIfPresent(params, "where", where);
     putIfPresent(params, "join_on", joinOn);
     putIfPresent(params, "order_by", orderBy);
-    putIfPresent(params, "group_by", groupBy);
     return params;
   }
 

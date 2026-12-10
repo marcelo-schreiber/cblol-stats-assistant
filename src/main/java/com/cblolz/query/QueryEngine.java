@@ -44,16 +44,16 @@ public final class QueryEngine implements SqlExecutor {
           "BOOLEAN|U?TINYINT|U?SMALLINT|U?INTEGER|U?BIGINT|U?HUGEINT|FLOAT|DOUBLE|DECIMAL\\(.*\\)"
               + "|DATE|TIME|TIME WITH TIME ZONE|TIMESTAMP.*|INTERVAL|UUID");
 
-  /**
-   * Absolute Unix paths in DuckDB messages (database file, home directory); not inside URLs ({@code
-   * https://...}) or relative paths ({@code ../x}).
-   */
   /** Characters kept of each quoted value in an error message (RT-015). */
   static final int MAX_LITERAL_CHARS = 60;
 
   /** Characters of a DuckDB message in the worker's log (stderr, forwarded by the app). */
   static final int MAX_LOG_DETAIL_CHARS = 2000;
 
+  /**
+   * Absolute Unix paths in DuckDB messages (database file, home directory); not inside URLs ({@code
+   * https://...}) or relative paths ({@code ../x}).
+   */
   private static final Pattern ABSOLUTE_PATH =
       Pattern.compile("(?<![\\w.:/~])/(?:[\\w.@-]+/)*[\\w.@-]+");
 

@@ -1,5 +1,6 @@
 package com.cblolz.eval;
 
+import com.cblolz.Sleeper;
 import com.cblolz.analyst.AnalystException;
 import com.cblolz.analyst.AnalystException.Kind;
 import com.cblolz.analyst.LlmClient;
@@ -30,12 +31,6 @@ final class PacedLlmClient implements LlmClient {
     return delegate.complete(messages, mode);
   }
 
-  /** Blocks the calling thread; abstracted so tests do not really wait. */
-  @FunctionalInterface
-  interface Sleeper {
-    void sleep(long nanos) throws InterruptedException;
-  }
-
   /** Lets one call start per interval. */
   static final class Pacer {
 
@@ -45,7 +40,7 @@ final class PacedLlmClient implements LlmClient {
     private long next = Long.MIN_VALUE;
 
     Pacer(Duration interval) {
-      this(interval, System::nanoTime, nanos -> Thread.sleep(Duration.ofNanos(nanos)));
+      this(interval, System::nanoTime, Sleeper.system());
     }
 
     Pacer(Duration interval, LongSupplier nanoTime, Sleeper sleeper) {
@@ -58,7 +53,7 @@ final class PacedLlmClient implements LlmClient {
       long now = nanoTime.getAsLong();
       if (next != Long.MIN_VALUE && now < next) {
         try {
-          sleeper.sleep(next - now);
+          sleeper.sleep(Duration.ofNanos(next - now));
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           throw new AnalystException(Kind.TIMEOUT, "Interrupted while pacing LLM calls");
