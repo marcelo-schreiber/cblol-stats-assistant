@@ -21,7 +21,7 @@ import org.springframework.core.io.ClassPathResource;
 /** The llm block of application.yml, as Spring binds it. */
 class LlmPropertiesTest {
 
-  private static LlmProperties bind(Map<String, Object> overrides) throws Exception {
+  static LlmProperties bind(Map<String, Object> overrides) throws Exception {
     MutablePropertySources sources = new MutablePropertySources();
     sources.addFirst(new MapPropertySource("overrides", overrides));
     for (PropertySource<?> yaml :
@@ -71,6 +71,43 @@ class LlmPropertiesTest {
     assertThat(properties.model()).isEqualTo("glm-4-7-flash");
     assertThat(properties.thinking()).isEqualTo(Thinking.ON);
     assertThat(properties.profile().outputPrice()).isEqualByComparingTo(BigDecimal.ZERO);
+  }
+
+  @Test
+  void theAppTriesQwen4ThenQwen37ThenGlm() throws Exception {
+    LlmProperties properties = bind(Map.of());
+
+    assertThat(properties.modelPriority())
+        .containsExactly("qwen4-35b-a3b", "qwen3-7-flash", "glm-4-7-flash");
+    assertThat(properties.modelChain()).isEqualTo(properties.modelPriority());
+  }
+
+  @Test
+  void theModelOfTheCommandLineGoesFirstAndTheRestKeepTheirOrder() throws Exception {
+    LlmProperties properties = bind(Map.of("llm.model", "glm-4-7-flash"));
+
+    assertThat(properties.modelChain())
+        .containsExactly("glm-4-7-flash", "qwen4-35b-a3b", "qwen3-7-flash");
+  }
+
+  @Test
+  void thePriorityComesFromOneVariableWithoutBlanksOrRepeats() throws Exception {
+    LlmProperties properties =
+        bind(Map.of("llm.model-priority", " qwen3-7-flash , ,glm-4-7-flash,qwen3-7-flash"));
+
+    assertThat(properties.model()).isEqualTo("qwen3-7-flash");
+    assertThat(properties.modelChain()).containsExactly("qwen3-7-flash", "glm-4-7-flash");
+  }
+
+  @Test
+  void aPriorityModelWithoutAProfileFailsAtStartup() {
+    assertThatThrownBy(() -> bind(Map.of("llm.model-priority", "qwen4-35b-a3b,gpt-9")))
+        .rootCause()
+        .hasMessageContaining("llm.model-priority gpt-9")
+        .hasMessageContaining("no profile");
+    assertThatThrownBy(() -> bind(Map.of("llm.model-priority", "")))
+        .rootCause()
+        .hasMessageContaining("must name a model");
   }
 
   @Test

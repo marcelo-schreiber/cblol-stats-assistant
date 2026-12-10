@@ -88,11 +88,13 @@ llm:
   base-url: ${LLM_BASE_URL:https://api.empiriolabs.ai}
   # Never in the repository: the environment, or .env locally.
   api-key: ${LLM_API_KEY:${EMPIRIOLABS_API_KEY:}}
-  model: ${LLM_MODEL:qwen4-35b-a3b}
-  # Tried in order when the provider fails for the model above (5xx, 429 after the retries,
-  # time-out): it once answered "temporarily unavailable" for one model only (2026-12-10). Not on a
-  # wrong key or no credit (the account's). The evals never fall back: they measure each model.
-  fallback-models: ${LLM_FALLBACK_MODELS:qwen3-7-flash,glm-4-7-flash}
+  # The app's models, in order of priority: qwen4 answers; qwen3.7 only when the provider fails for
+  # qwen4 (5xx, 429 after the retries, time-out), and glm (free) only when it also fails for qwen3.7.
+  # Not on a wrong key or no credit (the account's). The provider once answered "temporarily
+  # unavailable" for one model only (2026-12-10). The evals never fall back: they measure each model.
+  model-priority: ${LLM_MODEL_PRIORITY:qwen4-35b-a3b,qwen3-7-flash,glm-4-7-flash}
+  # Empty: the first of model-priority. --llm.model=X (ask command) puts X first.
+  model: ${LLM_MODEL:}
   # Reasoning before the SQL (the answer never reasons). Quoted: YAML reads a bare off as false.
   thinking: "off"
   reasoning-effort: low

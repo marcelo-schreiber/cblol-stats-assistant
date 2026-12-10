@@ -61,6 +61,7 @@ final class EvalTestSupport {
         "http://unused",
         "sk-test-key",
         model,
+        List.of(),
         Thinking.ON,
         "low",
         1024,

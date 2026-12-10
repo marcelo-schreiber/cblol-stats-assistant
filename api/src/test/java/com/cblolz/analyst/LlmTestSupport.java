@@ -6,6 +6,7 @@ import com.cblolz.analyst.LlmProperties.Thinking;
 import com.cblolz.analyst.LlmProperties.ThinkingLimit;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 /** LLM settings as in application.yml, with knobs for each test. */
@@ -55,6 +56,7 @@ final class LlmTestSupport {
         baseUrl,
         apiKey,
         model,
+        List.of(),
         thinking,
         "low",
         1024,

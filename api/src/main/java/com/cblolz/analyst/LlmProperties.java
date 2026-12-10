@@ -2,6 +2,8 @@ package com.cblolz.analyst;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -13,7 +15,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param baseUrl the provider, without /v1 (e.g. https://api.empiriolabs.ai)
  * @param apiKey secret; empty means "not configured" (the app still starts)
- * @param model the id of the model, one of {@code models}
+ * @param model the model a call goes to first, one of {@code models}; empty means the first of
+ *     {@code modelPriority}. The ask command and the evals set it to try one model.
+ * @param modelPriority the app's models in order of priority: the first answers, and each next one
+ *     only when the provider fails for the one before (see {@link FallbackLlmClient}); empty means
+ *     {@code model} alone
  * @param thinking whether the model reasons before writing the SQL (the answer never does)
  * @param reasoningEffort reasoning_effort when a model limits reasoning by effort
  * @param thinkingBudget thinking_budget when a model limits reasoning by tokens
@@ -35,6 +41,7 @@ public record LlmProperties(
     String baseUrl,
     String apiKey,
     String model,
+    List<String> modelPriority,
     Thinking thinking,
     String reasoningEffort,
     int thinkingBudget,
@@ -53,7 +60,6 @@ public record LlmProperties(
 
   public LlmProperties {
     Objects.requireNonNull(baseUrl, "llm.base-url");
-    Objects.requireNonNull(model, "llm.model");
     Objects.requireNonNull(thinking, "llm.thinking");
     Objects.requireNonNull(callTimeout, "llm.call-timeout");
     Objects.requireNonNull(questionTimeout, "llm.question-timeout");
@@ -61,9 +67,17 @@ public record LlmProperties(
     Objects.requireNonNull(retryBackoff, "llm.retry-backoff");
     apiKey = apiKey == null ? "" : apiKey.strip();
     models = Map.copyOf(Objects.requireNonNull(models, "llm.models"));
-    if (!models.containsKey(model)) {
-      throw new IllegalArgumentException(
-          "llm.model " + model + " has no profile in llm.models (known: " + models.keySet() + ")");
+    modelPriority = distinctNames(modelPriority);
+    model = model == null ? "" : model.strip();
+    if (model.isEmpty()) {
+      if (modelPriority.isEmpty()) {
+        throw new IllegalArgumentException("llm.model or llm.model-priority must name a model");
+      }
+      model = modelPriority.getFirst();
+    }
+    requireProfile(models, "llm.model", model);
+    for (String name : modelPriority) {
+      requireProfile(models, "llm.model-priority", name);
     }
     if (maxSqlAttempts < 1
         || maxLlmCalls <= maxSqlAttempts
@@ -75,12 +89,24 @@ public record LlmProperties(
     }
   }
 
+  /**
+   * The models a call is tried on, in order: {@code model}, then the rest of {@code modelPriority}.
+   * With the defaults, exactly {@code modelPriority}.
+   */
+  public List<String> modelChain() {
+    LinkedHashSet<String> chain = new LinkedHashSet<>();
+    chain.add(model);
+    chain.addAll(modelPriority);
+    return List.copyOf(chain);
+  }
+
   /** The same settings for another model of {@code models}. */
   public LlmProperties withModel(String otherModel, Thinking otherThinking) {
     return new LlmProperties(
         baseUrl,
         apiKey,
         otherModel,
+        modelPriority,
         otherThinking,
         reasoningEffort,
         thinkingBudget,
@@ -98,6 +124,27 @@ public record LlmProperties(
         models);
   }
 
+  /** Stripped, without blanks or repeats, in order. */
+  private static List<String> distinctNames(List<String> names) {
+    if (names == null) {
+      return List.of();
+    }
+    LinkedHashSet<String> distinct = new LinkedHashSet<>();
+    for (String name : names) {
+      if (name != null && !name.isBlank()) {
+        distinct.add(name.strip());
+      }
+    }
+    return List.copyOf(distinct);
+  }
+
+  private static void requireProfile(Map<String, ModelProfile> models, String key, String name) {
+    if (!models.containsKey(name)) {
+      throw new IllegalArgumentException(
+          key + " " + name + " has no profile in llm.models (known: " + models.keySet() + ")");
+    }
+  }
+
   /** The profile of the configured model. */
   public ModelProfile profile() {
     return models.get(model);
@@ -110,8 +157,8 @@ public record LlmProperties(
   /** Never shows the key. */
   @Override
   public String toString() {
-    return "LlmProperties[baseUrl=%s, apiKey=%s, model=%s, thinking=%s]"
-        .formatted(baseUrl, configured() ? "****" : "(none)", model, thinking);
+    return "LlmProperties[baseUrl=%s, apiKey=%s, model=%s, modelPriority=%s, thinking=%s]"
+        .formatted(baseUrl, configured() ? "****" : "(none)", model, modelPriority, thinking);
   }
 
   public enum Thinking {

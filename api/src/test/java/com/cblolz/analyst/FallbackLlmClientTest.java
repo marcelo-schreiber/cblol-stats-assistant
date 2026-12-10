@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.cblolz.analyst.AnalystException.Kind;
 import com.cblolz.analyst.LlmClient.Message;
 import com.cblolz.analyst.LlmClient.Mode;
-import com.cblolz.analyst.LlmProperties.Thinking;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** The app's model chain: the next model only when the provider fails for this one. */
+/** The app's model chain: the next model only when the provider fails for the one before. */
 class FallbackLlmClientTest {
 
   private static final List<Message> MESSAGES = List.of(Message.user("Quantos jogos?"));
@@ -22,7 +21,7 @@ class FallbackLlmClientTest {
   private final List<String> called = new ArrayList<>();
   private final Map<String, Kind> failures = new HashMap<>();
 
-  /** A client per model that fails with the configured kind, or answers with its model's name. */
+  /** A client that fails with the kind set for its model, or answers with its model's name. */
   private LlmClient client(LlmProperties settings) {
     String model = settings.model();
     return (messages, mode) -> {
@@ -35,63 +34,66 @@ class FallbackLlmClientTest {
     };
   }
 
-  private FallbackLlmClient chain(String... fallbacks) {
-    return FallbackLlmClient.of(
-        LlmTestSupport.properties("http://llm", "qwen3-6-35b-a3b", Thinking.OFF),
-        List.of(fallbacks),
-        this::client);
+  /** The app's chain, from application.yml (qwen4, then qwen3.7, then glm). */
+  private FallbackLlmClient appChain() throws Exception {
+    return FallbackLlmClient.of(LlmPropertiesTest.bind(Map.of()), this::client);
   }
 
   @Test
-  void theConfiguredModelAnswersWhenItCan() {
-    LlmReply reply = chain("qwen3-7-flash", "glm-4-7-flash").complete(MESSAGES, Mode.SQL);
-
-    assertThat(reply.content()).isEqualTo("qwen3-6-35b-a3b");
-    assertThat(called).containsExactly("qwen3-6-35b-a3b");
+  void eachModelGetsItsOwnSettingsInThePriorityOrder() throws Exception {
+    assertThat(appChain().modelNames())
+        .containsExactly("qwen4-35b-a3b", "qwen3-7-flash", "glm-4-7-flash");
   }
 
   @Test
-  void anUnavailableModelPassesTheCallToTheNextOne() {
-    failures.put("qwen3-6-35b-a3b", Kind.LLM_UNAVAILABLE);
+  void theFirstModelAnswersWhenItCan() throws Exception {
+    LlmReply reply = appChain().complete(MESSAGES, Mode.SQL);
+
+    assertThat(reply.content()).isEqualTo("qwen4-35b-a3b");
+    assertThat(called).containsExactly("qwen4-35b-a3b");
+  }
+
+  @Test
+  void anUnavailableModelPassesTheCallToTheNextOne() throws Exception {
+    failures.put("qwen4-35b-a3b", Kind.LLM_UNAVAILABLE);
     failures.put("qwen3-7-flash", Kind.LLM_UNAVAILABLE);
 
-    LlmReply reply = chain("qwen3-7-flash", "glm-4-7-flash").complete(MESSAGES, Mode.ANSWER);
+    LlmReply reply = appChain().complete(MESSAGES, Mode.ANSWER);
 
     assertThat(reply.content()).isEqualTo("glm-4-7-flash");
-    assertThat(called).containsExactly("qwen3-6-35b-a3b", "qwen3-7-flash", "glm-4-7-flash");
+    assertThat(called).containsExactly("qwen4-35b-a3b", "qwen3-7-flash", "glm-4-7-flash");
   }
 
   @Test
-  void whenEveryModelIsUnavailableTheLastFailureIsTheAnswer() {
-    failures.put("qwen3-6-35b-a3b", Kind.LLM_UNAVAILABLE);
+  void whenEveryModelIsUnavailableTheLastFailureIsTheAnswer() throws Exception {
+    failures.put("qwen4-35b-a3b", Kind.LLM_UNAVAILABLE);
     failures.put("qwen3-7-flash", Kind.LLM_UNAVAILABLE);
+    failures.put("glm-4-7-flash", Kind.LLM_UNAVAILABLE);
+    FallbackLlmClient chain = appChain();
 
-    assertThatThrownBy(() -> chain("qwen3-7-flash").complete(MESSAGES, Mode.SQL))
+    assertThatThrownBy(() -> chain.complete(MESSAGES, Mode.SQL))
         .isInstanceOfSatisfying(
             AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.LLM_UNAVAILABLE));
-    assertThat(called).containsExactly("qwen3-6-35b-a3b", "qwen3-7-flash");
+    assertThat(called).hasSize(3);
   }
 
   @Test
-  void aWrongKeyOrNoCreditStopsAtOnce() {
+  void aWrongKeyOrNoCreditStopsAtOnce() throws Exception {
+    FallbackLlmClient chain = appChain();
     for (Kind kind : List.of(Kind.LLM_MISCONFIGURED, Kind.LLM_OUT_OF_CREDIT)) {
       called.clear();
-      failures.put("qwen3-6-35b-a3b", kind);
+      failures.put("qwen4-35b-a3b", kind);
 
-      assertThatThrownBy(() -> chain("qwen3-7-flash").complete(MESSAGES, Mode.SQL))
+      assertThatThrownBy(() -> chain.complete(MESSAGES, Mode.SQL))
           .isInstanceOfSatisfying(
               AnalystException.class, e -> assertThat(e.kind()).isEqualTo(kind));
-      assertThat(called).containsExactly("qwen3-6-35b-a3b");
+      assertThat(called).containsExactly("qwen4-35b-a3b");
     }
   }
 
   @Test
-  void eachModelOnceInOrderAndUnknownModelsRefused() {
-    assertThat(chain(" qwen3-7-flash ", "", "qwen3-6-35b-a3b", "qwen3-7-flash").modelNames())
-        .containsExactly("qwen3-6-35b-a3b", "qwen3-7-flash");
-    assertThat(chain().modelNames()).containsExactly("qwen3-6-35b-a3b");
-    assertThatThrownBy(() -> chain("gpt-9"))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("llm.fallback-models: gpt-9");
+  void anEmptyChainIsRefused() {
+    assertThatThrownBy(() -> new FallbackLlmClient(List.of()))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }
