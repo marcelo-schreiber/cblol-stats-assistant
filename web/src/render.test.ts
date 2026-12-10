@@ -28,9 +28,8 @@ describe("renderAnswer", () => {
     ]);
     expect([...view.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["Disamis", "7"]);
     expect(view.querySelector("td:last-child")?.className).toBe("num");
-    expect(view.textContent).toContain("Suposições (1)");
+    expect(view.querySelector("summary")?.textContent).toBe("Suposições");
     expect(view.querySelector("code")?.textContent).toBe("SELECT player FROM t");
-    expect(view.textContent).toContain("1 linha");
   });
 
   it("never turns what the LLM wrote into HTML", () => {
@@ -67,17 +66,16 @@ describe("renderAnswer", () => {
     expect(view.querySelector(".result-notes")?.textContent).toContain("50 primeiras");
   });
 
-  it("says when the query returned no rows", () => {
+  it("shows no table when the query returned no rows", () => {
     const view = renderAnswer("x", answer({ data: { columns: ["n"], rows: [] } }));
 
-    expect(view.textContent).toContain("Nenhuma linha.");
-    expect(view.textContent).toContain("0 linhas");
+    expect(view.querySelector("table")).toBeNull();
   });
 });
 
 describe("renderError", () => {
-  it("shows the API's message, a hint and how long to wait", () => {
-    const view = renderError("Oi", {
+  it("shows the API's message and how long to wait", () => {
+    const view = renderError({
       kind: "api",
       code: "DAILY_LIMIT",
       message: "O limite diário acabou.",
@@ -88,12 +86,11 @@ describe("renderError", () => {
     expect(view.getAttribute("role")).toBe("alert");
     expect(view.textContent).toContain("Limite diário atingido");
     expect(view.textContent).toContain("O limite diário acabou.");
-    expect(view.textContent).toContain("21h em Brasília");
     expect(view.textContent).toContain("1 h 1 min");
   });
 
   it("keeps the API's message as text", () => {
-    const view = renderError(HOSTILE, { kind: "api", code: "X", message: HOSTILE });
+    const view = renderError({ kind: "api", code: "X", message: HOSTILE });
 
     expect(view.querySelector("img")).toBeNull();
     expect(view.textContent).toContain("Algo deu errado");

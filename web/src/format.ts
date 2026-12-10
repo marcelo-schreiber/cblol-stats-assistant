@@ -53,8 +53,3 @@ export function formatWait(totalSeconds: number): string {
   const m = Math.floor((seconds % 3600) / 60);
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
-
-/** "1 linha", "12 linhas". */
-export function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}

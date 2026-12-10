@@ -59,10 +59,9 @@ export const STATUS_TIMEOUT_MS = 60_000;
 const MAX_RETRY_AFTER_SECONDS = 86_400;
 
 const FALLBACK_MESSAGES: Record<string, string> = {
-  NETWORK:
-    "Não deu para falar com o servidor. Ele pode estar acordando (no plano gratuito leva até 1 minuto) ou fora do ar.",
-  TIMEOUT: "O servidor demorou demais para responder. Tente de novo em instantes.",
-  BAD_RESPONSE: "O servidor respondeu algo inesperado. Tente de novo em instantes.",
+  NETWORK: "Não deu para falar com o servidor.",
+  TIMEOUT: "O servidor demorou demais. Tente de novo.",
+  BAD_RESPONSE: "O servidor respondeu algo inesperado.",
   INTERNAL: "Erro interno. Tente de novo em instantes.",
 };
 

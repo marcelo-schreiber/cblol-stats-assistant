@@ -154,7 +154,7 @@ describe("the page", () => {
     await app.submit("   ");
     expect($(".result-error").textContent).toContain("Escreva uma pergunta.");
     await app.submit("x".repeat(501));
-    expect($(".result-error").textContent).toContain("passa de 500");
+    expect($(".result-error").textContent).toContain("até 500 caracteres");
     expect(api.asked).toEqual([]);
   });
 

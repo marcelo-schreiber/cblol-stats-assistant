@@ -32,7 +32,7 @@ Backend (de dentro de `api/`):
 
 Front-end (de dentro de `web/`, depois de `npm ci`):
 
-- `npm run dev`: servidor do Vite em `localhost:5173`, que repassa `/api` para `localhost:8080` (o app local; `CBLOLZ_DEV_API` troca o endereço). Mesma origem, sem CORS. Para testar sem gastar crédito: `python3 -I scripts/fake-llm.py 18089` e `LLM_BASE_URL=http://localhost:18089 LLM_API_KEY=x java -jar target/cblolz-*.jar` em `api/` (o LLM falso devolve a pergunta como SQL: pergunte em SQL).
+- `npm run dev`: servidor do Vite em `localhost:5173`, que repassa `/api` para `localhost:8080` (o app local; `CBLOLZ_DEV_API` troca o endereço). O proxy tira o cabeçalho `Origin` do navegador: para a API, a chamada é de mesma origem, como um curl (sem isso, `http://localhost:5173` leva 403 `ORIGIN_NOT_ALLOWED`, como deve). Para testar sem gastar crédito: `python3 -I scripts/fake-llm.py 18089` e `LLM_BASE_URL=http://localhost:18089 LLM_API_KEY=x java -jar target/cblolz-*.jar` em `api/` (o LLM falso devolve a pergunta como SQL: pergunte em SQL).
 - `npm run verify`: Prettier (`--check`), `tsc --noEmit`, Vitest e o build de produção (`dist/`). É o que o CI (job `web`) e o Netlify rodam.
 - `npm run format`: formata com o Prettier.
 
@@ -44,6 +44,7 @@ Front-end (de dentro de `web/`, depois de `npm ci`):
 - **Segredos**: nunca no código; só por variável de ambiente ou pelo `.env` na raiz (fora do git, importado via `spring.config.import`). **O Claude nunca lê nem imprime o `.env`**: só o usa rodando o app ou os testes. Classes com segredo mascaram o `toString()`; senhas nunca vão para o log.
 - **Pacote base**: `com.cblolz`.
 - **Front-end**: TypeScript em inglês; textos da página em português (`lang="pt-BR"`). Tudo o que vem da API (resposta, SQL, suposições, linhas, mensagens de erro) foi escrito por um LLM e entra na página **só como texto** (`textContent`, nunca `innerHTML`); `render.test.ts` confere com HTML malicioso. Nada de script ou estilo inline (a CSP do `netlify.toml` não deixa).
+- **Texto da página: o mínimo** (pedido do usuário, 2026-12-10): título curto, caixa de pergunta, exemplos curtos, resultado e rodapé com os créditos obrigatórios. Nada de seções explicativas ("como funciona", números, sobre os dados) nem frases de efeito; mensagens de erro e de espera em poucas palavras.
 - **Design**: seguir `web/DESIGN.md` (o design "docker" do getdesign.md) em todo trabalho de interface: layout, cores, tipografia, espaçamento e componentes. Usar os tokens de `web/src/styles/tokens.css` (`var(--...)`), sem hex, px de tipografia ou fonte soltos. As fontes GT (pagas) viram Inter Tight, Inter e JetBrains Mono, como o próprio DESIGN.md sugere, hospedadas no site (nenhuma requisição a terceiros). Antes de terminar um trabalho de interface, conferir contra o DESIGN.md.
 
 ## Quality gates (backend em `./mvnw verify`, front-end em `npm run verify`, exceto o gitleaks, a imagem Docker e os evals)
@@ -259,7 +260,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 12. ✅ Deploy no Render, só a API: memória, AppCDS, plano free e `GET /api/status` (o front sabe se o worker está pronto, sem mexer no health check do Render, que é `/actuator/health`)
 13. Front-end
     - 13.1 ✅ Stack e hospedagem (decisões do usuário, 2026-12-10): site estático à parte no Netlify, de graça, para tirar carga do Render (0,1 CPU no free); Vite + TypeScript, sem framework; repositório dividido em `api/` + `web/`; fontes hospedadas no próprio site; CORS só para `cblolz.netlify.app` (e `cblolz.com` no futuro, pela variável)
-    - 13.2 ✅ Tela de pergunta e resposta: texto, tabela com os dados, SQL e suposições recolhíveis, perguntas de exemplo, link com `?q=` (preenche, nunca pergunta sozinho: cada pergunta gasta o teto)
+    - 13.2 ✅ Tela de pergunta e resposta: texto, tabela com os dados, SQL e suposições recolhíveis, 3 perguntas de exemplo, link com `?q=` (preenche, nunca pergunta sozinho: cada pergunta gasta o teto). Uma página só, com pouco texto (a primeira versão, com seções explicativas, foi enxugada a pedido do usuário)
     - 13.3 ✅ Espera e erros: `GET /api/status` no canto (`Conectando`, `Pronto`, `Acordando`, `Sem conexão`, `Indisponível`); uma pergunta com o servidor dormindo espera ele acordar (até 2 min) antes de ir; com o worker `unavailable`, vai mesmo assim (é a pergunta que faz ele tentar de novo); 429/503 desabilitam o botão pelo `Retry-After`; 504 e erros de rede com mensagem própria; créditos (CC BY-SA 3.0 e aviso da Riot) no rodapé
     - 13.4 (Opcional, não feito) Feedback certo/errado na resposta, que vira candidato a item de eval: precisa de onde guardar (o app não tem banco gravável)
 14. Todos os CBLOLs (ver "Escopo dos dados")

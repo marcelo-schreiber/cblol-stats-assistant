@@ -3,7 +3,7 @@
  * and may hold anything, so it only ever reaches the page as text: textContent, never innerHTML.
  */
 import type { AnswerData, AskError, AskResponse } from "./api";
-import { formatCell, formatWait, isNumericColumn, plural } from "./format";
+import { formatCell, formatWait, isNumericColumn } from "./format";
 
 type Child = Node | string | null | undefined | false;
 
@@ -88,9 +88,7 @@ function copyButton(text: string): HTMLElement {
 
 /** The answer, its rows, what limits cut, the assumptions and the SQL. */
 export function renderAnswer(question: string, response: AskResponse): HTMLElement {
-  const rows = response.data?.rows.length ?? 0;
   const parts: Child[] = [
-    h("span", { class: "eyebrow-tag", text: "Resposta" }),
     h("h2", { class: "result-question", text: question }),
     h("p", { class: "result-answer", text: response.answer }),
   ];
@@ -99,20 +97,13 @@ export function renderAnswer(question: string, response: AskResponse): HTMLEleme
       h("ul", { class: "result-notes" }, ...response.notes.map((note) => h("li", { text: note }))),
     );
   }
-  if (response.data && response.data.columns.length > 0) {
-    parts.push(
-      h(
-        "div",
-        { class: "result-data" },
-        h("p", { class: "mono-label muted", text: plural(rows, "linha", "linhas") }),
-        rows > 0 ? renderTable(response.data) : h("p", { class: "muted", text: "Nenhuma linha." }),
-      ),
-    );
+  if (response.data && response.data.columns.length > 0 && response.data.rows.length > 0) {
+    parts.push(h("div", { class: "result-data" }, renderTable(response.data)));
   }
   if (response.assumptions.length > 0) {
     parts.push(
       disclosure(
-        `Suposições (${response.assumptions.length})`,
+        "Suposições",
         h("ul", { class: "assumptions" }, ...response.assumptions.map((a) => h("li", { text: a }))),
       ),
     );
@@ -124,12 +115,7 @@ export function renderAnswer(question: string, response: AskResponse): HTMLEleme
         h(
           "div",
           { class: "code-block" },
-          h(
-            "div",
-            { class: "code-block-bar" },
-            h("span", { class: "mono-label", text: "DuckDB" }),
-            copyButton(response.sql),
-          ),
+          h("div", { class: "code-block-bar" }, copyButton(response.sql)),
           h("pre", {}, h("code", { text: response.sql })),
         ),
       ),
@@ -138,71 +124,44 @@ export function renderAnswer(question: string, response: AskResponse): HTMLEleme
   return h("article", { class: "result", attrs: { "aria-live": "polite" } }, ...parts);
 }
 
-/** What the user can do about each error, besides the API's own message. */
-export function errorHint(error: AskError): string | null {
-  switch (error.code) {
-    case "NO_VALID_SQL":
-      return "Tente reformular a pergunta, dizendo o split, o ano ou o nome do time ou jogador.";
-    case "INVALID_QUESTION":
-      return `Escreva uma pergunta de até 500 caracteres.`;
-    case "DAILY_LIMIT":
-      return "O limite diário volta à meia-noite UTC (21h em Brasília).";
-    case "TIMEOUT":
-      return "Perguntas mais simples ou com um período menor costumam ser mais rápidas.";
-    case "NETWORK":
-      return "A página tenta de novo sozinha quando o servidor voltar.";
-    default:
-      return null;
-  }
-}
-
 const ERROR_TITLES: Record<string, string> = {
   RATE_LIMITED: "Muitas perguntas seguidas",
   DAILY_LIMIT: "Limite diário atingido",
-  NO_VALID_SQL: "Não consegui montar a consulta",
+  NO_VALID_SQL: "Não consegui responder",
   BUSY: "Servidor ocupado",
-  UNAVAILABLE: "Serviço indisponível",
+  UNAVAILABLE: "Indisponível",
   TIMEOUT: "Demorou demais",
-  NETWORK: "Sem conexão com o servidor",
+  NETWORK: "Sem conexão",
   BAD_RESPONSE: "Resposta inesperada",
   INVALID_QUESTION: "Pergunta inválida",
-  ORIGIN_NOT_ALLOWED: "Origem não permitida",
 };
 
-export function renderError(question: string, error: AskError): HTMLElement {
-  const hint = errorHint(error);
-  const wait =
-    error.retryAfterSeconds !== undefined
-      ? h("p", {
-          class: "mono-label result-wait",
-          text: `Dá para tentar de novo em ${formatWait(error.retryAfterSeconds)}`,
-        })
-      : null;
+export function renderError(error: AskError): HTMLElement {
   return h(
     "article",
     { class: "result result-error", attrs: { role: "alert" } },
-    h("span", { class: "eyebrow-tag", text: error.code.replaceAll("_", " ") }),
     h("h2", { class: "result-question", text: ERROR_TITLES[error.code] ?? "Algo deu errado" }),
     h("p", { class: "result-answer", text: error.message }),
-    hint ? h("p", { class: "muted", text: hint }) : null,
-    wait,
-    h("p", { class: "mono-label muted", text: `Pergunta: ${question}` }),
+    error.retryAfterSeconds !== undefined
+      ? h("p", {
+          class: "mono-label result-wait",
+          text: `Tente de novo em ${formatWait(error.retryAfterSeconds)}`,
+        })
+      : null,
   );
 }
 
-/** While the question runs: what is happening, and for how long. */
+/** While the question runs, with the time so far. */
 export function renderLoading(question: string, phase: "waking" | "asking"): HTMLElement {
-  const text =
-    phase === "waking"
-      ? "O servidor estava dormindo e está acordando (plano gratuito: até 1 minuto). A pergunta sai assim que ele estiver pronto."
-      : "O LLM escreve o SQL, o banco roda a consulta e o LLM redige a resposta. Costuma levar de 5 a 20 s.";
   return h(
     "article",
     { class: "result result-loading", attrs: { "aria-busy": "true" } },
-    h("span", { class: "eyebrow-tag", text: phase === "waking" ? "Acordando" : "Pensando" }),
     h("h2", { class: "result-question", text: question }),
     h("div", { class: "loading-bar", attrs: { "aria-hidden": "true" } }, h("span")),
-    h("p", { class: "muted", text }),
+    h("p", {
+      class: "mono-label muted",
+      text: phase === "waking" ? "Acordando o servidor (até 1 min)" : "Consultando",
+    }),
     h("p", { class: "mono-label muted", attrs: { "data-elapsed": "" }, text: "0 s" }),
   );
 }

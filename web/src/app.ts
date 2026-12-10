@@ -180,8 +180,8 @@ export function start(root: ParentNode, options: AppOptions): App {
     };
   }
 
-  function showError(question: string, error: AskError) {
-    show(renderError(question, error));
+  function showError(error: AskError) {
+    show(renderError(error));
     if (error.retryAfterSeconds !== undefined) {
       startCooldown(error.retryAfterSeconds);
     }
@@ -197,13 +197,13 @@ export function start(root: ParentNode, options: AppOptions): App {
     if (question === "" || question.length > MAX_QUESTION_LENGTH) {
       input.focus();
       show(
-        renderError(question || "(vazia)", {
+        renderError({
           kind: "api",
           code: "INVALID_QUESTION",
           message:
             question === ""
               ? "Escreva uma pergunta."
-              : `A pergunta passa de ${MAX_QUESTION_LENGTH} caracteres.`,
+              : `Use até ${MAX_QUESTION_LENGTH} caracteres.`,
         }),
       );
       return;
@@ -219,11 +219,10 @@ export function start(root: ParentNode, options: AppOptions): App {
         const ready = await waitForReady(wakeTimeoutMs);
         stopWaking();
         if (!ready) {
-          showError(question, {
+          showError({
             kind: "network",
             code: "NETWORK",
-            message:
-              "O servidor não acordou a tempo. Ele pode estar fora do ar: tente de novo daqui a pouco.",
+            message: "O servidor não acordou a tempo.",
           });
           return;
         }
@@ -235,7 +234,7 @@ export function start(root: ParentNode, options: AppOptions): App {
       if (outcome.ok) {
         show(renderAnswer(question, outcome.response));
       } else {
-        showError(question, outcome.error);
+        showError(outcome.error);
       }
     } finally {
       busy = false;
