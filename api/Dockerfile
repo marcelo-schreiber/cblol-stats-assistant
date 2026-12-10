@@ -12,8 +12,8 @@
 # environment (see the last stage). scripts/docker-check.sh tests it with restrictions equal to or
 # looser than Render's, never stricter.
 
-ARG JDK_IMAGE=eclipse-temurin:21-jdk-noble@sha256:43151467884a80872f6b3683c08969a8d07188ce3d0c357da52bb7e931c350c1
-ARG JRE_IMAGE=eclipse-temurin:21-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443
+ARG JDK_IMAGE=eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f
+ARG JRE_IMAGE=eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 
 # The raw snapshot the database is built from: bump with a new Release (and DATA_TAG in evals.yml).
 ARG DATA_TAG=data-lta-south-2025-v2

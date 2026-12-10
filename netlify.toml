@@ -2,11 +2,13 @@
 # API allows this origin (api.cors.allowed-origins).
 [build]
   base = "web"
-  command = "npm run verify"
+  command = "pnpm run verify"
   publish = "dist"
 
 [build.environment]
-  NODE_VERSION = "24"
+  # The same versions as web/.tool-versions and packageManager in web/package.json.
+  NODE_VERSION = "26.15.0"
+  PNPM_VERSION = "12.28.0"
   # Where the site sends the questions; change here (or in Netlify's UI) if the API moves.
   VITE_API_URL = "https://cblolz.onrender.com"
 

@@ -24,6 +24,25 @@ fail() { echo "  FALHA $*"; failures=$((failures + 1)); }
 check() { local label=$1; shift; if "$@" >/dev/null 2>&1; then ok "$label"; else fail "$label"; fi; }
 refused() { local label=$1; shift; if "$@" >/dev/null 2>&1; then fail "$label"; else ok "$label"; fi; }
 in_app() { docker exec -u cblolz "$NAME" "$@"; }
+# A imagem (JRE 25) não tem curl nem wget: as requisições usam o /dev/tcp do bash, um cliente
+# HTTP/1.0 mínimo. Imprime o corpo e, no fim, " HTTP<código>"; falha se não conectar.
+# shellcheck disable=SC2016
+HTTP_CLIENT='
+exec 3<>/dev/tcp/127.0.0.1/8080 || exit 7
+method=$1 path=$2 body=${3-}
+if [[ -n $body ]]; then
+  printf "%s %s HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: %s\r\n\r\n%s" \
+    "$method" "$path" "${#body}" "$body" >&3
+else
+  printf "%s %s HTTP/1.0\r\nHost: localhost\r\n\r\n" "$method" "$path" >&3
+fi
+response=$(timeout 30 cat <&3)
+code=$(head -n 1 <<<"$response" | cut -d " " -f 2)
+printf "%s HTTP%s\n" "${response#*$'"'"'\r\n\r\n'"'"'}" "$code"
+'
+http() { in_app bash -c "$HTTP_CLIENT" _ "$@"; }
+# Só abre uma conexão TCP (sem criar processo, que o sandbox também barra).
+CONNECT_API='exec 3<>/dev/tcp/127.0.0.1/8080'
 # O root do docker exec só serve para observar (/proc/<pid>/status, ps), nunca como ataque.
 as_root() { docker exec -u 0 "$NAME" "$@"; }
 # Um processo com as credenciais do worker (o usuário do app, sem capabilities): imita código
@@ -67,10 +86,11 @@ else
   fail "worker não ficou pronto"; docker logs "$NAME" 2>&1 | tail -30; exit 1
 fi
 for _ in $(seq 1 30); do
-  in_app curl -fs localhost:8080/actuator/health 2>/dev/null | grep -q UP && break
+  http GET /actuator/health 2>/dev/null | grep -q 'UP.* HTTP200' && break
   sleep 1
 done
-check "health UP" sh -c "docker exec $NAME curl -fs localhost:8080/actuator/health | grep -q UP"
+health=$(http GET /actuator/health || true)
+check "health UP" grep -q 'UP.* HTTP200' <<<"$health"
 
 # O app é o java filho do tini (PID 1); o worker é o java filho do app.
 APP=$(as_root pgrep -P 1 -x java)
@@ -123,12 +143,13 @@ refused "biblioteca do DuckDB extraída largada em /tmp" sh -c \
 # Controles: cada programa roda sob o filtro e faz algo permitido, e a mesma ação sem o filtro
 # funciona; assim uma recusa nunca passa só porque o programa nem rodou.
 echo "Worker invadido, sob o sandbox"
-check "controle: curl roda sob o filtro" in_sandbox /usr/bin/curl --version
+check "controle: bash roda sob o filtro" in_sandbox /bin/bash -c 'exit 0'
 check "controle: sem o filtro, abre conexão com a API em localhost" \
-  as_worker /usr/bin/curl -fs -m 5 -o /dev/null localhost:8080/actuator/health
+  timeout 10 docker exec -u cblolz:cblolz "$NAME" /bin/bash -c "$CONNECT_API"
 refused "abrir conexão com a API em localhost" \
-  in_sandbox /usr/bin/curl -fs -m 5 -o /dev/null localhost:8080/actuator/health
-refused "abrir conexão com a internet" in_sandbox /usr/bin/curl -fs -m 5 -o /dev/null http://1.1.1.1/
+  timeout 10 docker exec -u cblolz:cblolz "$NAME" "$SANDBOX" -- /bin/bash -c "$CONNECT_API"
+refused "abrir conexão com a internet" \
+  timeout 10 docker exec -u cblolz:cblolz "$NAME" "$SANDBOX" -- /bin/bash -c 'exec 3<>/dev/tcp/1.1.1.1/80'
 check "controle: sh roda sob o filtro" in_sandbox /bin/sh -c 'exit 0'
 check "controle: sem o filtro, cria processo" as_worker /bin/sh -c '/bin/true & wait'
 refused "criar processo (fork)" in_sandbox /bin/sh -c '/bin/true & wait'
@@ -160,21 +181,20 @@ check "sem processos zumbis" test -z "$(as_root ps -eo stat= | grep '^Z' || true
 check "nada largado em /tmp" test -z "$(as_root sh -c 'ls /tmp | grep -v -e ^tomcat -e ^hsperfdata' || true)"
 
 echo "API (LLM inalcançável de propósito)"
-check "/api/status diz ready com o worker de pé" sh -c \
-  "docker exec $NAME curl -fs localhost:8080/api/status | grep -qx '{\"status\":\"ready\"}'"
-ask=$(in_app curl -s -m 30 -w ' HTTP%{http_code}' -H 'Content-Type: application/json' \
-  -d '{"question":"Quantos jogos teve o split 1?"}' localhost:8080/api/ask || true)
+api_status=$(http GET /api/status || true)
+check "/api/status diz ready com o worker de pé" grep -qx '{"status":"ready"} HTTP200' <<<"$api_status"
+ask=$(http POST /api/ask '{"question":"Quantos jogos teve o split 1?"}' || true)
 check "pergunta sem LLM responde 503 UNAVAILABLE" sh -c "echo '$ask' | grep -q 'UNAVAILABLE.* HTTP503'"
 refused "resposta sem a chave" sh -c "echo '$ask' | grep -q $CANARY"
 # A chave chegou ao app pelo arquivo do entrypoint: sem ela, o app loga "No API key".
 refused "app recebeu a chave (sem 'No API key' no log)" sh -c "docker logs $NAME 2>&1 | grep -q 'No API key'"
 for path in /actuator/env /actuator/heapdump /actuator/configprops; do
-  code=$(in_app curl -s -o /dev/null -w '%{http_code}' "localhost:8080$path" || true)
+  code=$(http GET "$path" | tail -n 1 | sed -E 's/.* HTTP([0-9]+)$/\1/' || true)
   check "$path fechado ($code)" test "$code" = 404
 done
 for path in /actuator /error; do
-  check "$path sem página do framework (404 NOT_FOUND)" sh -c \
-    "docker exec $NAME curl -s -w ' HTTP%{http_code}' localhost:8080$path | grep -q 'NOT_FOUND.* HTTP404'"
+  page=$(http GET "$path" || true)
+  check "$path sem página do framework (404 NOT_FOUND)" grep -q 'NOT_FOUND.* HTTP404' <<<"$page"
 done
 refused "logs sem a chave" sh -c "docker logs $NAME 2>&1 | grep -q $CANARY"
 

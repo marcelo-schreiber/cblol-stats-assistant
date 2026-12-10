@@ -10,7 +10,7 @@ POST /api/ask  {"question": "Quem teve mais first bloods no split 2 de 2025?"}
 
 O repositório tem duas partes:
 
-- [`api/`](api/): o backend (Java 21, Spring Boot, DuckDB), com a ingestão, a transformação, os
+- [`api/`](api/): o backend (Java 25, Spring Boot, DuckDB), com a ingestão, a transformação, os
   evals e a imagem Docker que roda no Render (`https://cblolz.onrender.com`);
 - [`web/`](web/): o site (Vite + TypeScript, sem framework), publicado no Netlify, que chama a API.
 
@@ -51,7 +51,7 @@ scripts/fetch-data.sh data-lta-south-2025-v1   # baixa, confere o SHA-256 e extr
 
 ## Rodar
 
-Requisitos: Java 21. Para os scripts de dados: `bash`, `curl` e `zstd`. Os comandos do backend
+Requisitos: Java 25 (a versão exata está em `api/.tool-versions`, para o asdf). Para os scripts de dados: `bash`, `curl` e `zstd`. Os comandos do backend
 rodam de dentro de `api/`.
 
 ```bash
@@ -69,13 +69,13 @@ de requisições da API).
 
 ### O site
 
-Requisitos: Node 24.
+Requisitos: Node 26 e pnpm (versões em `web/.tool-versions` e no `package.json`).
 
 ```bash
 cd web
-npm ci
-npm run dev      # localhost:5173, repassando /api para o backend em localhost:8080
-npm run verify   # Prettier, tsc, testes e o build de produção (o que o CI e o Netlify rodam)
+pnpm install
+pnpm dev         # localhost:5173, repassando /api para o backend em localhost:8080
+pnpm run verify  # Prettier, tsc, testes e o build de produção (o que o CI e o Netlify rodam)
 ```
 
 O visual segue o [`web/DESIGN.md`](web/DESIGN.md) (análise do getdesign.md), com Inter Tight, Inter e
@@ -83,7 +83,7 @@ JetBrains Mono (licença OFL) servidas pelo próprio site.
 
 ## Stack
 
-Java 21, Spring Boot 3, Spring AI (provedor de LLM escolhido por variável de ambiente), DuckDB
+Java 25, Spring Boot 3, Spring AI (provedor de LLM escolhido por variável de ambiente), DuckDB
 embutido. O SQL gerado vai rodar numa conexão somente leitura, com tempo e linhas limitados, e só
 um único `SELECT` será aceito (etapa 6).
 

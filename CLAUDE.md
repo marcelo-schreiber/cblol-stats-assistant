@@ -6,10 +6,11 @@ cblolz é um analista de bolso do CBLOL: o usuário pergunta em português ("que
 
 ## Stack (versões fixas)
 
-- Java 21 (`--release 21`; CI em Temurin 21), Maven Wrapper 3.3.4 → Maven 3.10.2 (SHA-256 fixado)
+- **Sempre a última LTS** do Java e do Node (pedido do usuário, 2026-12-10), fixadas pelo asdf em `api/.tool-versions` e `web/.tool-versions`. Ao sair uma LTS nova, trocar em todos os lugares listados abaixo.
+- Java 25 LTS (Temurin 25.0.5+8 no asdf; `--release 25` e enforcer `[25,)` no pom; CI em Temurin 25; imagens `eclipse-temurin:25-jdk-noble` e `25-jre-noble` fixadas por digest no `Dockerfile`), Maven Wrapper 3.3.4 → Maven 3.10.2 (SHA-256 fixado)
 - Spring Boot 3.5.16, Spring AI 1.1.8 (só `spring-ai-openai`, sem o starter: o app monta o cliente e sobe sem chave), duckdb_jdbc 2.0.1.0
 - Deploy: Render (Docker, 512 MB de RAM, 0,1 CPU no plano free): o app tem que ser leve
-- Front-end: Node 24, Vite 8.4.2, TypeScript 7.0.2 (strict), Vitest 5.1.2 + happy-dom 21.0.4, Prettier 3.10.2, fontes do `@fontsource-variable` 5.3.1 (Inter Tight, Inter, JetBrains Mono). Sem framework: DOM direto, ~12 KB de JS. Versões exatas no `package.json` (`--save-exact`) e `package-lock.json`. Deploy: Netlify (site estático, de graça)
+- Front-end: Node 26.15.0 LTS e pnpm 12.28.0 (`packageManager` no `package.json`; o pnpm troca de versão sozinho; o CI usa `pnpm/action-setup` e o Node do `.tool-versions`; o Netlify, `NODE_VERSION` e `PNPM_VERSION` no `netlify.toml`), Vite 8.4.2, TypeScript 7.0.2 (strict), Vitest 5.1.2 + happy-dom 21.0.4, Prettier 3.10.2, fontes do `@fontsource-variable` 5.3.1 (Inter Tight, Inter, JetBrains Mono). Sem framework: DOM direto, ~12 KB de JS. Versões exatas no `package.json` e no `pnpm-lock.yaml` (só pnpm: nada de `package-lock.json`). Deploy: Netlify (site estático, de graça)
 
 ## Comandos
 
@@ -30,11 +31,11 @@ Backend (de dentro de `api/`):
 - `./mvnw spring-boot:run -Dspring-boot.run.profiles=eval -Dspring-boot.run.arguments="--eval.models=qwen3-7-flash,gemma-4-26b-a4b --eval.repeat=2"`: roda os evals com LLM real (gasta crédito, até `--eval.budget-usd`, padrão US$ 0,10 por run) e grava `evals/report/<data-hora>/report.{md,json}` (fora do git). Filtros: `--eval.subsets=teste`, `--eval.categories=armadilha`, `--eval.ids=a,b`. `--eval.min-accuracy=0.8` faz o comando falhar abaixo disso. Imprime uma linha `EVAL_SUMMARY` por modelo. Sempre sem raciocínio.
 - Testes ao vivo (desligados no build normal): `./mvnw verify -D<flag>=true -Dit.test=<IT> -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`, com `llm.live` + `AnalystLiveIT` (confere a chave sem gastar e faz uma pergunta) ou `leaguepedia.live` + `LeaguepediaLiveIT` / `IngestQueriesLiveIT`.
 
-Front-end (de dentro de `web/`, depois de `npm ci`):
+Front-end (de dentro de `web/`, depois de `pnpm install`):
 
-- `npm run dev`: servidor do Vite em `localhost:5173`, que repassa `/api` para `localhost:8080` (o app local; `CBLOLZ_DEV_API` troca o endereço). O proxy tira o cabeçalho `Origin` do navegador: para a API, a chamada é de mesma origem, como um curl (sem isso, `http://localhost:5173` leva 403 `ORIGIN_NOT_ALLOWED`, como deve). Para testar sem gastar crédito: `python3 -I scripts/fake-llm.py 18089` e `LLM_BASE_URL=http://localhost:18089 LLM_API_KEY=x java -jar target/cblolz-*.jar` em `api/` (o LLM falso devolve a pergunta como SQL: pergunte em SQL).
-- `npm run verify`: Prettier (`--check`), `tsc --noEmit`, Vitest e o build de produção (`dist/`). É o que o CI (job `web`) e o Netlify rodam.
-- `npm run format`: formata com o Prettier.
+- `pnpm dev`: servidor do Vite em `localhost:5173`, que repassa `/api` para `localhost:8080` (o app local; `CBLOLZ_DEV_API` troca o endereço). O proxy tira o cabeçalho `Origin` do navegador: para a API, a chamada é de mesma origem, como um curl (sem isso, `http://localhost:5173` leva 403 `ORIGIN_NOT_ALLOWED`, como deve). Para testar sem gastar crédito: `python3 -I scripts/fake-llm.py 18089` e `LLM_BASE_URL=http://localhost:18089 LLM_API_KEY=x java -jar target/cblolz-*.jar` em `api/` (o LLM falso devolve a pergunta como SQL: pergunte em SQL).
+- `pnpm run verify`: Prettier (`--check`), `tsc --noEmit`, Vitest e o build de produção (`dist/`). É o que o CI (job `web`) e o Netlify rodam.
+- `pnpm run format`: formata com o Prettier.
 
 ## Convenções
 
@@ -47,13 +48,13 @@ Front-end (de dentro de `web/`, depois de `npm ci`):
 - **Texto da página: o mínimo** (pedido do usuário, 2026-12-10): título curto, caixa de pergunta, exemplos curtos, resultado e rodapé com os créditos obrigatórios. Nada de seções explicativas ("como funciona", números, sobre os dados) nem frases de efeito; mensagens de erro e de espera em poucas palavras.
 - **Design**: seguir `web/DESIGN.md` (o design "docker" do getdesign.md) em todo trabalho de interface: layout, cores, tipografia, espaçamento e componentes. Usar os tokens de `web/src/styles/tokens.css` (`var(--...)`), sem hex, px de tipografia ou fonte soltos. As fontes GT (pagas) viram Inter Tight, Inter e JetBrains Mono, como o próprio DESIGN.md sugere, hospedadas no site (nenhuma requisição a terceiros). Antes de terminar um trabalho de interface, conferir contra o DESIGN.md.
 
-## Quality gates (backend em `./mvnw verify`, front-end em `npm run verify`, exceto o gitleaks, a imagem Docker e os evals)
+## Quality gates (backend em `./mvnw verify`, front-end em `pnpm run verify`, exceto o gitleaks, a imagem Docker e os evals)
 
 Spotless (google-java-format); compilação com `-Xlint:all -Xlint:-processing -Werror`; testes unitários e de integração; cobertura de linhas ≥ `coverage.minLines` (padrão 0.70, JaCoCo, sem `CblolzApplication`); enforcer (Java ≥ 21, Maven ≥ 3.9); COMMENT em toda tabela, view e coluna (`SchemaCommentsTest`); gitleaks em todo o histórico (job `secrets` no CI); imagem Docker e `scripts/docker-check.sh` (job `docker` no CI, com o cru do Release `DATA_TAG` baixado pelo `gh`); acurácia mínima dos evals com LLM real (workflow `Evals`, ver "Evals no CI"). O Mockito roda como `-javaagent` estático (`test.argLine` no pom). Front-end (job `web` no CI): Prettier, `tsc` estrito (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Vitest e o build.
 
 ## Fluxo de trabalho
 
-- Uma etapa por vez; cada uma termina com `./mvnw verify` (em `api/`) e, se mexeu no front, `npm run verify` (em `web/`) passando, e um commit.
+- Uma etapa por vez; cada uma termina com `./mvnw verify` (em `api/`) e, se mexeu no front, `pnpm run verify` (em `web/`) passando, e um commit.
 - Na dúvida, perguntar em vez de assumir. Consultar antes de instalar algo ou mudar o plano.
 - Registrar aqui novas convenções e decisões conforme o projeto avança.
 
@@ -226,7 +227,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 
 ## Deploy (etapas 11 e 12)
 
-- **Imagem** (`Dockerfile`, etapa 11): `build` (Maven Wrapper com `unzip`, senão o wrapper baixa o `.tar.gz`, cujo SHA-256 não é o fixado; jar extraído com `-Djarmode=tools`) → `release` (o cru do Release por `ADD --checksum`, ou `--build-context release=dist`) → `data` (confere o SHA-256 de novo e roda a transformação do próprio commit, como o workflow de evals) → `sandbox` (compila o `cblolz-sandbox` estático) → imagem final em JRE 21 (`eclipse-temurin:21-jre-noble`, imagens fixadas por digest), que no fim gera os arquivos de classes (AppCDS, `src/main/docker/cds-train.sh`). No `build`, o jar do DuckDB perde as bibliotecas nativas das 4 plataformas (~240 MB), e só a desta vai, já extraída, para `/app/native`. Tudo em `/app` é do root e só leitura. `.dockerignore` em lista branca (`pom.xml`, `mvnw`, `.mvn/wrapper`, `src/main`): `.env`, `raw/`, `data/` e `security/` nunca entram. Imagem: 176 MB comprimida (216 MB antes de tirar as bibliotecas das outras plataformas).
+- **Imagem** (`Dockerfile`, etapa 11): `build` (Maven Wrapper com `unzip`, senão o wrapper baixa o `.tar.gz`, cujo SHA-256 não é o fixado; jar extraído com `-Djarmode=tools`) → `release` (o cru do Release por `ADD --checksum`, ou `--build-context release=dist`) → `data` (confere o SHA-256 de novo e roda a transformação do próprio commit, como o workflow de evals) → `sandbox` (compila o `cblolz-sandbox` estático) → imagem final em JRE 25 (`eclipse-temurin:25-jre-noble`, imagens fixadas por digest), que no fim gera os arquivos de classes (AppCDS, `src/main/docker/cds-train.sh`). No `build`, o jar do DuckDB perde as bibliotecas nativas das 4 plataformas (~240 MB), e só a desta vai, já extraída, para `/app/native`. Tudo em `/app` é do root e só leitura. `.dockerignore` em lista branca (`pom.xml`, `mvnw`, `.mvn/wrapper`, `src/main`): `.env`, `raw/`, `data/` e `security/` nunca entram. Imagem: 176 MB comprimida (216 MB antes de tirar as bibliotecas das outras plataformas). A base do JRE 25 não tem `curl` nem `wget` (a do 21 tinha): uma ferramenta a menos para código nativo no worker. O `docker-check.sh` faz as requisições e os testes de rede do sandbox com o `/dev/tcp` do bash (o que um invasor teria à mão), e o resultado foi o mesmo: 74 verificações, worker parado em ~110 MB (2026-12-10, Java 25).
 - JVM do app: `-XX:SharedArchiveFile=/app/cds/app.jsa -XX:+UseSerialGC -Xmx128m -Xss512k -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:TieredStopAtLevel=1`. A chave fica só no ambiente do app.
 - **Medido (2026-12-09, `docker run -m 512m`)**: parado, app ~150 MB + worker ~108 MB (container ~195 MB); bomba de memória (RT-001) pela API real com `scripts/fake-llm.py`, 3 tentativas, cada uma matando o worker: pico de 351 MB no container, sem OOM kill. Com `--cpus 0.1`: app pronto em ~28 s, worker em 13 a 16 s (cada troca de worker custa ~13 s, o que piora o RT-010; o `start-timeout` de 30 s tem só ~2x de folga). Sem limite de CPU: worker em ~0,85 s.
 - **Repositório privado**: o `ADD` do cru precisa do Release público. Com o repositório privado, o Render não consegue gerar a imagem: decidir na etapa 12 entre deixar o repositório público ou gerar a imagem no GitHub Actions e publicar num registro de onde o Render puxa.
@@ -238,7 +239,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - **AppCDS e biblioteca já extraída (2026-12-10)**: a JVM mapeia, ao subir, as classes que o app e o worker carregaram no build (`/app/cds/app.jsa` e `worker.jsa`), e o worker carrega o DuckDB de `/app/native` em vez de descomprimir 71 MB em `/tmp` a cada subida. Medido com `--cpus 0.1` (2 runs de cada imagem): app de ~26,6 s para ~19,8 s, worker (o primeiro e cada troca) de ~14 s para ~6,2 s, `docker run` até o worker pronto de ~46 s para ~29 s; memória parada igual (container ~176 MB). Um arquivo de classes que não bate com a JVM ou os jars é ignorado sem erro: o app loga `cds=` no `Process environment:` e o worker, `cds` na linha `ready`, a partir do próprio `/proc/self/maps` (o root do container não lê o `maps` deles), e o `docker-check.sh` confere os dois.
 - **Front-end no Netlify, de graça** (decisão do usuário, 2026-12-10): o Render fica só com a API, sem servir página nenhuma (ver etapa 13).
 - **Render com Root Directory `api`** (desde a divisão em `api/` + `web/`, 2026-12-10): o Dockerfile e o contexto do build são os de `api/`, e só mudanças em `api/` disparam deploy automático.
-- **Netlify** (`netlify.toml` na raiz): base `web`, `npm run verify` (os mesmos gates do CI) e publica `web/dist`. `VITE_API_URL` diz para onde o site manda as perguntas (`https://cblolz.onrender.com`). Cabeçalhos: CSP estrita (só arquivos do próprio site; `connect-src` só ele e a API), `Referrer-Policy: no-referrer`, `nosniff`, sem frames, e cache eterno em `/assets/*` (nomes com hash). Se a API mudar de endereço, mudar no `VITE_API_URL` **e** na CSP.
+- **Netlify** (`netlify.toml` na raiz): base `web`, `pnpm run verify` (os mesmos gates do CI) e publica `web/dist`. `VITE_API_URL` diz para onde o site manda as perguntas (`https://cblolz.onrender.com`). Cabeçalhos: CSP estrita (só arquivos do próprio site; `connect-src` só ele e a API), `Referrer-Policy: no-referrer`, `nosniff`, sem frames, e cache eterno em `/assets/*` (nomes com hash). Se a API mudar de endereço, mudar no `VITE_API_URL` **e** na CSP.
 - **Plano: free por enquanto** (decisão do usuário, 2026-12-10); os US$ 7/mês (512 MB, 0,5 CPU, não dorme) quando o site estiver no ar e com uso. Front-end na etapa 13.
 
 ## Roadmap
