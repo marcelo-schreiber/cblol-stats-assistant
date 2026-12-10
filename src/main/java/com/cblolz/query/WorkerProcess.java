@@ -185,6 +185,10 @@ final class WorkerProcess implements AutoCloseable {
         if (answer.error().kind() == Kind.MEMORY) {
           // malloc failed at the cap: the worker answered, but it may not survive the next query.
           worker.kill(id, "ran out of memory");
+        } else if (answer.error().kind() == Kind.UNAVAILABLE) {
+          // Its database is broken (a fatal DuckDB error invalidates the instance) or could not be
+          // opened: a new worker opens it from scratch, as after a restart.
+          worker.kill(id, "lost its database");
         }
         throw answer.error().toException();
       }

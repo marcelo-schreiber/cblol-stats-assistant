@@ -242,6 +242,12 @@ public final class QueryEngine implements SqlExecutor {
     } else if (message.contains("Out of Memory") || message.contains("bad allocation")) {
       kind = Kind.MEMORY;
       detail = MEMORY_DETAIL;
+    } else if (!database.alive()) {
+      // A fatal DuckDB error invalidates the instance: every later query would fail too. The
+      // worker answering UNAVAILABLE is replaced by the app; in this process, the database is
+      // opened again at the next query.
+      log.error("The database stopped working after a query: {}", message);
+      return new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
     } else {
       kind = Kind.ERROR;
       detail = sanitize(message);

@@ -239,6 +239,19 @@ class SqlValidatorTest {
         .hasMessage(SqlValidator.TOO_DEEP);
   }
 
+  /**
+   * Past max_expression_depth DuckDB's own parser stops, with a text that suggests "SET
+   * max_expression_depth": the model gets the usual rejection instead.
+   */
+  @Test
+  void refusesNestingPastDuckDbsExpressionDepthWithoutItsAdvice() {
+    String parens = "SELECT " + "(".repeat(4_900) + "1" + ")".repeat(4_900);
+
+    assertThatThrownBy(() -> validate(parens))
+        .isInstanceOf(QueryRejectedException.class)
+        .hasMessage(SqlValidator.TOO_DEEP);
+  }
+
   @Test
   void acceptsTheDepthOfRealQuestions() throws Exception {
     String chain = String.join("||", java.util.Collections.nCopies(12, "game_id"));

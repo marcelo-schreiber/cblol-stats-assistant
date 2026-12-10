@@ -320,6 +320,10 @@ public final class SqlValidator {
     if (tree.path("error").asBoolean()) {
       if ("parser".equals(tree.path("error_type").asText())) {
         String message = tree.path("error_message").asText();
+        if (message.toLowerCase(Locale.ROOT).contains("max expression depth")) {
+          // DuckDB's own text suggests "SET max_expression_depth": the model must not try it.
+          throw new QueryRejectedException(TOO_DEEP);
+        }
         if (message.toUpperCase(Locale.ROOT).contains("NEAR \"QUALIFY\"")) {
           // The models keep writing ORDER BY before QUALIFY and fall back to LIMIT, which drops
           // ties: say where it goes.

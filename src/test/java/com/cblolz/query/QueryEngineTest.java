@@ -247,6 +247,59 @@ class QueryEngineTest {
     assertThat(detail).doesNotContain(database, "/tmp", "LINE").contains("<caminho>", "IO Error");
   }
 
+  /**
+   * DuckDB's max_expression_depth must never refuse what the validator accepts: the most deeply
+   * nested query the validator lets through still runs, wrapper included.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"abs(%s)", "(SELECT %s)", "%s || 'x'", "CASE WHEN true THEN %s END"})
+  void theDeepestQueryTheValidatorAcceptsStillRuns(String level) {
+    QueryEngine executor = executor();
+    String accepted = null;
+    for (int depth = 1; depth < 200; depth++) {
+      String expression = "1";
+      for (int i = 0; i < depth; i++) {
+        expression = level.formatted(expression);
+      }
+      String sql = "SELECT " + expression + " AS v";
+      try {
+        executor.run(sql);
+        accepted = sql;
+      } catch (QueryRejectedException e) {
+        assertThat(e.detailForModel()).isEqualTo(SqlValidator.TOO_DEEP);
+        break;
+      }
+    }
+    assertThat(accepted).as("some depth is accepted").isNotNull();
+    assertThat(executor.run(accepted).rows()).hasSize(1);
+  }
+
+  /**
+   * After a fatal error DuckDB invalidates the instance and every later query fails: that is not
+   * the query's fault, and the worker answering it is replaced.
+   */
+  @Test
+  void anErrorThatLeavesTheDatabaseDeadIsUnavailable() {
+    QueryProperties limits = limits();
+    ReadOnlyDatabase database = org.mockito.Mockito.spy(new ReadOnlyDatabase(limits));
+    opened.add(database);
+    QueryEngine executor = QueryTestSupport.engine(database, limits);
+    String failing = "SELECT CAST('abc' AS INTEGER) AS n";
+
+    assertThatThrownBy(() -> executor.run(failing))
+        .isInstanceOfSatisfying(
+            QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.ERROR));
+
+    org.mockito.Mockito.doReturn(false).when(database).alive();
+    assertThatThrownBy(() -> executor.run(failing))
+        .isInstanceOfSatisfying(
+            QueryFailedException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
+              assertThat(e.detailForModel()).doesNotContain("abc");
+            });
+  }
+
   /** RT-005: DuckDB's advice would lead the model to try SET statements and follow links. */
   @ParameterizedTest
   @ValueSource(
