@@ -107,12 +107,26 @@ public final class QueryWorker {
       } catch (QueryFailedException e) {
         out.send(
             new Ready(
-                false, pid, dataLimitBytes(), ProcessCredentials.self(), null, e.detailForModel()));
+                false,
+                pid,
+                dataLimitBytes(),
+                ProcessCredentials.self(),
+                null,
+                e.detailForModel(),
+                null));
         return 1;
       }
       deleteExtractedLibrary();
       ProcessCredentials credentials = ProcessCredentials.self();
-      out.send(new Ready(true, pid, dataLimitBytes(), credentials, schema, null));
+      out.send(
+          new Ready(
+              true,
+              pid,
+              dataLimitBytes(),
+              credentials,
+              schema,
+              null,
+              ProcessEnvironment.classDataArchives()));
       log.info(
           "Query worker {} ready (data limit {} bytes, uid {})",
           pid,

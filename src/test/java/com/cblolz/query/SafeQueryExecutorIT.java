@@ -323,7 +323,8 @@ class SafeQueryExecutorIT {
                     defaults.killGrace(),
                     false,
                     true,
-                    null)));
+                    null,
+                    List.of())));
 
     assertThatThrownBy(() -> executor.run("SELECT 1"))
         .isInstanceOfSatisfying(
@@ -355,7 +356,8 @@ class SafeQueryExecutorIT {
                 defaults.killGrace(),
                 false,
                 false,
-                sandbox));
+                sandbox,
+                List.of()));
 
     List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
     int launcher = command.indexOf(sandbox.toString());
@@ -368,6 +370,42 @@ class SafeQueryExecutorIT {
         .isInstanceOfSatisfying(
             QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE));
     assertThat(executor.worker().starts()).isZero();
+  }
+
+  /**
+   * The image gives the worker extra JVM options (its class data archive, DuckDB's native library).
+   * Whatever they make the JVM print, stdout stays the protocol: here a missing archive and class
+   * loading logs, both written to stdout by default, would break the worker's first line.
+   */
+  @Test
+  void extraJvmOptionsCannotWriteOnTheProtocol(@TempDir Path dir) {
+    QueryProperties.Worker defaults = QueryTestSupport.worker();
+    List<String> options =
+        List.of(
+            "-XX:SharedArchiveFile=" + dir.resolve("missing.jsa"),
+            "-Xlog:cds=info",
+            "-Xlog:class+load=info");
+    QueryProperties limits =
+        QueryTestSupport.limits(
+            new QueryProperties.Worker(
+                defaults.memoryLimit(),
+                defaults.heap(),
+                defaults.startTimeout(),
+                defaults.killGrace(),
+                false,
+                false,
+                null,
+                options));
+
+    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
+    int classpath = command.indexOf("-cp");
+    assertThat(command.indexOf(options.getFirst())).isPositive().isLessThan(classpath);
+    assertThat(command.indexOf("-Xlog:disable"))
+        .isGreaterThan(command.indexOf(options.getLast()))
+        .isLessThan(classpath);
+
+    SafeQueryExecutor executor = executor(limits);
+    assertThat(executor.run("SELECT 1 AS n").rows()).hasSize(1);
   }
 
   /** java -jar cblolz.jar: the worker's classes are nested in Boot's jar. */

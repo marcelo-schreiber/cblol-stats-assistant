@@ -47,6 +47,7 @@ class ProcessCredentialsTest {
     assumeThat(ProcessCredentials.self().uid()).isPositive();
     assertThat(ProcessCredentials.selfNonDumpable()).isFalse();
     assertThat(ProcessEnvironment.describe())
-        .contains("kernel=", "CapEff=", "Seccomp=", "lsm=", "nonDumpable=false");
+        .contains("kernel=", "CapEff=", "Seccomp=", "lsm=", "nonDumpable=false", "cds=");
+    assertThat(ProcessEnvironment.classDataArchives()).doesNotContain("?");
   }
 }

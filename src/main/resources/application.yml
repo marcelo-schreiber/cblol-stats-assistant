@@ -78,6 +78,9 @@ query:
     # Seccomp launcher the worker starts through (no network, no new processes, no signals to other
     # processes...); empty = none. The image sets its cblolz-sandbox.
     sandbox: ${QUERY_WORKER_SANDBOX:}
+    # Extra JVM options for the worker, comma-separated. The image sets its class data archive
+    # and the directory of DuckDB's native library, both made at build time (faster start).
+    jvm-options: ${QUERY_WORKER_JVM_OPTIONS:}
 
 # The LLM that writes the SQL and the answer (com.cblolz.analyst). Any OpenAI-compatible provider:
 # base URL, key and model come from the environment. The code drives the loop and its limits.

@@ -2,6 +2,7 @@ package com.cblolz.query;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
@@ -88,6 +89,9 @@ public record QueryProperties(
    *     network, no new processes, no signals to other processes, no ptrace, none of the kernel
    *     interfaces used to escape a container), or null for none (local runs and tests). The image
    *     sets it to its cblolz-sandbox; then a worker that reports no filter is refused
+   * @param jvmOptions extra options for the worker's JVM, before its class path (the image sets its
+   *     class data archive and the directory of DuckDB's native library). Each starts with {@code
+   *     -}; JVM logging stays on stderr whatever they say, because stdout is the protocol
    */
   public record Worker(
       DataSize memoryLimit,
@@ -96,7 +100,8 @@ public record QueryProperties(
       Duration killGrace,
       boolean eagerStart,
       boolean requireNonDumpableApp,
-      Path sandbox) {
+      Path sandbox,
+      List<String> jvmOptions) {
 
     /** A worker for a dumpable app (local runs and tests). */
     public Worker(
@@ -105,12 +110,19 @@ public record QueryProperties(
         Duration startTimeout,
         Duration killGrace,
         boolean eagerStart) {
-      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, false, null);
+      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, false, null, List.of());
     }
 
     @ConstructorBinding
     public Worker {
       sandbox = sandbox == null || sandbox.toString().isBlank() ? null : sandbox;
+      jvmOptions = jvmOptions == null ? List.of() : List.copyOf(jvmOptions);
+      for (String option : jvmOptions) {
+        if (option.length() < 2 || !option.startsWith("-") || !option.equals(option.strip())) {
+          throw new IllegalArgumentException(
+              "query.worker.jvm-options must be JVM options starting with -: " + option);
+        }
+      }
       if (sandbox != null && !sandbox.isAbsolute()) {
         throw new IllegalArgumentException(
             "query.worker.sandbox must be an absolute path: " + sandbox);

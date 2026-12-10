@@ -122,6 +122,11 @@ final class WorkerProcess implements AutoCloseable {
             "-Dfile.encoding=UTF-8",
             "-Dlogback.configurationFile=logback-worker.xml",
             "--enable-native-access=ALL-UNNAMED"));
+    java.addAll(properties.worker().jvmOptions());
+    // The JVM's own messages (unified logging) go to stdout by default, which is the protocol: a
+    // warning there, such as a class data archive that does not match, would break it. After the
+    // extra options, so none of them can turn that back on.
+    java.addAll(List.of("-Xlog:disable", "-Xlog:all=warning:stderr"));
     // The worker runs in the temp directory: every class path entry must be absolute.
     classpath =
         Arrays.stream(classpath.split(File.pathSeparator))
@@ -329,12 +334,13 @@ final class WorkerProcess implements AutoCloseable {
         log.warn("Query worker {} runs WITHOUT an operating-system memory limit", worker.pid);
       }
       log.info(
-          "Query worker {} ready in {} ms (memory limit {} MB, uid {}, seccomp {})",
+          "Query worker {} ready in {} ms (memory limit {} MB, uid {}, seccomp {}, cds {})",
           worker.pid,
           Duration.ofNanos(System.nanoTime() - begin).toMillis(),
           ready.dataLimitBytes() >> 20,
           credentials.uid(),
-          credentials.seccompFilter());
+          credentials.seccompFilter(),
+          ready.classData());
       return worker;
     } catch (TimeoutException | ExecutionException | RuntimeException e) {
       failedStartAt = System.nanoTime();
@@ -449,7 +455,7 @@ final class WorkerProcess implements AutoCloseable {
     private void died() {
       dead = true;
       ready.complete(
-          new Ready(false, pid, -1, null, null, "The worker exited before it was ready"));
+          new Ready(false, pid, -1, null, null, "The worker exited before it was ready", null));
       int exit = exitCode();
       Long killer = killedFor;
       if (!stopping) {

@@ -83,8 +83,8 @@ final class WorkerProtocol {
   }
 
   /**
-   * First line from the worker: the database opened (with its schema), or why not, and who the
-   * worker runs as.
+   * First line from the worker: the database opened (with its schema), or why not, who the worker
+   * runs as and the class data archives it mapped (only logged).
    */
   record Ready(
       boolean ready,
@@ -92,7 +92,8 @@ final class WorkerProtocol {
       long dataLimitBytes,
       ProcessCredentials credentials,
       DatabaseSchema schema,
-      String detail) {}
+      String detail,
+      String classData) {}
 
   record Request(long id, String sql) {}
 

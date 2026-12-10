@@ -37,6 +37,21 @@ COPY src/main/ src/main/
 RUN ./mvnw -B -ntp -q package -Dmaven.test.skip=true -Djacoco.skip=true \
  && java -Djarmode=tools -jar target/cblolz-*.jar extract --destination /out \
  && mv /out/cblolz-*.jar /out/cblolz.jar
+# DuckDB's driver carries its native library for 4 platforms (~240 MB) and inflates the one it needs
+# into /tmp on every start of the worker: 71 MB, ~5 of the ~13 s a worker took at Render's 0.1 CPU.
+# Only this platform's library goes in, already extracted: with none left in the jar, the driver
+# loads it from java.library.path (/app/native).
+RUN set -eu \
+ && jar=$(echo /out/lib/duckdb_jdbc-*.jar) && test -f "$jar" \
+ && mkdir /tmp/duckdb /out/native \
+ && unzip -q "$jar" -d /tmp/duckdb \
+ && mv "/tmp/duckdb/libduckdb_java.so_linux_$(dpkg --print-architecture)" /out/native/libduckdb_java.so \
+ && rm /tmp/duckdb/libduckdb_java.so_* \
+ && mv /tmp/duckdb/META-INF/MANIFEST.MF /tmp/MANIFEST.MF \
+ && rm "$jar" \
+ && jar --create --file "$jar" --manifest /tmp/MANIFEST.MF -C /tmp/duckdb . \
+ && ! unzip -l "$jar" | grep -q libduckdb_java \
+ && rm -rf /tmp/duckdb /tmp/MANIFEST.MF
 
 # --- The raw snapshot (replaced by --build-context release=<dir> for a local copy) ----------------
 FROM scratch AS release
@@ -61,7 +76,7 @@ COPY --from=build /out/ /app/
 RUN echo "${DATA_SHA256}  ${DATA_FILE}" | sha256sum -c - \
  && mkdir raw data \
  && zstd -q -d -c "${DATA_FILE}" | tar -C raw -xf - \
- && java --enable-native-access=ALL-UNNAMED -jar /app/cblolz.jar \
+ && java --enable-native-access=ALL-UNNAMED -Djava.library.path=/app/native -jar /app/cblolz.jar \
       --spring.profiles.active=transform \
       --transform.raw-dir="$(ls -d raw/*/)" \
       --transform.output=data/cblolz.duckdb
@@ -107,14 +122,25 @@ COPY --from=sandbox --chown=root:root --chmod=0755 /out/cblolz-sandbox /usr/loca
 # other processes...); the app refuses a worker that reports no filter.
 ENV QUERY_DATABASE=/app/data/cblolz.duckdb \
     QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true \
-    QUERY_WORKER_SANDBOX=/usr/local/bin/cblolz-sandbox
+    QUERY_WORKER_SANDBOX=/usr/local/bin/cblolz-sandbox \
+    QUERY_WORKER_JVM_OPTIONS=-XX:SharedArchiveFile=/app/cds/worker.jsa,-Djava.library.path=/app/native
+
+# The class data archives (AppCDS) of the app and the worker, made here because they only serve
+# this JVM and these jars (src/main/docker/cds-train.sh). The options are the ENTRYPOINT's.
+RUN --mount=type=bind,source=src/main/docker/cds-train.sh,target=/cds-train.sh \
+    /usr/bin/tini -s -- /bin/sh /cds-train.sh \
+      -XX:+UseSerialGC -Xmx128m -Xss512k -XX:MaxMetaspaceSize=128m \
+      -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:TieredStopAtLevel=1 \
+      -XX:+ExitOnOutOfMemoryError -XX:-UsePerfData -Dfile.encoding=UTF-8 \
+      --enable-native-access=ALL-UNNAMED \
+ && rm -rf /tmp/*
 
 USER cblolz:cblolz
 EXPOSE 8080
 # Sized for 512 MB in all: this JVM ~150-200 MB, the worker up to its 256 MB RLIMIT_DATA.
 # The entrypoint moves the API keys from the environment into files the app reads and deletes,
 # then runs tini -- java with these arguments.
-ENTRYPOINT ["/usr/local/bin/cblolz-entrypoint", \
+ENTRYPOINT ["/usr/local/bin/cblolz-entrypoint", "-XX:SharedArchiveFile=/app/cds/app.jsa", \
   "-XX:+UseSerialGC", "-Xmx128m", "-Xss512k", "-XX:MaxMetaspaceSize=128m", \
   "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:TieredStopAtLevel=1", \
   "-XX:+ExitOnOutOfMemoryError", "-XX:-UsePerfData", "-Dfile.encoding=UTF-8", \
