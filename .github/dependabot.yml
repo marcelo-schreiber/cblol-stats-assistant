@@ -1,0 +1,31 @@
+# Weekly update PRs for every dependency source of the repository (D6). Patch and minor updates of
+# one ecosystem come together in one PR; majors come one by one (they change the stack in CLAUDE.md
+# and need a look). Security updates come at once, outside this schedule.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /api
+    schedule:
+      interval: weekly
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /api
+    schedule:
+      interval: weekly
+
+  # pnpm: Dependabot reads pnpm-lock.yaml under the npm ecosystem.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

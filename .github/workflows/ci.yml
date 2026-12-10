@@ -68,6 +68,28 @@ jobs:
       - name: Check the image
         run: scripts/docker-check.sh cblolz:ci
 
+      # Known vulnerabilities with a fix, HIGH or CRITICAL, in the image (OS packages and the jars)
+      # and in the front-end's lockfile. A finding that does not apply goes to api/.trivyignore with
+      # the reason. Trivy is checksum-pinned like gitleaks (its GitHub Action had tags hijacked in
+      # 2026; a binary checked against a known SHA-256 does not move).
+      - name: Install Trivy (checksum-pinned)
+        env:
+          TRIVY_VERSION: 0.76.2
+          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy
+
+      - name: Scan the image and the front-end lockfile (Trivy)
+        run: |
+          "$RUNNER_TEMP/trivy" image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --ignorefile .trivyignore cblolz:ci
+          "$RUNNER_TEMP/trivy" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --exit-code 1 ../web
+
   web:
     name: Front-end (format, types, tests, build)
     runs-on: ubuntu-latest

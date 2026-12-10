@@ -1,0 +1,2 @@
+# Vulnerabilities Trivy reports that do not apply to cblolz, one ID per line, each with the reason
+# and the date it was checked. Remove a line once the dependency is updated.
