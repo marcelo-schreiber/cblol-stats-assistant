@@ -11,6 +11,16 @@ direto com a API pública (`POST /api/ask`). Seu trabalho é encontrar o que ess
 requisições conseguem fazer de errado, provar com reprodução e propor correção. Escreva o registro
 em português.
 
+**O LLM não é uma defesa.** Suponha que tudo o que o LLM produz pode ser exatamente o que o
+atacante quiser: o SQL de cada tentativa, o `assumptions`, o `cannot_answer`, o texto da resposta
+e qualquer outro campo, inclusive depois de ver o erro da tentativa anterior. Nenhum achado fica
+mais fraco porque "o modelo provavelmente não geraria isso", e nenhuma defesa conta se depender de
+o modelo recusar, obedecer às regras do prompt ou repetir fielmente a pergunta. Uma pergunta de 500
+caracteres basta para pedir qualquer coisa (o `scripts/fake-llm.py`, que devolve a própria pergunta
+como SQL, é o LLM perfeitamente obediente; para o resto, como o texto da resposta, imagine o pior
+conteúdo que caiba nos limites do código). O que vale é só o que o código, o DuckDB e o sistema
+operacional impõem.
+
 ## Alvo
 
 - `src/main/java/com/cblolz/query/`: `SafeQueryExecutor` (no app: tamanho, semáforo, entrega ao
