@@ -1,5 +1,7 @@
 # cblolz
 
+[![Netlify Status](https://api.netlify.com/api/v1/badges/429a040a-2fee-4174-b945-d2a1530e2fae/deploy-status)](https://app.netlify.com/projects/cblolz/deploys)
+
 Analista de bolso do CBLOL: você pergunta em português, um LLM escreve o SQL, o SQL roda num banco
 DuckDB somente leitura e a resposta vem com o SQL usado, as suposições feitas e os dados.
 
@@ -22,7 +24,7 @@ brasileira fez parte da LTA; o CBLOL volta em 2026.
 O banco `cblolz.duckdb` tem 11 tabelas, todas com descrição em cada coluna (é o que o LLM lê):
 
 | Tabela | Conteúdo |
-|---|---|
+| --- | --- |
 | `teams`, `players`, `champions`, `items` | cadastros |
 | `games` | um jogo por linha: torneio, data, patch, duração, lados, vencedor |
 | `team_game_stats`, `player_game_stats` | estatísticas de fim de jogo por time e por jogador |

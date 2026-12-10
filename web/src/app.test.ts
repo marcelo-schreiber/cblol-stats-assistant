@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import page from "../index.html?raw";
-import { start, type App } from "./app";
+import { start, type App, type AppOptions } from "./app";
 
 type Reply = () => Response | Promise<Response>;
 
@@ -11,14 +11,19 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
-/** A fake API: queued replies per path; the last status reply repeats. */
-function fakeApi(statuses: string[], answers: Reply[]) {
+/**
+ * A fake API: queued replies per path; the last status reply repeats. A status of "offline" fails
+ * like a fetch blocked by CORS; statusDelayMs holds each status reply (a sleeping server).
+ */
+function fakeApi(statuses: string[], answers: Reply[], statusDelayMs = 0) {
   const asked: string[] = [];
   let statusCalls = 0;
   const fn = async (url: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(url), "http://site").pathname;
     if (path === "/api/status") {
       const status = statuses[Math.min(statusCalls++, statuses.length - 1)]!;
+      if (statusDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, statusDelayMs));
+      if (status === "offline") throw new TypeError("NetworkError");
       return json(200, { status });
     }
     asked.push(JSON.parse(String(init?.body)).question);
@@ -57,16 +62,83 @@ beforeEach(() => {
 
 afterEach(() => app?.stop());
 
-function launch(api: ReturnType<typeof fakeApi>) {
+function launch(api: ReturnType<typeof fakeApi>, extra: Partial<AppOptions> = {}) {
   app = start(document, {
     baseUrl: "",
     fetch: api.fetch,
     pollDelayMs: { starting: 1, offline: 1, unavailable: 1 },
     wakeTimeoutMs: 500,
     backgroundPollMs: 50,
+    ...extra,
   });
   return app;
 }
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+describe("the status in the corner", () => {
+  afterEach(() => setVisibility("visible"));
+
+  it("says the server is waking up while the first check is slow", async () => {
+    const api = fakeApi(["ready"], [], 80);
+    const app = launch(api, { slowCheckMs: 20 });
+
+    await until(() => $("#server-status").textContent === "Acordando");
+    await until(() => app.status() === "ready");
+    expect($("#server-status").textContent).toBe("Pronto");
+  });
+
+  it("says waking up, not offline, while it still checks, and offline once it gives up", async () => {
+    const api = fakeApi(["offline"], []);
+    const app = launch(api, { backgroundPollMs: 60 });
+
+    await until(() => app.status() === "offline");
+    expect($("#server-status").textContent).toBe("Acordando");
+    await until(() => $("#server-status").textContent === "Sem conexão");
+  });
+
+  it("checks again while the page is visible, so ready stays true", async () => {
+    const api = fakeApi(["ready", "starting", "ready"], []);
+    const app = launch(api, { refreshMs: 20 });
+    await until(() => app.status() === "ready");
+
+    await until(() => api.statusCalls() >= 3);
+    expect(app.status()).toBe("ready");
+  });
+
+  it("a hidden page stops checking and lets the server sleep", async () => {
+    const api = fakeApi(["ready"], []);
+    const app = launch(api, { refreshMs: 20 });
+    await until(() => app.status() === "ready");
+    setVisibility("hidden");
+    const before = api.statusCalls();
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(api.statusCalls()).toBe(before);
+    setVisibility("visible");
+    await until(() => api.statusCalls() > before);
+  });
+
+  it("an old ready is checked again before asking", async () => {
+    const api = fakeApi(["ready", "starting", "ready"], [() => json(200, ANSWER)]);
+    const app = launch(api, { refreshMs: 40 });
+    await until(() => app.status() === "ready");
+    // Hidden: no refresh, so the ready gets old (the server may have gone back to sleep).
+    setVisibility("hidden");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(api.statusCalls()).toBe(1);
+
+    await app.submit("Quantos jogos?");
+
+    expect(api.statusCalls()).toBe(3);
+    expect(api.asked).toEqual(["Quantos jogos?"]);
+    expect($(".result-answer").textContent).toBe("Houve 194 jogos.");
+  });
+});
 
 describe("the page", () => {
   it("asks a ready server and shows the answer", async () => {

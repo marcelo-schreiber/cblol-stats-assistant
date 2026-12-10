@@ -16,6 +16,13 @@ export interface AppOptions {
   wakeTimeoutMs?: number;
   /** How long the page keeps checking a server that is not ready, with no question waiting. */
   backgroundPollMs?: number;
+  /**
+   * How often a visible page checks the status again, and how old a "ready" may be before a
+   * question checks again first: Render's free plan sleeps after 15 min without requests.
+   */
+  refreshMs?: number;
+  /** A status check slower than this means the server is waking up. */
+  slowCheckMs?: number;
 }
 
 export interface App {
@@ -63,9 +70,15 @@ export function start(root: ParentNode, options: AppOptions): App {
   const delays = { ...DEFAULT_DELAYS, ...options.pollDelayMs };
   const wakeTimeoutMs = options.wakeTimeoutMs ?? 120_000;
   const backgroundPollMs = options.backgroundPollMs ?? 180_000;
+  const refreshMs = options.refreshMs ?? 60_000;
+  const slowCheckMs = options.slowCheckMs ?? 3_000;
   const call = { baseUrl: options.baseUrl, ...(options.fetch ? { fetch: options.fetch } : {}) };
 
   let status: ServerStatus | "checking" = "checking";
+  /** When the status was last read from the server. */
+  let checkedAt = 0;
+  /** A status request has been pending for longer than slowCheckMs. */
+  let slowCheck = false;
   let polling: Promise<void> | null = null;
   let pollUntil = 0;
   let busy = false;
@@ -74,10 +87,25 @@ export function start(root: ParentNode, options: AppOptions): App {
   const timers = new Set<ReturnType<typeof setInterval>>();
   const readyWaiters = new Set<() => void>();
 
+  /**
+   * What the corner says. While the page still checks, a slow or failed check is a server waking up
+   * (Render holds the first request ~40 s, and its proxy may answer without CORS meanwhile); "Sem
+   * conexão" only once the page gives up.
+   */
+  function renderBadge() {
+    const waking =
+      (status === "checking" && slowCheck) || (status === "offline" && polling !== null);
+    const shown = waking ? "starting" : status;
+    statusBadge.dataset.status = shown;
+    statusBadge.textContent = STATUS_LABELS[shown];
+  }
+
   function setStatus(next: ServerStatus | "checking") {
     status = next;
-    statusBadge.dataset.status = next;
-    statusBadge.textContent = STATUS_LABELS[next];
+    if (next !== "checking") {
+      checkedAt = Date.now();
+    }
+    renderBadge();
     if (next === "ready") {
       for (const wake of readyWaiters) wake();
       readyWaiters.clear();
@@ -93,7 +121,13 @@ export function start(root: ParentNode, options: AppOptions): App {
     polling = (async () => {
       try {
         while (!stopped) {
+          const slow = setTimeout(() => {
+            slowCheck = true;
+            renderBadge();
+          }, slowCheckMs);
           const next = await fetchStatus(call);
+          clearTimeout(slow);
+          slowCheck = false;
           if (stopped) return;
           setStatus(next);
           if (next === "ready" || Date.now() >= pollUntil) return;
@@ -101,9 +135,23 @@ export function start(root: ParentNode, options: AppOptions): App {
         }
       } finally {
         polling = null;
+        renderBadge();
       }
     })();
+    renderBadge();
     return polling;
+  }
+
+  /** A "ready" older than refreshMs may be a server that went back to sleep. */
+  function readyIsFresh(): boolean {
+    return status === "ready" && Date.now() - checkedAt < refreshMs;
+  }
+
+  /** Checks again now, if nothing is checking already. */
+  function refresh() {
+    if (!stopped && polling === null && document.visibilityState !== "hidden") {
+      void poll(backgroundPollMs);
+    }
   }
 
   /** Resolves true once the server is ready, false after the timeout. */
@@ -214,6 +262,9 @@ export function start(root: ParentNode, options: AppOptions): App {
     try {
       // A worker that failed to start is retried by the next question, so only a server that is
       // asleep or still starting is worth waiting for.
+      if (status === "ready" && !readyIsFresh()) {
+        setStatus("checking");
+      }
       if (status === "checking" || status === "starting" || status === "offline") {
         const stopWaking = showLoading(question, "waking");
         const ready = await waitForReady(wakeTimeoutMs);
@@ -279,13 +330,19 @@ export function start(root: ParentNode, options: AppOptions): App {
   setStatus("checking");
   updateCounter();
   updateButton();
+  // The first request wakes Render up while the visitor is still typing. Then a visible page checks
+  // again every refreshMs and when it comes back into view; a hidden one lets the server sleep.
   void poll(backgroundPollMs);
+  const refresher = setInterval(refresh, refreshMs);
+  timers.add(refresher);
+  document.addEventListener("visibilitychange", refresh);
 
   return {
     submit,
     status: () => status,
     stop() {
       stopped = true;
+      document.removeEventListener("visibilitychange", refresh);
       for (const timer of timers) clearInterval(timer);
       timers.clear();
     },
