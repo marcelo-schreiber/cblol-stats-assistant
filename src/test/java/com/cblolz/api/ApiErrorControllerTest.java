@@ -32,8 +32,11 @@ class ApiErrorControllerTest {
     var response = new ApiErrorController().error(request);
 
     assertThat(response.getStatusCode().value()).isEqualTo(status);
-    assertThat(response.getBody()).isNotNull();
-    assertThat(response.getBody().error()).isEqualTo(code);
-    assertThat(response.getBody().message()).isNotBlank();
+    assertThat(response.getBody())
+        .isNotNull()
+        .satisfies(body -> {
+          assertThat(body.error()).isEqualTo(code);
+          assertThat(body.message()).isNotBlank();
+        });
   }
 }
