@@ -166,4 +166,24 @@ class AskApiIT {
     assertThat(notFound.statusCode()).isEqualTo(404);
     assertThat(json(notFound).path("error").asText()).isEqualTo("NOT_FOUND");
   }
+
+  private HttpResponse<String> get(String path) throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  /** RT-012, RT-013: no Spring Boot error page and no actuator index; the health check stays. */
+  @Test
+  void errorPageAndActuatorIndexAnswerInTheApiFormat() throws Exception {
+    for (String path : new String[] {"/error", "/actuator", "/actuator/env"}) {
+      HttpResponse<String> response = get(path);
+      assertThat(response.statusCode()).as(path).isEqualTo(404);
+      assertThat(json(response).path("error").asText()).as(path).isEqualTo("NOT_FOUND");
+      assertThat(response.body()).as(path).doesNotContain("timestamp", "_links", "status");
+    }
+    HttpResponse<String> health = get("/actuator/health");
+    assertThat(health.statusCode()).isEqualTo(200);
+    assertThat(json(health).path("status").asText()).isEqualTo("UP");
+  }
 }

@@ -125,6 +125,21 @@ class AskControllerTest {
         .andExpect(jsonPath("$.notes").isEmpty());
   }
 
+  /** RT-014: a question that is not a JSON string never reaches the analyst. */
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {"123", "1.5", "true", "[\"Quantos jogos?\"]", "{\"q\": 1}"})
+  void aQuestionThatIsNotAStringIsAnInvalidRequest(String value) throws Exception {
+    mvc.perform(
+            post("/api/ask")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Forwarded-For", "10.9.9.9")
+                .content("{\"question\": " + value + "}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    verify(analyst, never()).ask(any());
+  }
+
   @ParameterizedTest
   @CsvSource({
     "INVALID_QUESTION, 400, INVALID_QUESTION, ",

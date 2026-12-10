@@ -15,6 +15,9 @@ server:
 management:
   endpoints:
     web:
+      # No /actuator index for anyone on the internet; only /actuator/health (Render's check).
+      discovery:
+        enabled: false
       exposure:
         include: health
 
@@ -40,7 +43,8 @@ leaguepedia:
 # Limits for the generated SQL (com.cblolz.query). Enforced in code and by DuckDB, never by the prompt.
 query:
   database: data/cblolz.duckdb
-  max-rows: 200
+  # The same 50 rows the LLM sees when it writes the answer: the client gets no rows it cannot cite.
+  max-rows: 50
   # Text cells and lists are cut inside DuckDB, so a giant value never reaches the JVM.
   max-cell-chars: 2000
   max-list-elements: 100

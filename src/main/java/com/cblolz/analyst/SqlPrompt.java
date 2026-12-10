@@ -47,7 +47,7 @@ final class SqlPrompt {
       Contagens ("quantos jogadores", "quantos campeões diferentes"): count(DISTINCT ...) pelo \
       id (player_id, team_id, champion_id), não pelo nome.
       - Traga só as colunas que respondem a pergunta, com nomes claros e já agregadas. O \
-      resultado mostra no máximo 200 linhas.
+      resultado mostra no máximo 50 linhas.
       - Se a pergunta for ambígua, escolha a leitura mais provável e registre em assumptions \
       (frases curtas em português).
 
