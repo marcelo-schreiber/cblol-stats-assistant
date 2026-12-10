@@ -140,14 +140,14 @@ A segurança não depende do prompt. O SQL roda num **processo separado** (o wor
 - **Execução** (`QueryEngine.run`): roda o SQL canônico dentro de um embrulho que corta linhas (200), textos e listas dentro do DuckDB; o embrulho é validado de novo; timeout de 5 s, resposta até 256 KB. `QueryResult.truncations` diz o que foi cortado.
 - **Lacuna do `/proc/<app>/environ`**: fechada na etapa 11 (usuário próprio do worker, acima). Fora do Docker (rodando local), worker e app continuam com o mesmo usuário.
 - **Riscos residuais da imagem** (só com código nativo rodando no worker, ou seja, uma falha no DuckDB): o worker tem rede (alcança a API em `localhost:8080`, onde pode forjar `X-Forwarded-For` e fugir do rate limit por IP, limitado pelo teto diário do LLM, e a rede interna do Render); bloquear exige namespace de rede, que o Docker padrão não deixa um processo sem privilégio criar. O usuário `cblolz` (o app) pode virar root dentro do container pelo `setpriv` com capabilities: aceito, porque quem controla o app já tem a chave. O Render precisa aceitar file capabilities (sem `no-new-privileges` no container): se não aceitar, o worker não sobe e a API responde `UNAVAILABLE` (falha fechada), a conferir na etapa 12.
-- **Risco residual (RT-010)**: o worker é um só, e ataques repetidos de memória ou tempo o obrigam a reiniciar, deixando todos esperando. Defesa no rate limit (ver API).
+- **Risco residual (RT-010)**: o worker é um só, e cada consulta de memória ou tempo pode obrigá-lo a reiniciar (~13 s no Render), deixando todos esperando. Defesas: a pergunta para na primeira consulta `MEMORY`/`TIMEOUT` (sem novas tentativas: 1 bomba = 1 troca, antes eram até 3) e o backoff por IP da API. O que sobra: quem tem muitos IPs reais novos (≈5 por minuto, cada um usado uma vez) ainda mantém o worker reiniciando; os demais usuários ficam mais lentos ou recebem `BUSY`, mas a API não para.
 
 Erros: `QueryRejectedException` e `QueryFailedException` (com `kind`) trazem `detailForModel` (para o LLM corrigir, sem caminhos absolutos, sugestões do DuckDB nem números de memória) e `userMessage` (genérica, em português). O detalhe completo só vai para o log.
 
 | Erro | O que o analista faz |
 | --- | --- |
 | `QueryRejectedException`, `ERROR` | manda o `detailForModel` ao LLM e pede outro SQL |
-| `TIMEOUT`, `MEMORY` | idem, pedindo uma consulta mais leve |
+| `TIMEOUT`, `MEMORY` | encerra a pergunta (RT-010: pode ter custado um worker novo) |
 | `BUSY` | tenta o mesmo SQL uma vez depois de 2 s, sem gastar LLM |
 | `UNAVAILABLE` | responde o `userMessage` |
 
@@ -155,7 +155,7 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 
 ## Analista (`com.cblolz.analyst`)
 
-- `Analyst.ask(pergunta)` → `Answer(answer, sql, assumptions, data, usage)`. **Quem controla o laço é o código**, não o LLM: pede o SQL (JSON `{"sql", "assumptions", "cannot_answer"}`), roda, devolve o erro ao LLM se falhar e faz 1 chamada para redigir a resposta a partir de até 50 linhas / 8 KB. `cannot_answer` encerra sem SQL.
+- `Analyst.ask(pergunta)` → `Answer(answer, sql, assumptions, data, usage)`. **Quem controla o laço é o código**, não o LLM: pede o SQL (JSON `{"sql", "assumptions", "cannot_answer"}`), roda, devolve o erro ao LLM se falhar e faz 1 chamada para redigir a resposta a partir de até 50 linhas / 8 KB. `cannot_answer` encerra sem SQL. Uma consulta que termina em `MEMORY` ou `TIMEOUT` encerra a pergunta (`NO_VALID_SQL` com a mensagem de memória ou tempo), sem nova tentativa (RT-010).
 - **Limites**: até 3 tentativas de SQL e 4 chamadas ao LLM por pergunta; 20 s por chamada e 60 s por pergunta; `max_tokens` e `thinking_budget` por perfil; **teto diário global de US$ 0,11** (`DailyBudget`, em memória, dia UTC). 402 e 429 param na hora (429 com até 2 novas tentativas).
 - `SqlPrompt`: schema lido do banco + regras + funções permitidas (~6.300 tokens). **Nunca cita o dataset de evals** (`SqlPromptTest` confere). Regras gerais: não restringir fase/período além do que a pergunta diz ("split 2" inclui os playoffs), fase só por `games.playoffs`, trazer todos os empatados (`QUALIFY rank() ... = 1`; nos N primeiros, `<= N`, nunca `LIMIT N`) e contar pelo id (`count(DISTINCT player_id)`). A resposta cita listas inteiras, um item por linha, até 15 itens.
 - `SpringAiLlmClient`: monta o cliente na primeira chamada; manda `enable_thinking` explícito sempre; SQL com `json_schema` estrito ou `json_object`, conforme o perfil. 401/403 → `LLM_MISCONFIGURED`, 402 → `LLM_OUT_OF_CREDIT`.
@@ -172,16 +172,16 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 | JSON malformado, corpo que não é JSON | 400 / 415 | `INVALID_REQUEST` |
 | Pergunta vazia ou longa demais | 400 | `INVALID_QUESTION` |
 | Corpo acima de 4 KB | 413 | `PAYLOAD_TOO_LARGE` |
-| Limite do IP, ou o IP já tem uma pergunta rodando | 429 + Retry-After | `RATE_LIMITED` |
+| Limite do IP, backoff do IP depois de uma consulta pesada, ou o IP já tem uma pergunta rodando | 429 + Retry-After | `RATE_LIMITED` |
 | Teto diário do LLM | 429 + Retry-After | `DAILY_LIMIT` |
 | Sem SQL válido depois de 3 tentativas | 422 | `NO_VALID_SQL` |
-| Executor ocupado ou API em pausa | 503 + Retry-After | `BUSY` |
+| Executor ocupado | 503 + Retry-After | `BUSY` |
 | LLM ou banco indisponível, sem crédito, sem chave | 503 + Retry-After | `UNAVAILABLE` |
 | Passou de 60 s | 504 | `TIMEOUT` |
 | Outro método, outro endereço | 405 / 404 | `METHOD_NOT_ALLOWED` / `NOT_FOUND` |
 | Qualquer outra coisa | 500 | `INTERNAL` |
 
-- **Rate limit** (`RateLimiter`, Bucket4j em memória): por IP, 5 por minuto, 30 por hora e 1 por vez. Cada consulta que terminou em `MEMORY` ou `TIMEOUT` custa mais 5 ao IP; mais de 6 dessas por minuto, somando todos, pausam a API por 60 s (RT-010).
+- **Rate limit** (`RateLimiter`, Bucket4j em memória): por IP, 5 por minuto, 30 por hora e 1 por vez. **Backoff por IP** (RT-010): uma pergunta cujo SQL terminou em `MEMORY` ou `TIMEOUT` (pode ter custado um worker novo, ~13 s no Render) deixa o IP esperando `heavy-backoff` (1 min), dobrado a cada nova (2, 4, 8...) até `heavy-backoff-max` (1 h); as pesadas do IP são esquecidas depois de 1 h sem nenhuma. Com mais de `heavy-per-minute` (6) pesadas por minuto somando todos (ataque de vários IPs), a próxima já leva 1 h. Ninguém mais espera: a API nunca pausa para todos (a pausa global de 60 s, até 2026-12-09, era ela mesma um DoS barato: 3 IPs bastavam).
 - **IP do cliente** (`API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last` (as primeiras entradas podem ser forjadas). Nos logs, só um HMAC-SHA256 curto com chave aleatória por execução (LGPD).
 - Sem CORS por enquanto (depende de onde o front-end vai morar: etapa 13.1).
 
@@ -200,7 +200,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - Desde a etapa 11 também ataca a imagem (código nativo simulado no worker com `docker exec -u cblolz-worker ... setpriv --no-new-privs`) e a API no container, pelo `scripts/fake-llm.py`, sempre com chave canário e sem o provedor real.
 - `security/` fica **fora do git** (o repositório é público). Brecha corrigida vira teste de regressão versionado (`SqlValidatorTest`, `QueryEngineTest`, `SafeQueryExecutorIT`).
 - Rodar de novo depois de cada mudança na segurança, retestando primeiro os achados abertos. Sessões 1 e 2 (2026-12-09): RT-001 a RT-009 corrigidos; RT-010 mitigado pelo rate limit.
-- Sessão 3 (2026-12-09, a2ca0d3, imagem e API, ~48 ataques): nada que bloqueie a etapa 12. Na imagem, as bombas conhecidas dão `MEMORY` com o worker em ~200 MB e o container em até 378 MB (24 requisições em paralelo, sem OOM); o worker invadido não alcança a chave, o app nem o keeper; a API não vaza chave, caminho, versão nem stack trace. RT-010 segue aberto: 1 bomba pela API custa 3 trocas de worker, e bombas de 3 IPs distintos pausam a API para todos por 60 s (a pausa em si é um DoS barato; alternativa: back-off nas trocas ou pool de workers). Novo RT-011 (baixa, só com código nativo no worker): um processo destacado sobrevive ao keeper e o worker escreve em `/tmp` sem cota.
+- Sessão 3 (2026-12-09, a2ca0d3, imagem e API, ~48 ataques): nada que bloqueie a etapa 12. Na imagem, as bombas conhecidas dão `MEMORY` com o worker em ~200 MB e o container em até 378 MB (24 requisições em paralelo, sem OOM); o worker invadido não alcança a chave, o app nem o keeper; a API não vaza chave, caminho, versão nem stack trace. RT-010 segue aberto: 1 bomba pela API custa 3 trocas de worker, e bombas de 3 IPs distintos pausam a API para todos por 60 s (a pausa em si é um DoS barato; alternativa: back-off nas trocas ou pool de workers). Novo RT-011 (baixa, só com código nativo no worker): um processo destacado sobrevive ao keeper e o worker escreve em `/tmp` sem cota. Depois da sessão, o RT-010 foi tratado com backoff por IP no lugar da pausa global e a pergunta passou a parar na primeira consulta pesada (medido no container: 1 bomba = 1 troca; o 7º IP de um ataque leva 1 h de espera e um IP inocente segue com 200); a próxima sessão deve retestá-lo.
 
 ## Deploy (etapas 11 e 12)
 

@@ -11,11 +11,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param clientIp where the client's IP comes from
  * @param perMinute questions per IP per minute
  * @param perHour questions per IP per hour
- * @param heavyCost questions charged for each SQL attempt that ran out of memory or time (it may
- *     have cost a new worker process: RT-010)
+ * @param heavyBackoff how long an IP waits after a question whose SQL ran out of memory or time (it
+ *     may have cost a new worker process: RT-010); doubled at each new one
+ * @param heavyBackoffMax the longest such wait; an IP's heavy questions are forgotten after this
+ *     long without one
  * @param maxTrackedIps IPs kept in memory; the least recently seen are forgotten first
- * @param heavyPerMinute heavy queries per minute for all clients together before the API pauses
- * @param pause how long the API refuses questions after that
+ * @param heavyPerMinute heavy questions per minute from everyone together above which the next
+ *     heavy one waits {@code heavyBackoffMax} straight away (an attack from many IPs)
  * @param maxBodyBytes size of a request body
  */
 @ConfigurationProperties(prefix = "api")
@@ -23,18 +25,24 @@ public record ApiProperties(
     ClientIpSource clientIp,
     int perMinute,
     int perHour,
-    int heavyCost,
+    Duration heavyBackoff,
+    Duration heavyBackoffMax,
     int maxTrackedIps,
     int heavyPerMinute,
-    Duration pause,
     int maxBodyBytes) {
 
   public ApiProperties {
     Objects.requireNonNull(clientIp, "api.client-ip");
-    Objects.requireNonNull(pause, "api.pause");
+    Objects.requireNonNull(heavyBackoff, "api.heavy-backoff");
+    Objects.requireNonNull(heavyBackoffMax, "api.heavy-backoff-max");
+    if (heavyBackoff.isNegative()
+        || heavyBackoff.isZero()
+        || heavyBackoffMax.compareTo(heavyBackoff) < 0) {
+      throw new IllegalArgumentException(
+          "api.heavy-backoff must be positive and at most api.heavy-backoff-max");
+    }
     if (perMinute < 1
         || perHour < perMinute
-        || heavyCost < 1
         || maxTrackedIps < 1
         || heavyPerMinute < 1
         || maxBodyBytes < 64) {

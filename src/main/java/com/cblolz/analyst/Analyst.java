@@ -146,21 +146,23 @@ public final class Analyst {
         return new Answer(
             written.content().strip(), plan.sql(), plan.assumptions(), result, run.usage());
       } catch (QueryException e) {
+        lastUserMessage = e.userMessage();
+        lastDetail = e.detailForModel();
         if (e instanceof QueryFailedException failed
             && (failed.kind() == QueryFailedException.Kind.MEMORY
                 || failed.kind() == QueryFailedException.Kind.TIMEOUT)) {
+          // A query out of memory or time may have cost a new worker process (~13 s on Render),
+          // and an injected prompt would just send it again: the question stops here (RT-010).
           run.heavyQueries++;
+          break;
         }
-        lastUserMessage = e.userMessage();
-        lastDetail = e.detailForModel();
         messages.add(Message.user(SqlPrompt.sqlFailed(e.detailForModel())));
       }
     }
     throw new AnalystException(
         Kind.NO_VALID_SQL,
         lastUserMessage,
-        "No valid SQL after %d attempts; last: %s"
-            .formatted(properties.maxSqlAttempts(), lastDetail),
+        "No valid SQL after %d attempts; last: %s".formatted(run.sqlAttempts, lastDetail),
         null);
   }
 

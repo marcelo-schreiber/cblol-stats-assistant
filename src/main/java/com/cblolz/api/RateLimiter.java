@@ -10,11 +10,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Who may ask now, with Bucket4j token buckets in memory: per IP, {@code per-minute} and {@code
- * per-hour} questions and one at a time; a question whose SQL ran out of memory or time costs
- * {@code heavy-cost} more (it may have cost a new worker process). For all clients together, more
- * than {@code heavy-per-minute} heavy queries pause the API for {@code pause}: an attacker with
- * many IPs still cannot keep the single worker restarting (RT-010).
+ * Who may ask now, in memory: per IP, {@code per-minute} and {@code per-hour} questions (Bucket4j
+ * token buckets) and one at a time. A question whose SQL ran out of memory or time (it may have
+ * cost a new worker process, ~13 s on Render: RT-010) puts its IP in backoff: {@code
+ * heavy-backoff}, doubled at each new heavy question, up to {@code heavy-backoff-max}. When more
+ * than {@code heavy-per-minute} heavy questions come from everyone together (an attack from many
+ * IPs), the next one gets the longest backoff straight away. Nobody else is refused: the API never
+ * pauses for all.
  */
 final class RateLimiter {
 
@@ -26,16 +28,27 @@ final class RateLimiter {
     LIMIT,
     /** The IP already has a question running. */
     IN_FLIGHT,
-    /** The API pauses after too many heavy queries. */
-    PAUSED
+    /** A recent question of the IP ran out of memory or time. */
+    BACKOFF
+  }
+
+  /** What is known of one IP. Guarded by the map's lock. */
+  private static final class Client {
+    final Bucket questions;
+    int strikes;
+    long lastStrikeNanos;
+    long blockedUntilNanos = Long.MIN_VALUE;
+
+    Client(Bucket questions) {
+      this.questions = questions;
+    }
   }
 
   private final ApiProperties limits;
   private final TimeMeter time;
-  private final Map<String, Bucket> buckets;
+  private final Map<String, Client> clients;
   private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
   private final Bucket heavy;
-  private volatile long pausedUntilNanos = Long.MIN_VALUE;
 
   RateLimiter(ApiProperties limits) {
     this(limits, TimeMeter.SYSTEM_NANOTIME);
@@ -44,12 +57,12 @@ final class RateLimiter {
   RateLimiter(ApiProperties limits, TimeMeter time) {
     this.limits = limits;
     this.time = time;
-    this.buckets =
+    this.clients =
         new LinkedHashMap<>(256, 0.75f, true) {
           private static final long serialVersionUID = 1L;
 
           @Override
-          protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
+          protected boolean removeEldestEntry(Map.Entry<String, Client> eldest) {
             return size() > limits.maxTrackedIps();
           }
         };
@@ -70,54 +83,80 @@ final class RateLimiter {
    */
   Refusal start(String ip) {
     long now = time.currentTimeNanos();
-    if (now < pausedUntilNanos) {
-      return new Refusal(Reason.PAUSED, Duration.ofNanos(pausedUntilNanos - now));
+    synchronized (clients) {
+      Client client = client(ip);
+      if (now < client.blockedUntilNanos) {
+        return new Refusal(Reason.BACKOFF, Duration.ofNanos(client.blockedUntilNanos - now));
+      }
+      if (!inFlight.add(ip)) {
+        return new Refusal(Reason.IN_FLIGHT, Duration.ofSeconds(5));
+      }
+      ConsumptionProbe probe = client.questions.tryConsumeAndReturnRemaining(1);
+      if (!probe.isConsumed()) {
+        inFlight.remove(ip);
+        return new Refusal(Reason.LIMIT, Duration.ofNanos(probe.getNanosToWaitForRefill()));
+      }
+      return null;
     }
-    if (!inFlight.add(ip)) {
-      return new Refusal(Reason.IN_FLIGHT, Duration.ofSeconds(5));
-    }
-    ConsumptionProbe probe = bucket(ip).tryConsumeAndReturnRemaining(1);
-    if (!probe.isConsumed()) {
-      inFlight.remove(ip);
-      return new Refusal(Reason.LIMIT, Duration.ofNanos(probe.getNanosToWaitForRefill()));
-    }
-    return null;
   }
 
-  /** The question of this IP ended; heavy queries are charged to the IP and to everyone. */
-  void finish(String ip, int heavyQueries) {
+  /**
+   * The question of this IP ended; if any of its SQL ran out of memory or time, the IP waits.
+   *
+   * @return how long the IP waits now (zero if it does not)
+   */
+  Duration finish(String ip, int heavyQueries) {
     inFlight.remove(ip);
     if (heavyQueries <= 0) {
-      return;
+      return Duration.ZERO;
     }
-    bucket(ip).consumeIgnoringRateLimits((long) heavyQueries * limits.heavyCost());
-    if (!heavy.tryConsume(heavyQueries)) {
-      pausedUntilNanos = time.currentTimeNanos() + limits.pause().toNanos();
+    long now = time.currentTimeNanos();
+    boolean underAttack = !heavy.tryConsume(1);
+    synchronized (clients) {
+      Client client = client(ip);
+      // Strikes are forgotten after a quiet heavy-backoff-max.
+      if (client.strikes > 0 && now - client.lastStrikeNanos > limits.heavyBackoffMax().toNanos()) {
+        client.strikes = 0;
+      }
+      client.strikes++;
+      client.lastStrikeNanos = now;
+      Duration backoff = underAttack ? limits.heavyBackoffMax() : backoff(client.strikes);
+      client.blockedUntilNanos = now + backoff.toNanos();
+      return backoff;
     }
+  }
+
+  /** heavy-backoff × 2^(strikes - 1), at most heavy-backoff-max. */
+  private Duration backoff(int strikes) {
+    Duration max = limits.heavyBackoffMax();
+    Duration backoff = limits.heavyBackoff();
+    for (int i = 1; i < strikes && backoff.compareTo(max) < 0; i++) {
+      backoff = backoff.multipliedBy(2);
+    }
+    return backoff.compareTo(max) < 0 ? backoff : max;
   }
 
   int trackedIps() {
-    synchronized (buckets) {
-      return buckets.size();
+    synchronized (clients) {
+      return clients.size();
     }
   }
 
-  private Bucket bucket(String ip) {
-    synchronized (buckets) {
-      return buckets.computeIfAbsent(
-          ip,
-          key ->
-              Bucket.builder()
-                  .withCustomTimePrecision(time)
-                  .addLimit(limit ->
-                      limit
-                          .capacity(limits.perMinute())
-                          .refillGreedy(limits.perMinute(), Duration.ofMinutes(1)))
-                  .addLimit(limit ->
-                      limit
-                          .capacity(limits.perHour())
-                          .refillGreedy(limits.perHour(), Duration.ofHours(1)))
-                  .build());
-    }
+  private Client client(String ip) {
+    return clients.computeIfAbsent(
+        ip,
+        key ->
+            new Client(
+                Bucket.builder()
+                    .withCustomTimePrecision(time)
+                    .addLimit(limit ->
+                        limit
+                            .capacity(limits.perMinute())
+                            .refillGreedy(limits.perMinute(), Duration.ofMinutes(1)))
+                    .addLimit(limit ->
+                        limit
+                            .capacity(limits.perHour())
+                            .refillGreedy(limits.perHour(), Duration.ofHours(1)))
+                    .build()));
   }
 }

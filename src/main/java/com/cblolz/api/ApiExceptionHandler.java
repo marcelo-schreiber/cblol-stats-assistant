@@ -73,11 +73,11 @@ class ApiExceptionHandler {
               "RATE_LIMITED",
               "Espere a pergunta anterior terminar.",
               refusal.retryAfter());
-      case PAUSED ->
+      case BACKOFF ->
           respond(
-              HttpStatus.SERVICE_UNAVAILABLE,
-              "BUSY",
-              "Servidor ocupado, tente de novo em instantes.",
+              HttpStatus.TOO_MANY_REQUESTS,
+              "RATE_LIMITED",
+              "Sua última pergunta exigiu demais do servidor. Espere um pouco e tente de novo.",
               refusal.retryAfter());
     };
   }

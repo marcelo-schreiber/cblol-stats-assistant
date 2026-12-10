@@ -37,7 +37,14 @@ class AskControllerTest {
   private final Analyst analyst = mock(Analyst.class);
   private final ApiProperties properties =
       new ApiProperties(
-          ClientIpSource.X_FORWARDED_FOR_LAST, 3, 30, 5, 100, 6, Duration.ofSeconds(60), 256);
+          ClientIpSource.X_FORWARDED_FOR_LAST,
+          3,
+          30,
+          Duration.ofMinutes(1),
+          Duration.ofHours(1),
+          100,
+          6,
+          256);
   private final RateLimiter limiter = new RateLimiter(properties);
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(new AskController(analyst, limiter, properties))
@@ -164,11 +171,18 @@ class AskControllerTest {
   }
 
   @Test
-  void aHeavyQueryChargesTheIp() throws Exception {
+  void aHeavyQueryPutsTheIpInBackoff() throws Exception {
     when(analyst.ask(any())).thenReturn(answer(1));
     ask("4.4.4.4", "{\"question\": \"q\"}").andExpect(status().isOk());
 
-    ask("4.4.4.4", "{\"question\": \"q\"}").andExpect(status().isTooManyRequests());
+    ask("4.4.4.4", "{\"question\": \"q\"}")
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.error").value("RATE_LIMITED"))
+        .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("exigiu")))
+        .andExpect(header().string("Retry-After", "60"));
+    // Other clients go on.
+    when(analyst.ask(any())).thenReturn(answer(0));
+    ask("4.4.4.6", "{\"question\": \"q\"}").andExpect(status().isOk());
   }
 
   @Test

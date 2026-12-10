@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.util.unit.DataSize;
 
 /** The question loop with a scripted LLM and the real query engine over the fixture database. */
@@ -152,6 +154,43 @@ class AnalystTest {
               assertThat(e.getMessage()).contains("3 attempts");
             });
     assertThat(llm.modes()).containsExactly(Mode.SQL, Mode.SQL, Mode.SQL);
+  }
+
+  /**
+   * RT-010: a query out of memory or time may have cost a new worker, and an injected prompt would
+   * send it again: the question stops at the first one.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = QueryFailedException.Kind.class,
+      names = {"MEMORY", "TIMEOUT"})
+  void stopsAtTheFirstQueryOutOfMemoryOrTime(QueryFailedException.Kind kind) {
+    AtomicInteger runs = new AtomicInteger();
+    SqlExecutor heavy =
+        new SqlExecutor() {
+          @Override
+          public QueryResult run(String sql) {
+            runs.incrementAndGet();
+            throw new QueryFailedException(kind, "pesada", null);
+          }
+
+          @Override
+          public DatabaseSchema schema() {
+            return engine.schema();
+          }
+        };
+    llm.thenSql("SELECT 1").thenSql("SELECT 1");
+
+    assertThatThrownBy(() -> analyst(heavy, properties(), budget("0.11")).ask("Bomba?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.NO_VALID_SQL);
+              assertThat(e.heavyQueries()).isOne();
+              assertThat(e.getMessage()).contains("1 attempts");
+            });
+    assertThat(runs).hasValue(1);
+    assertThat(llm.modes()).containsExactly(Mode.SQL);
   }
 
   @Test

@@ -37,10 +37,10 @@ class RateLimiterTest {
             ClientIpSource.REMOTE_ADDR,
             perMinute,
             perHour,
-            5,
+            Duration.ofMinutes(1),
+            Duration.ofHours(1),
             maxIps,
             6,
-            Duration.ofSeconds(60),
             4096),
         time);
   }
@@ -91,30 +91,62 @@ class RateLimiterTest {
   }
 
   @Test
-  void aHeavyQueryCostsMoreQuestions() {
+  void aHeavyQuestionPutsOnlyItsIpInABackoffThatDoubles() {
     RateLimiter limiter = limiter(5, 30, 100);
-    ask(limiter, "a", 1);
+    assertThat(limiter.start("a")).isNull();
+    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(1));
 
-    // 1 + 5: the bucket is in debt; it takes over a minute to ask again.
     RateLimiter.Refusal refusal = limiter.start("a");
-    assertThat(refusal.reason()).isEqualTo(Reason.LIMIT);
-    assertThat(refusal.retryAfter()).isGreaterThan(Duration.ofSeconds(12));
+    assertThat(refusal.reason()).isEqualTo(Reason.BACKOFF);
+    assertThat(refusal.retryAfter()).isEqualTo(Duration.ofMinutes(1));
+    // Nobody else waits.
+    ask(limiter, "b", 0);
+
+    time.advance(Duration.ofMinutes(1));
+    assertThat(limiter.start("a")).isNull();
+    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(2));
+    time.advance(Duration.ofMinutes(2));
+    assertThat(limiter.start("a")).isNull();
+    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(4));
+    assertThat(limiter.start("a").retryAfter()).isEqualTo(Duration.ofMinutes(4));
   }
 
   @Test
-  void tooManyHeavyQueriesFromEveryonePauseTheApi() {
+  void theBackoffStopsAtItsMaximumAndIsForgottenAfterAQuietMaximum() {
+    RateLimiter limiter = limiter(60, 600, 100);
+    Duration last = Duration.ZERO;
+    for (int i = 0; i < 10; i++) {
+      assertThat(limiter.start("a")).isNull();
+      last = limiter.finish("a", 1);
+      time.advance(last);
+    }
+    assertThat(last).isEqualTo(Duration.ofHours(1));
+
+    // A whole maximum without heavy questions: the next one starts over.
+    time.advance(Duration.ofHours(1));
+    assertThat(limiter.start("a")).isNull();
+    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(1));
+  }
+
+  /**
+   * RT-010: many IPs with one heavy question each (an attack) get the longest backoff, and the API
+   * keeps answering everyone else; it never pauses for all.
+   */
+  @Test
+  void manyHeavyQuestionsFromEveryoneGiveTheNextOneTheLongestBackoff() {
     RateLimiter limiter = limiter(5, 30, 100);
     for (int i = 0; i < 6; i++) {
-      ask(limiter, "ip-" + i, 1);
+      assertThat(limiter.start("ip-" + i)).isNull();
+      assertThat(limiter.finish("ip-" + i, 1)).isEqualTo(Duration.ofMinutes(1));
     }
-    assertThat(limiter.start("fresh")).isNull();
-    limiter.finish("fresh", 1);
+    assertThat(limiter.start("attacker")).isNull();
+    assertThat(limiter.finish("attacker", 1)).isEqualTo(Duration.ofHours(1));
 
-    RateLimiter.Refusal refusal = limiter.start("another");
-    assertThat(refusal.reason()).isEqualTo(Reason.PAUSED);
-    assertThat(refusal.retryAfter()).isEqualTo(Duration.ofSeconds(60));
-    time.advance(Duration.ofSeconds(61));
-    ask(limiter, "another", 0);
+    ask(limiter, "someone-else", 0);
+    // A minute later the count of heavy questions has refilled.
+    time.advance(Duration.ofMinutes(1));
+    assertThat(limiter.start("later")).isNull();
+    assertThat(limiter.finish("later", 1)).isEqualTo(Duration.ofMinutes(1));
   }
 
   @Test
