@@ -98,6 +98,21 @@ class QueryEngineTest {
   }
 
   @Test
+  void keepsQuotedPortugueseColumnNames() {
+    // The prompt asks the model for headers such as AS "Participação média".
+    QueryResult result =
+        executor()
+            .run(
+                "SELECT p.nickname AS \"Jogador\", round(avg(s.kill_participation), 2) AS"
+                    + " \"Participação média\" FROM player_game_stats s JOIN players p ON"
+                    + " p.id = s.player_id GROUP BY p.nickname ORDER BY 2 LIMIT 1");
+
+    assertThat(result.columns())
+        .extracting(c -> c.name())
+        .containsExactly("Jogador", "Participação média");
+  }
+
+  @Test
   void returnsAtMostMaxRows() {
     // 370 x 370 = 136,900 rows.
     QueryResult result =

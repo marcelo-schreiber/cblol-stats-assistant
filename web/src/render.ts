@@ -3,7 +3,7 @@
  * and may hold anything, so it only ever reaches the page as text: textContent, never innerHTML.
  */
 import type { AnswerData, AskError, AskResponse } from "./api";
-import { formatCell, formatWait, isNumericColumn } from "./format";
+import { columnLabel, formatCell, formatWait, isNumericColumn } from "./format";
 
 type Child = Node | string | null | undefined | false;
 
@@ -38,7 +38,11 @@ export function renderTable(data: AnswerData): HTMLElement {
     "tr",
     {},
     ...data.columns.map((column, i) =>
-      h("th", { class: numeric[i] ? "num" : "", text: column, attrs: { scope: "col" } }),
+      h("th", {
+        class: numeric[i] ? "num" : "",
+        text: columnLabel(column),
+        attrs: { scope: "col" },
+      }),
     ),
   );
   const body = data.rows.map((row) =>

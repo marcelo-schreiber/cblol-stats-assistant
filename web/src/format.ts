@@ -22,6 +22,11 @@ export function formatCell(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** A column name as a header: the model is asked for Portuguese names, this covers snake_case. */
+export function columnLabel(name: string): string {
+  return name.replace(/_+/g, " ").trim() || name;
+}
+
 /** A column whose every value is a number (nulls aside) is aligned to the right. */
 export function isNumericColumn(rows: unknown[][], index: number): boolean {
   let seen = false;

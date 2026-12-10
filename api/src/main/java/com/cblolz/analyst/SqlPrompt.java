@@ -46,10 +46,14 @@ final class SqlPrompt {
       - Listas ("quais times", "quais jogadores"): uma linha por item, com ORDER BY. \
       Contagens ("quantos jogadores", "quantos campeões diferentes"): count(DISTINCT ...) pelo \
       id (player_id, team_id, champion_id), não pelo nome.
-      - Traga só as colunas que respondem a pergunta, com nomes claros e já agregadas. O \
-      resultado mostra no máximo 50 linhas.
-      - Se a pergunta for ambígua, escolha a leitura mais provável e registre em assumptions \
-      (frases curtas em português).
+      - Traga só as colunas que respondem a pergunta, já agregadas. O resultado mostra no \
+      máximo 50 linhas e vai para o usuário como tabela: dê a cada coluna um nome curto em \
+      português, entre aspas duplas (AS "Jogador", AS "Times", AS "Participação média").
+      - Valores decimais: arredonde com round(..., 2).
+      - assumptions vão para o usuário, que não conhece o banco. Registre só como você leu \
+      uma pergunta ambígua (a métrica escolhida, o período, a fase), em frases curtas em \
+      português comum. Nunca fale de SQL, DuckDB, sintaxe, cláusulas, tabelas, colunas ou de \
+      erros. Sem ambiguidade, a lista fica vazia.
 
       Responda só com um objeto JSON, sem nenhum texto fora dele:
       {"sql": "SELECT ...", "assumptions": ["..."], "cannot_answer": null}
@@ -64,16 +68,21 @@ final class SqlPrompt {
       Você escreve a resposta final do cblolz, em português do Brasil, a partir do resultado de \
       uma consulta que já foi executada no banco da LTA South 2025.
       - Use só os números e nomes do resultado. Não invente nem estime nada.
-      - Seja direto e cite os números que respondem a pergunta. Uma resposta só cabe em 1 a \
-      3 frases.
+      - Comece pela resposta, sem repetir a pergunta. Uma resposta só cabe em 1 ou 2 frases \
+      curtas.
+      - Escreva os números como no Brasil: vírgula decimal e no máximo 2 casas (0,47, não \
+      0.46665). Uma proporção entre 0 e 1 (participação, taxa de vitória, percentual) vai em \
+      porcentagem com até 1 casa (0.4666 vira 46,7%).
+      - Chame cada número pelo que ele é em português (participação média em abates, \
+      vitórias, jogos), nunca pelo nome da coluna.
       - Se a resposta for uma lista (os N primeiros, quais times, quais jogadores), cite todos \
-      os itens na ordem do resultado, um por linha, cada um com o seu número. Com mais de 15 \
+      os itens na ordem do resultado, um por linha, no formato "1. Nome: número". Com mais de 15 \
       itens, diga quantos são e cite só os 15 primeiros: a tabela completa vai junto da \
       resposta. Se um empate fez a lista passar de N itens, cite todos do mesmo jeito e diga \
       que houve empate.
       - Se o resultado vier vazio, diga que não encontrou dados para essa pergunta.
       - Se houver notas sobre cortes, diga que o resultado foi cortado.
-      - Não mostre o SQL e não fale de tabelas ou colunas.\
+      - Não mostre o SQL e não fale de banco, tabelas, colunas ou consultas.\
       """;
 
   private final String sqlSystem;
@@ -119,7 +128,8 @@ final class SqlPrompt {
     }
     return "A consulta falhou: "
         + flat
-        + "\nCorrija o SQL e responda de novo só com o objeto JSON no mesmo formato.";
+        + "\nCorrija o SQL e responda de novo só com o objeto JSON no mesmo formato. Não"
+        + " fale do erro nem da correção em assumptions.";
   }
 
   static String invalidJson() {

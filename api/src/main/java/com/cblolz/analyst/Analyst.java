@@ -26,6 +26,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -300,6 +301,21 @@ public final class Analyst {
   /** The LLM's reply to a SQL call: exactly one of {@code sql} and {@code cannotAnswer}. */
   record SqlPlan(String sql, List<String> assumptions, String cannotAnswer) {
 
+    /**
+     * Assumptions go to the user, who does not know the database. The prompt asks for plain
+     * Portuguese, but a model that just fixed a SQL error tends to note the fix there ("o DuckDB
+     * exige QUALIFY antes de ORDER BY"): such an item is dropped.
+     */
+    private static final Pattern TECHNICAL =
+        Pattern.compile(
+            "(?iu)\\b(duckdb|sql|select|qualify|order\\s+by|group\\s+by|having|join|"
+                + "cl[aá]usulas?|sintaxe|tabelas?|colunas?|schema|query)\\b"
+                + "|`|\\b[a-z0-9]+_[a-z0-9_]+\\b");
+
+    static boolean isTechnical(String assumption) {
+      return TECHNICAL.matcher(assumption).find();
+    }
+
     /** Null when the reply is not the JSON asked for (a fenced ```json block is accepted). */
     static SqlPlan parse(String content, ObjectMapper json) {
       if (content == null) {
@@ -325,7 +341,7 @@ public final class Analyst {
       if (node.path("assumptions").isArray()) {
         node.path("assumptions")
             .forEach(item -> {
-              if (item.isTextual() && !item.asText().isBlank()) {
+              if (item.isTextual() && !item.asText().isBlank() && !isTechnical(item.asText())) {
                 assumptions.add(item.asText().strip());
               }
             });

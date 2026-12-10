@@ -421,6 +421,26 @@ class AnalystTest {
         .containsExactly("a", "b");
   }
 
+  @Test
+  void dropsAssumptionsThatTalkAboutTheDatabase() {
+    assertThat(
+            Analyst.SqlPlan.parse(
+                    """
+                    {"sql": "S", "assumptions": [
+                      "A sintaxe do DuckDB exige que QUALIFY venha antes de ORDER BY.",
+                      "Usei a métrica `kill_participation`.",
+                      "Considerei a média de participação em abates de cada jogador.",
+                      "Somei os abates da tabela de jogadores.",
+                      "Considerei os playoffs do split 2."
+                    ]}
+                    """,
+                    json)
+                .assumptions())
+        .containsExactly(
+            "Considerei a média de participação em abates de cada jogador.",
+            "Considerei os playoffs do split 2.");
+  }
+
   private static SqlExecutor failing(RuntimeException failure) {
     return new SqlExecutor() {
       @Override

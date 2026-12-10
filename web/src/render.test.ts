@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AskResponse } from "./api";
-import { formatCell, formatWait, isNumericColumn } from "./format";
+import { columnLabel, formatCell, formatWait, isNumericColumn } from "./format";
 import { renderAnswer, renderError } from "./render";
 
 const HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
@@ -24,7 +24,7 @@ describe("renderAnswer", () => {
     expect(view.querySelector(".result-answer")?.textContent).toBe("Disamis, com 7.");
     expect([...view.querySelectorAll("th")].map((th) => th.textContent)).toEqual([
       "player",
-      "first_bloods",
+      "first bloods",
     ]);
     expect([...view.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["Disamis", "7"]);
     expect(view.querySelector("td:last-child")?.className).toBe("num");
@@ -98,6 +98,12 @@ describe("renderError", () => {
 });
 
 describe("format", () => {
+  it("turns snake_case column names into words", () => {
+    expect(columnLabel("avg_kill_participation")).toBe("avg kill participation");
+    expect(columnLabel("Participação média")).toBe("Participação média");
+    expect(columnLabel("_")).toBe("_");
+  });
+
   it("writes cells in Portuguese, without thousands separators", () => {
     expect(formatCell(2025)).toBe("2025");
     expect(formatCell(52.345)).toBe("52,35");
