@@ -5,6 +5,8 @@ import com.cblolz.analyst.AnalystException;
 import com.cblolz.analyst.Answer;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -29,10 +31,14 @@ class AskController {
   private final RateLimiter limiter;
   private final ApiProperties properties;
 
+  /** Questions answered at the same time, from everyone together (C2). */
+  private final Semaphore slots;
+
   AskController(Analyst analyst, RateLimiter limiter, ApiProperties properties) {
     this.analyst = analyst;
     this.limiter = limiter;
     this.properties = properties;
+    this.slots = new Semaphore(properties.maxConcurrentQuestions(), true);
   }
 
   @PostMapping(
@@ -49,7 +55,12 @@ class AskController {
     long start = System.nanoTime();
     int heavy = 0;
     String outcome = "OK";
+    boolean slot = false;
     try {
+      slot = acquire();
+      if (!slot) {
+        throw new AnalystException(AnalystException.Kind.BUSY, "All question slots are busy");
+      }
       Answer answer = analyst.ask(body == null ? null : body.question());
       heavy = answer.usage().heavyQueries();
       return AskResponse.of(answer);
@@ -58,6 +69,9 @@ class AskController {
       outcome = e.kind().name();
       throw e;
     } finally {
+      if (slot) {
+        slots.release();
+      }
       limiter.finish(ip, heavy);
       log.info(
           "POST /api/ask {} ip={} heavy={} ms={}",
@@ -65,6 +79,15 @@ class AskController {
           ClientIp.hash(ip),
           heavy,
           Duration.ofNanos(System.nanoTime() - start).toMillis());
+    }
+  }
+
+  private boolean acquire() {
+    try {
+      return slots.tryAcquire(properties.questionWait().toNanos(), TimeUnit.NANOSECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
     }
   }
 }

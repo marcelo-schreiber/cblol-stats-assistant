@@ -19,6 +19,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param heavyPerMinute heavy questions per minute from everyone together above which the next
  *     heavy one waits {@code heavyBackoffMax} straight away (an attack from many IPs)
  * @param maxBodyBytes size of a request body
+ * @param maxConcurrentQuestions questions answered at the same time, from everyone together (each
+ *     holds LLM calls and SQL; Render's free plan has 0.1 CPU)
+ * @param questionWait how long a question waits for a free slot before a 503 BUSY
  */
 @ConfigurationProperties(prefix = "api")
 public record ApiProperties(
@@ -29,12 +32,15 @@ public record ApiProperties(
     Duration heavyBackoffMax,
     int maxTrackedIps,
     int heavyPerMinute,
-    int maxBodyBytes) {
+    int maxBodyBytes,
+    int maxConcurrentQuestions,
+    Duration questionWait) {
 
   public ApiProperties {
     Objects.requireNonNull(clientIp, "api.client-ip");
     Objects.requireNonNull(heavyBackoff, "api.heavy-backoff");
     Objects.requireNonNull(heavyBackoffMax, "api.heavy-backoff-max");
+    Objects.requireNonNull(questionWait, "api.question-wait");
     if (heavyBackoff.isNegative()
         || heavyBackoff.isZero()
         || heavyBackoffMax.compareTo(heavyBackoff) < 0) {
@@ -45,7 +51,9 @@ public record ApiProperties(
         || perHour < perMinute
         || maxTrackedIps < 1
         || heavyPerMinute < 1
-        || maxBodyBytes < 64) {
+        || maxBodyBytes < 64
+        || maxConcurrentQuestions < 1
+        || questionWait.isNegative()) {
       throw new IllegalArgumentException("api.* limits must be positive (per-hour >= per-minute)");
     }
   }

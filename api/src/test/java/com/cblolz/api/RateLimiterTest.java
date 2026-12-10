@@ -41,7 +41,9 @@ class RateLimiterTest {
             Duration.ofHours(1),
             maxIps,
             6,
-            4096),
+            4096,
+            2,
+            Duration.ofMillis(200)),
         time);
   }
 

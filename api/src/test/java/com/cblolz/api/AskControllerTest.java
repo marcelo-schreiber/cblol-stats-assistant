@@ -1,5 +1,6 @@
 package com.cblolz.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -24,6 +25,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -44,7 +50,9 @@ class AskControllerTest {
           Duration.ofHours(1),
           100,
           6,
-          256);
+          256,
+          2,
+          Duration.ofMillis(200));
   private final RateLimiter limiter = new RateLimiter(properties);
   private final MockMvc mvc =
       MockMvcBuilders.standaloneSetup(new AskController(analyst, limiter, properties))
@@ -104,6 +112,39 @@ class AskControllerTest {
         .andExpect(jsonPath("$.notes[0]").value(QueryResult.Truncation.ROWS.note()))
         // Cost and tokens stay in the log.
         .andExpect(jsonPath("$.usage").doesNotExist());
+  }
+
+  /** C2: two questions at a time from everyone; the third waits a little, then gets 503 BUSY. */
+  @Test
+  void aThirdQuestionAtTheSameTimeIsBusyAndFreeSlotsAreReused() throws Exception {
+    CountDownLatch running = new CountDownLatch(2);
+    CountDownLatch release = new CountDownLatch(1);
+    when(analyst.ask("lenta"))
+        .thenAnswer(call -> {
+          running.countDown();
+          release.await(10, TimeUnit.SECONDS);
+          return answer(0);
+        });
+    when(analyst.ask("rápida")).thenReturn(answer(0));
+    try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      Future<Integer> first = pool.submit(() -> statusOf("2.0.0.1", "lenta"));
+      Future<Integer> second = pool.submit(() -> statusOf("2.0.0.2", "lenta"));
+      assertThat(running.await(5, TimeUnit.SECONDS)).isTrue();
+
+      ask("2.0.0.3", "{\"question\": \"rápida\"}")
+          .andExpect(status().isServiceUnavailable())
+          .andExpect(header().exists("Retry-After"))
+          .andExpect(jsonPath("$.error").value("BUSY"));
+
+      release.countDown();
+      assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+      assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+    }
+    ask("2.0.0.4", "{\"question\": \"rápida\"}").andExpect(status().isOk());
+  }
+
+  private int statusOf(String ip, String question) throws Exception {
+    return ask(ip, "{\"question\": \"" + question + "\"}").andReturn().getResponse().getStatus();
   }
 
   @Test

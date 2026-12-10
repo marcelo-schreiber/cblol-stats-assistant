@@ -11,6 +11,30 @@ spring:
 server:
   # Render injects PORT; 8080 for local runs.
   port: ${PORT:8080}
+  # Only X-Forwarded-For and a few short headers are ever needed.
+  max-http-request-header-size: 8KB
+  error:
+    # Spring Boot's defaults, set here so no upgrade or profile can turn them on (D2).
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
+    whitelabel:
+      enabled: false
+  tomcat:
+    # With virtual threads (spring.threads.virtual) every request runs on its own virtual thread and
+    # threads.max is not used: the cap is on connections. Questions are capped again by
+    # api.max-concurrent-questions and per IP by the rate limit.
+    max-connections: 100
+    accept-count: 20
+    # Time to send the request after connecting (slow clients hold a connection; Render's proxy
+    # sends at once).
+    connection-timeout: 10s
+    keep-alive-timeout: 20s
+    max-keep-alive-requests: 100
+    # A refused body (413) is not read past this.
+    max-swallow-size: 8KB
+    max-http-form-post-size: 0
 
 management:
   endpoints:
@@ -171,7 +195,13 @@ api:
   max-tracked-ips: 10000
   # Heavy questions per minute from everyone together above which the next one waits 1 h at once.
   heavy-per-minute: 6
+  # A question is at most 500 characters; escaped as JSON (\uXXXX, emoji as two) it can pass
+  # 2 KB, so 4 KB.
   max-body-bytes: 4096
+  # Questions answered at the same time, from everyone together; the next ones wait up to
+  # question-wait for a slot, then get 503 BUSY with Retry-After. Each question takes ~3 to 15 s.
+  max-concurrent-questions: 2
+  question-wait: 10s
   cors:
     # Sites that may call the API from a browser, comma-separated (the front-end on Netlify; add
     # its own domain here when it has one). Exact origins only, never *.
