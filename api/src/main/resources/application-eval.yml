@@ -6,7 +6,8 @@ spring:
 
 eval:
   dataset: evals/dataset.yaml
-  # Empty: the model of llm.model. Reasoning is always off.
+  # Empty: one model, the first of llm.model-priority that answers a probe (the whole run uses it;
+  # CI). A list compares exactly those models, with no fallback. Reasoning is always off.
   models: []
   repeat: 1
   # Empty: every subset (dev, teste), category and item.

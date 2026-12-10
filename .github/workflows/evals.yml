@@ -97,7 +97,11 @@ jobs:
           rm -f data/cblolz.duckdb
           java -jar target/cblolz-*.jar --spring.profiles.active=transform
 
+      # With no models given, the run measures the first model of llm.model-priority the provider
+      # serves now (EVAL_MODEL line): a provider outage for one model does not fail the gate, and
+      # the accuracy is still one model's.
       - name: Run the evals
+        shell: bash
         env:
           EMPIRIOLABS_API_KEY: ${{ secrets.EMPIRIOLABS_API_KEY }}
           MODELS: ${{ inputs.models || '' }}
@@ -116,14 +120,21 @@ jobs:
             "--eval.write-answers=$WRITE_ANSWERS")
           if [[ -n $MODELS ]]; then args+=("--eval.models=$MODELS"); fi
           # 2 s between LLM calls: leaves part of the account's 50 requests/minute to the live app.
-          java -jar target/cblolz-*.jar "${args[@]}" --eval.min-call-interval=2s
+          java -jar target/cblolz-*.jar "${args[@]}" --eval.min-call-interval=2s | tee eval.log
 
       - name: Report in the job summary
         if: always()
         run: |
+          measured=$(grep -m1 '^EVAL_MODEL ' eval.log 2>/dev/null || true)
+          if [[ -n $measured ]]; then
+            echo "Modelo medido: \`${measured#EVAL_MODEL }\`" >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+          fi
           report=$(ls -d evals/report/*/ 2>/dev/null | tail -n 1)
           if [[ -n $report && -f $report/report.md ]]; then
             cat "$report/report.md" >> "$GITHUB_STEP_SUMMARY"
+          elif grep -q 'No model of llm.model-priority is available' eval.log 2>/dev/null; then
+            echo "Nada medido: o provedor não serviu nenhum modelo da prioridade agora. Rodar de novo mais tarde." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Sem relatório: o run não chegou ao fim." >> "$GITHUB_STEP_SUMMARY"
           fi

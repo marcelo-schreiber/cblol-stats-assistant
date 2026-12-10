@@ -11,7 +11,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * ({@code --eval.models=a,b --eval.repeat=2}).
  *
  * @param dataset evals/dataset.yaml
- * @param models models of {@code llm.models} to compare; empty means {@code llm.model}
+ * @param models models of {@code llm.models} to compare; empty means the first available model of
+ *     {@code llm.model-priority}
  * @param repeat times each item is asked to each model
  * @param subsets only these subsets (dev, teste); empty means all
  * @param categories only these categories; empty means all

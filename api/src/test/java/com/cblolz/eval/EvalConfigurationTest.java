@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cblolz.analyst.AnalystException;
+import com.cblolz.analyst.AnalystException.Kind;
 import com.cblolz.analyst.LlmProperties;
 import com.cblolz.analyst.LlmProperties.Thinking;
 import com.cblolz.query.QueryEngine;
@@ -20,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,6 +111,72 @@ class EvalConfigurationTest {
     try (var folders = Files.list(dir.resolve("report"))) {
       assertThat(folders.findFirst().orElseThrow().resolve("report.md")).exists();
     }
+  }
+
+  /** Runs with llm.model-priority = model-a, model-b; the models in down fail as unavailable. */
+  private EvalReport runWithPriority(EvalProperties eval, Set<String> down, Kind failure)
+      throws Exception {
+    return EvalConfiguration.run(
+        eval,
+        EvalTestSupport.llm("", List.of("model-a", "model-b")),
+        engine,
+        new ObjectMapper(),
+        properties -> {
+          clients.add(properties);
+          if (down.contains(properties.model())) {
+            return (messages, mode) -> {
+              throw new AnalystException(failure, "HTTP 503 from the LLM");
+            };
+          }
+          return EvalRunnerTest.scripted();
+        },
+        new PrintStream(out, true, StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void withoutModelsTheRunMeasuresTheFirstAvailableModelOfThePriority() throws Exception {
+    EvalReport report =
+        runWithPriority(
+            properties(List.of(), List.of("dev"), List.of(), null),
+            Set.of("model-a"),
+            Kind.LLM_UNAVAILABLE);
+
+    assertThat(report.models()).containsExactly("model-b");
+    assertThat(out.toString(StandardCharsets.UTF_8))
+        .contains("EVAL_MODEL model=model-b unavailable=model-a");
+  }
+
+  @Test
+  void whenNoModelIsAvailableNothingIsMeasuredAndTheRunFails() {
+    assertThatThrownBy(() ->
+            runWithPriority(
+                properties(List.of(), List.of("dev"), List.of(), null),
+                Set.of("model-a", "model-b"),
+                Kind.LLM_UNAVAILABLE))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("No model of llm.model-priority is available")
+        .hasMessageContaining("model-a, model-b");
+  }
+
+  @Test
+  void aWrongKeyKeepsTheFirstModelAndTheListedModelsAreNeverProbed() throws Exception {
+    EvalReport keyless =
+        runWithPriority(
+            properties(List.of(), List.of("dev"), List.of(), null),
+            Set.of("model-a"),
+            Kind.LLM_MISCONFIGURED);
+    assertThat(keyless.models()).containsExactly("model-a");
+
+    clients.clear();
+    out.reset();
+    EvalReport listed =
+        runWithPriority(
+            properties(List.of("model-a"), List.of("dev"), List.of(), null),
+            Set.of(),
+            Kind.LLM_UNAVAILABLE);
+    assertThat(listed.models()).containsExactly("model-a");
+    assertThat(clients).hasSize(1);
+    assertThat(out.toString(StandardCharsets.UTF_8)).doesNotContain("EVAL_MODEL");
   }
 
   @Test

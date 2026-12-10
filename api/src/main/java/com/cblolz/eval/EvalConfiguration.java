@@ -1,8 +1,12 @@
 package com.cblolz.eval;
 
 import com.cblolz.analyst.Analyst;
+import com.cblolz.analyst.AnalystException;
+import com.cblolz.analyst.AnalystException.Kind;
 import com.cblolz.analyst.DailyBudget;
 import com.cblolz.analyst.LlmClient;
+import com.cblolz.analyst.LlmClient.Message;
+import com.cblolz.analyst.LlmClient.Mode;
 import com.cblolz.analyst.LlmProperties;
 import com.cblolz.analyst.LlmProperties.Thinking;
 import com.cblolz.analyst.SpringAiLlmClient;
@@ -28,7 +32,11 @@ import org.springframework.context.annotation.Profile;
  *   -Dspring-boot.run.arguments="--eval.models=qwen3-7-flash,gemma-4-26b-a4b --eval.repeat=2"
  * </pre>
  *
- * Reasoning is always off (a project decision). Uses the real worker and the key from the
+ * Without {@code eval.models} (CI), the run measures one model: the first of llm.model-priority
+ * that answers a one-line probe ({@link #firstAvailable}). Every question goes to that model, so
+ * the accuracy is one model's, never a mix; the app's per-call fallback is not used here.
+ *
+ * <p>Reasoning is always off (a project decision). Uses the real worker and the key from the
  * environment or .env; every question spends a little of the provider's credit, within {@code
  * eval.budget-usd} for the whole run.
  */
@@ -61,8 +69,9 @@ class EvalConfiguration {
       throw new IllegalArgumentException("No eval item matches the filters");
     }
     DailyBudget budget = new DailyBudget(eval.budgetUsd(), Clock.systemUTC());
-    List<String> models = eval.models().isEmpty() ? List.of(llm.model()) : eval.models();
     PacedLlmClient.Pacer pacer = new PacedLlmClient.Pacer(eval.minCallInterval());
+    List<String> models =
+        eval.models().isEmpty() ? List.of(firstAvailable(llm, clients, pacer, out)) : eval.models();
     List<EvalRunner.Contender> contenders = new ArrayList<>();
     for (String model : models) {
       LlmProperties properties = llm.withModel(model, Thinking.OFF);
@@ -105,6 +114,45 @@ class EvalConfiguration {
       }
     }
     return report;
+  }
+
+  /** A one-line call: costs a fraction of a cent and says whether the provider serves the model. */
+  private static final List<Message> PROBE =
+      List.of(Message.system("Responda só: ok"), Message.user("ok?"));
+
+  /**
+   * The first model of {@link LlmProperties#modelChain()} the provider serves now. A model is
+   * skipped only when it is unavailable (5xx, 429 after the retries, time-out): a wrong key or no
+   * credit is the account's, so that model is kept and the run stops as before. Prints {@code
+   * EVAL_MODEL model=... unavailable=...} for the job summary.
+   *
+   * @throws IllegalStateException if the provider serves none of them: nothing could be measured
+   */
+  static String firstAvailable(
+      LlmProperties llm,
+      Function<LlmProperties, LlmClient> clients,
+      PacedLlmClient.Pacer pacer,
+      PrintStream out) {
+    List<String> unavailable = new ArrayList<>();
+    for (String model : llm.modelChain()) {
+      LlmClient client =
+          new PacedLlmClient(clients.apply(llm.withModel(model, Thinking.OFF)), pacer);
+      try {
+        client.complete(PROBE, Mode.ANSWER);
+      } catch (AnalystException e) {
+        if (e.kind() == Kind.LLM_UNAVAILABLE) {
+          unavailable.add(model);
+          continue;
+        }
+      }
+      out.println(
+          "EVAL_MODEL model=%s unavailable=%s"
+              .formatted(model, unavailable.isEmpty() ? "none" : String.join(",", unavailable)));
+      return model;
+    }
+    throw new IllegalStateException(
+        "No model of llm.model-priority is available at the provider now (%s): nothing was measured"
+            .formatted(String.join(", ", unavailable)));
   }
 
   /** The items to ask, in dataset order. */

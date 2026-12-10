@@ -50,6 +50,11 @@ final class EvalTestSupport {
   }
 
   static LlmProperties llm(String model) {
+    return llm(model, List.of());
+  }
+
+  /** With llm.model-priority set (model may be empty: the first of the priority). */
+  static LlmProperties llm(String model, List<String> priority) {
     ModelProfile cheap =
         new ModelProfile(
             StructuredOutput.JSON_SCHEMA,
@@ -61,7 +66,7 @@ final class EvalTestSupport {
         "http://unused",
         "sk-test-key",
         model,
-        List.of(),
+        priority,
         Thinking.ON,
         "low",
         1024,
