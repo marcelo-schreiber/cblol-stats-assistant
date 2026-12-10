@@ -104,15 +104,19 @@ public final class SpringAiLlmClient implements LlmClient {
   /** Request options for this call: model, limits, output format and reasoning. */
   OpenAiChatOptions options(Mode mode) {
     ModelProfile profile = properties.profile();
+    boolean thinking = mode == Mode.SQL && properties.thinking() == Thinking.ON;
+    int maxTokens =
+        mode == Mode.SQL
+            ? properties.sqlMaxTokens() + (thinking ? properties.thinkingBudget() : 0)
+            : properties.answerMaxTokens();
     OpenAiChatOptions.Builder options =
         OpenAiChatOptions.builder()
             .model(properties.model())
-            .maxTokens(properties.maxTokens())
+            .maxTokens(maxTokens)
             .temperature(properties.temperature());
     if (properties.seed() != null) {
       options.seed(properties.seed());
     }
-    boolean thinking = mode == Mode.SQL && properties.thinking() == Thinking.ON;
     Map<String, Object> extra = new LinkedHashMap<>();
     extra.put("enable_thinking", thinking);
     if (thinking) {

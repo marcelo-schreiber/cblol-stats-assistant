@@ -99,12 +99,18 @@ llm:
   thinking: "off"
   reasoning-effort: low
   thinking-budget: 1024
-  # Output tokens per call, reasoning included.
-  max-tokens: 4096
+  # Output tokens per call. The SQL call returns a small JSON (SQL + up to 3 short assumptions,
+  # ~100 to 500 tokens); with reasoning on it gets thinking-budget more. The answer is a few lines
+  # or a list of at most 15 items (~50 to 300 tokens). Past this the provider cuts the text.
+  sql-max-tokens: 1024
+  answer-max-tokens: 768
   temperature: 0.2
   seed: 7
   call-timeout: 20s
   question-timeout: 60s
+  # Kept for the call that writes the answer: no SQL call eats into it, and no new SQL attempt
+  # starts with less than this left (the answer call takes 2 to 8 s; up to call-timeout).
+  answer-reserve: 15s
   # The first SQL plus 2 corrections, and 1 call to write the answer.
   max-sql-attempts: 3
   max-llm-calls: 4

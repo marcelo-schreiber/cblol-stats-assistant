@@ -23,11 +23,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param thinking whether the model reasons before writing the SQL (the answer never does)
  * @param reasoningEffort reasoning_effort when a model limits reasoning by effort
  * @param thinkingBudget thinking_budget when a model limits reasoning by tokens
- * @param maxTokens output tokens per call, reasoning included
+ * @param sqlMaxTokens output tokens of a SQL call (JSON with the SQL and the assumptions); with
+ *     reasoning on, {@code thinkingBudget} more
+ * @param answerMaxTokens output tokens of the call that writes the answer
  * @param temperature sampling temperature
  * @param seed sampling seed, or null
  * @param callTimeout one LLM call
  * @param questionTimeout one question, everything included
+ * @param answerReserve time kept for the answer call: a SQL call never eats into it, and a new SQL
+ *     attempt only starts while more than this is left
  * @param maxSqlAttempts SQL attempts per question (the first plus corrections)
  * @param maxLlmCalls LLM calls per question
  * @param maxQuestionLength characters of a question
@@ -45,11 +49,13 @@ public record LlmProperties(
     Thinking thinking,
     String reasoningEffort,
     int thinkingBudget,
-    int maxTokens,
+    int sqlMaxTokens,
+    int answerMaxTokens,
     double temperature,
     Integer seed,
     Duration callTimeout,
     Duration questionTimeout,
+    Duration answerReserve,
     int maxSqlAttempts,
     int maxLlmCalls,
     int maxQuestionLength,
@@ -63,6 +69,7 @@ public record LlmProperties(
     Objects.requireNonNull(thinking, "llm.thinking");
     Objects.requireNonNull(callTimeout, "llm.call-timeout");
     Objects.requireNonNull(questionTimeout, "llm.question-timeout");
+    Objects.requireNonNull(answerReserve, "llm.answer-reserve");
     Objects.requireNonNull(dailyBudgetUsd, "llm.daily-budget-usd");
     Objects.requireNonNull(retryBackoff, "llm.retry-backoff");
     apiKey = apiKey == null ? "" : apiKey.strip();
@@ -81,11 +88,15 @@ public record LlmProperties(
     }
     if (maxSqlAttempts < 1
         || maxLlmCalls <= maxSqlAttempts
-        || maxTokens < 1
+        || sqlMaxTokens < 1
+        || answerMaxTokens < 1
+        || answerReserve.isNegative()
+        || answerReserve.compareTo(questionTimeout) >= 0
         || maxQuestionLength < 1
         || rateLimitRetries < 0) {
       throw new IllegalArgumentException(
-          "llm limits must be positive, with max-llm-calls above max-sql-attempts");
+          "llm limits must be positive, with max-llm-calls above max-sql-attempts and"
+              + " answer-reserve below question-timeout");
     }
   }
 
@@ -110,11 +121,13 @@ public record LlmProperties(
         otherThinking,
         reasoningEffort,
         thinkingBudget,
-        maxTokens,
+        sqlMaxTokens,
+        answerMaxTokens,
         temperature,
         seed,
         callTimeout,
         questionTimeout,
+        answerReserve,
         maxSqlAttempts,
         maxLlmCalls,
         maxQuestionLength,

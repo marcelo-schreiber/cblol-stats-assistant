@@ -53,7 +53,8 @@ final class SqlPrompt {
       - assumptions vão para o usuário, que não conhece o banco. Registre só como você leu \
       uma pergunta ambígua (a métrica escolhida, o período, a fase), em frases curtas em \
       português comum. Nunca fale de SQL, DuckDB, sintaxe, cláusulas, tabelas, colunas ou de \
-      erros. Sem ambiguidade, a lista fica vazia.
+      erros. No máximo 3 itens, cada um com até 150 caracteres. Sem ambiguidade, a lista fica \
+      vazia.
 
       Responda só com um objeto JSON, sem nenhum texto fora dele:
       {"sql": "SELECT ...", "assumptions": ["..."], "cannot_answer": null}

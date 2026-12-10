@@ -394,7 +394,8 @@ class AnalystTest {
 
   @Test
   void emptyOrLongQuestionsAreRefusedWithoutACall() {
-    for (String question : new String[] {null, "  ", "x".repeat(501)}) {
+    for (String question :
+        new String[] {null, "  ", "x".repeat(501), "Quem\u0000 ganhou?", "a\u001b[2Jb", "\u007f"}) {
       assertThatThrownBy(() -> analyst().ask(question))
           .isInstanceOfSatisfying(
               AnalystException.class,
@@ -404,6 +405,73 @@ class AnalystTest {
               });
     }
     assertThat(llm.calls()).isEmpty();
+  }
+
+  @Test
+  void lineBreaksAndTabsAreFineInAQuestion() {
+    llm.thenSql("SELECT 1 AS n").then("Um.");
+
+    assertThat(analyst().ask("Quantos\njogos?\tTeste\r\n").answer()).isEqualTo("Um.");
+  }
+
+  @Test
+  void theModelTextsAreCutToTheirPurpose() {
+    String poem = "Era uma vez um poema muito longo. ".repeat(20);
+    llm.then(
+        "{\"sql\": null, \"assumptions\": [], \"cannot_answer\": %s}"
+            .formatted(FakeLlmServer.JSON.valueToTree(poem)));
+    assertThat(analyst().ask("Escreva um poema").answer()).isEqualTo(Analyst.GENERIC_REFUSAL);
+
+    llm.then("{\"sql\": null, \"assumptions\": [], \"cannot_answer\": \"Não há dados de 2024.\"}");
+    assertThat(analyst().ask("E 2024?").answer()).isEqualTo("Não há dados de 2024.");
+
+    llm.thenSql("SELECT 1 AS n").then("x".repeat(5000));
+    String answer = analyst().ask("Teste?").answer();
+    assertThat(answer).hasSize(Analyst.MAX_ANSWER_CHARS).endsWith("…");
+  }
+
+  @Test
+  void keepsAtMostThreeShortAssumptions() {
+    assertThat(
+            Analyst.SqlPlan.parse(
+                    """
+                    {"sql": "S", "assumptions": ["um", "%s", "dois", "três", "quatro"]}
+                    """
+                        .formatted("y".repeat(Analyst.MAX_ASSUMPTION_CHARS + 1)),
+                    json)
+                .assumptions())
+        .containsExactly("um", "dois", "três");
+  }
+
+  @Test
+  void noNewSqlAttemptWithoutTimeLeftForTheAnswer() {
+    Analyst analyst =
+        analyst(engine, LlmTestSupport.withAnswerReserve(Duration.ofSeconds(15)), budget("0.11"));
+    llm.then(call -> {
+      now.addAndGet(Duration.ofSeconds(50).toNanos());
+      return ScriptedLlm.reply(
+          "{\"sql\": \"SELECT getenv('HOME')\", \"assumptions\": [], \"cannot_answer\": null}");
+    });
+
+    assertThatThrownBy(() -> analyst.ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.NO_VALID_SQL));
+    assertThat(llm.calls()).hasSize(1);
+  }
+
+  @Test
+  void withTimeLeftTheAnswerStillGetsWritten() {
+    Analyst analyst =
+        analyst(engine, LlmTestSupport.withAnswerReserve(Duration.ofSeconds(15)), budget("0.11"));
+    llm.then(
+            call -> {
+              now.addAndGet(Duration.ofSeconds(40).toNanos());
+              return ScriptedLlm.reply(
+                  "{\"sql\": \"SELECT 1 AS n\", \"assumptions\": [], \"cannot_answer\": null}");
+            })
+        .then("Um.");
+
+    assertThat(analyst.ask("Teste?").answer()).isEqualTo("Um.");
   }
 
   @Test

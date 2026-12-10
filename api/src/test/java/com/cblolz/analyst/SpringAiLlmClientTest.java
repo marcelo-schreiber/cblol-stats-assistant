@@ -10,7 +10,9 @@ import com.cblolz.analyst.LlmProperties.Thinking;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +47,7 @@ class SpringAiLlmClientTest {
     JsonNode body = sent("qwen3-7-flash", Thinking.OFF, Mode.SQL);
 
     assertThat(body.path("model").asText()).isEqualTo("qwen3-7-flash");
-    assertThat(body.path("max_tokens").asInt()).isEqualTo(4096);
+    assertThat(body.path("max_tokens").asInt()).isEqualTo(1024);
     assertThat(body.path("seed").asInt()).isEqualTo(7);
     // extraBody reaches the request root: this is what turns Qwen's reasoning off.
     assertThat(body.path("enable_thinking").isBoolean()).isTrue();
@@ -75,6 +77,45 @@ class SpringAiLlmClientTest {
     JsonNode none = sent("glm-4-7-flash", Thinking.ON, Mode.SQL);
     assertThat(none.path("enable_thinking").asBoolean()).isTrue();
     assertThat(none.has("thinking_budget") || none.has("reasoning_effort")).isFalse();
+  }
+
+  /**
+   * A6: the body is built from a fixed list of parameters, for every model and mode. No tools, no
+   * web search (tool_web_search, web_search_linkup: paid per call), nothing chosen by the user or
+   * the model; the model is the configured one.
+   */
+  @Test
+  void theBodyHoldsOnlyTheFixedParameters() {
+    Set<String> allowed =
+        Set.of(
+            "model",
+            "messages",
+            "max_tokens",
+            "temperature",
+            "seed",
+            "stream",
+            "response_format",
+            "enable_thinking",
+            "thinking_budget",
+            "reasoning_effort");
+    for (String model : LlmTestSupport.MODELS.keySet()) {
+      for (Thinking thinking : Thinking.values()) {
+        for (Mode mode : Mode.values()) {
+          JsonNode body = sent(model, thinking, mode);
+          List<String> keys = new ArrayList<>();
+          body.fieldNames().forEachRemaining(keys::add);
+          assertThat(allowed).as("%s %s %s: %s", model, thinking, mode, keys).containsAll(keys);
+          assertThat(body.path("model").asText()).isEqualTo(model);
+          assertThat(body.toString())
+              .doesNotContainIgnoringCase("search")
+              .doesNotContain("tool", "plugin", "function");
+          assertThat(body.path("stream").asBoolean(false)).isFalse();
+          assertThat(body.path("max_tokens").asInt())
+              .isEqualTo(mode == Mode.ANSWER ? 768 : 1024 + (thinking == Thinking.ON ? 1024 : 0));
+          assertThat(body.path("messages")).hasSize(2);
+        }
+      }
+    }
   }
 
   @Test

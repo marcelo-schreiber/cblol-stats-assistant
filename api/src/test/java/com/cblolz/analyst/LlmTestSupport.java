@@ -60,11 +60,13 @@ final class LlmTestSupport {
         thinking,
         "low",
         1024,
-        4096,
+        1024,
+        768,
         0.2,
         7,
         callTimeout,
         questionTimeout,
+        Duration.ZERO,
         3,
         4,
         500,
@@ -72,5 +74,32 @@ final class LlmTestSupport {
         2,
         Duration.ofMillis(10),
         MODELS);
+  }
+
+  /** The defaults of application.yml for the question's time: 60 s, 15 s kept for the answer. */
+  static LlmProperties withAnswerReserve(Duration reserve) {
+    LlmProperties p = properties("http://unused", "qwen3-7-flash", Thinking.OFF);
+    return new LlmProperties(
+        p.baseUrl(),
+        p.apiKey(),
+        p.model(),
+        p.modelPriority(),
+        p.thinking(),
+        p.reasoningEffort(),
+        p.thinkingBudget(),
+        p.sqlMaxTokens(),
+        p.answerMaxTokens(),
+        p.temperature(),
+        p.seed(),
+        p.callTimeout(),
+        Duration.ofSeconds(60),
+        reserve,
+        p.maxSqlAttempts(),
+        p.maxLlmCalls(),
+        p.maxQuestionLength(),
+        p.dailyBudgetUsd(),
+        p.rateLimitRetries(),
+        p.retryBackoff(),
+        p.models());
   }
 }

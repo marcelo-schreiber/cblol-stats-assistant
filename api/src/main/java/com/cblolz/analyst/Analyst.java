@@ -48,6 +48,28 @@ public final class Analyst {
 
   static final Duration BUSY_WAIT = Duration.ofSeconds(2);
 
+  /*
+   * The LLM is never a free-text channel to the user: every text it writes is cut to a size that
+   * fits its purpose, whatever the prompt says (an injected question can make it write anything).
+   */
+
+  /** Assumptions shown to the user; the rest is dropped. */
+  static final int MAX_ASSUMPTIONS = 3;
+
+  /** An assumption longer than this is not a short note on how the question was read: dropped. */
+  static final int MAX_ASSUMPTION_CHARS = 200;
+
+  /** A refusal longer than this becomes {@link #GENERIC_REFUSAL}. */
+  static final int MAX_REFUSAL_CHARS = 300;
+
+  static final String GENERIC_REFUSAL = "Os dados do cblolz não respondem a essa pergunta.";
+
+  /** The written answer is cut here (a list of 15 items takes ~600). */
+  static final int MAX_ANSWER_CHARS = 2000;
+
+  /** Control characters other than tab and line breaks make a question invalid. */
+  private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}&&[^\\t\\n\\r]]");
+
   private final LlmClient llm;
   private final SqlExecutor executor;
   private final LlmProperties properties;
@@ -99,10 +121,14 @@ public final class Analyst {
   public Answer ask(String question, boolean writeAnswer) {
     if (question == null
         || question.isBlank()
-        || question.strip().length() > properties.maxQuestionLength()) {
+        || question.strip().length() > properties.maxQuestionLength()
+        || CONTROL.matcher(question).find()) {
       throw AnalystException.invalidQuestion(properties.maxQuestionLength());
     }
-    Run run = new Run(nanoTime.getAsLong() + properties.questionTimeout().toNanos());
+    Run run =
+        new Run(
+            nanoTime.getAsLong() + properties.questionTimeout().toNanos(),
+            writeAnswer ? properties.answerReserve().toNanos() : 0);
     try {
       Answer answer = answer(question, writeAnswer, run);
       log.info(
@@ -133,6 +159,11 @@ public final class Analyst {
     String lastUserMessage = Kind.NO_VALID_SQL.userMessage();
     String lastDetail = "no SQL attempt";
     for (int attempt = 1; attempt <= properties.maxSqlAttempts(); attempt++) {
+      if (attempt > 1 && run.remainingNanos() <= run.answerReserveNanos) {
+        // Another attempt would leave no time to write the answer (C5).
+        lastDetail += " (no time left for another attempt)";
+        break;
+      }
       LlmReply reply = call(messages, Mode.SQL, run);
       run.sqlAttempts = attempt;
       SqlPlan plan = SqlPlan.parse(reply.content(), json);
@@ -143,7 +174,8 @@ public final class Analyst {
         continue;
       }
       if (plan.cannotAnswer() != null) {
-        return new Answer(plan.cannotAnswer(), null, plan.assumptions(), null, run.usage());
+        return new Answer(
+            refusal(plan.cannotAnswer()), null, plan.assumptions(), null, run.usage());
       }
       try {
         QueryResult result = runSql(plan.sql(), run);
@@ -152,7 +184,11 @@ public final class Analyst {
         }
         LlmReply written = call(answerMessages(question, plan, result), Mode.ANSWER, run);
         return new Answer(
-            written.content().strip(), plan.sql(), plan.assumptions(), result, run.usage());
+            cut(written.content().strip(), MAX_ANSWER_CHARS),
+            plan.sql(),
+            plan.assumptions(),
+            result,
+            run.usage());
       } catch (QueryException e) {
         lastUserMessage = e.userMessage();
         lastDetail = e.detailForModel();
@@ -205,7 +241,7 @@ public final class Analyst {
       throw new AnalystException(Kind.NO_VALID_SQL, "LLM call limit reached");
     }
     budget.check();
-    long remaining = run.remainingNanos();
+    long remaining = run.remainingNanos() - (mode == Mode.SQL ? run.answerReserveNanos : 0);
     if (remaining <= 0) {
       throw new AnalystException(Kind.TIMEOUT, "Question deadline passed");
     }
@@ -293,6 +329,22 @@ public final class Analyst {
     }
   }
 
+  /** Long refusals are not what the field is for (a poem, an injected text): a fixed sentence. */
+  static String refusal(String cannotAnswer) {
+    return cannotAnswer.length() <= MAX_REFUSAL_CHARS ? cannotAnswer : GENERIC_REFUSAL;
+  }
+
+  static String cut(String text, int maxChars) {
+    if (text.length() <= maxChars) {
+      return text;
+    }
+    int end = maxChars - 1;
+    if (Character.isHighSurrogate(text.charAt(end - 1))) {
+      end--;
+    }
+    return text.substring(0, end).stripTrailing() + "…";
+  }
+
   private static String abbreviate(String text) {
     String flat = text == null ? "" : text.replaceAll("\\s+", " ").strip();
     return flat.length() <= 200 ? flat : flat.substring(0, 200) + "…";
@@ -341,8 +393,12 @@ public final class Analyst {
       if (node.path("assumptions").isArray()) {
         node.path("assumptions")
             .forEach(item -> {
-              if (item.isTextual() && !item.asText().isBlank() && !isTechnical(item.asText())) {
-                assumptions.add(item.asText().strip());
+              String text = item.isTextual() ? item.asText().strip() : "";
+              if (!text.isEmpty()
+                  && text.length() <= MAX_ASSUMPTION_CHARS
+                  && assumptions.size() < MAX_ASSUMPTIONS
+                  && !isTechnical(text)) {
+                assumptions.add(text);
               }
             });
       }
@@ -363,6 +419,7 @@ public final class Analyst {
   private final class Run {
 
     final long deadline;
+    final long answerReserveNanos;
     final long start = nanoTime.getAsLong();
     int llmCalls;
     int sqlAttempts;
@@ -373,8 +430,9 @@ public final class Analyst {
     int reasoningTokens;
     BigDecimal cost = BigDecimal.ZERO;
 
-    Run(long deadline) {
+    Run(long deadline, long answerReserveNanos) {
       this.deadline = deadline;
+      this.answerReserveNanos = answerReserveNanos;
     }
 
     long remainingNanos() {
