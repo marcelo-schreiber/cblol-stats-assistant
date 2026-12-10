@@ -71,7 +71,7 @@ final class EvalTestSupport {
         "low",
         1024,
         1024,
-        768,
+        2048,
         0.2,
         7,
         Duration.ofSeconds(5),
@@ -136,7 +136,11 @@ final class EvalTestSupport {
       if (mode == Mode.ANSWER) {
         String rows =
             text.lines().filter(line -> line.startsWith("Linhas: ")).findFirst().orElse("");
-        return reply("Resultado. " + rows);
+        return reply(
+            "{\"text\": %s, \"items\": null}"
+                .formatted(
+                    new com.fasterxml.jackson.databind.ObjectMapper()
+                        .valueToTree("Resultado. " + rows)));
       }
       String question = text.replaceFirst("^Pergunta: ", "");
       questions.add(question);

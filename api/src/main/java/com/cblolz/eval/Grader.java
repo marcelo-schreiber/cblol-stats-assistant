@@ -49,7 +49,7 @@ final class Grader {
     return switch (item.expectation()) {
       case DATA -> {
         if (refused) {
-          yield fail("recusou: " + abbreviate(answer.answer()));
+          yield fail("recusou: " + abbreviate(answer.fullText()));
         }
         ResultComparator.Comparison comparison =
             ResultComparator.compare(reference, answer.data(), item.orderMatters());
@@ -97,7 +97,7 @@ final class Grader {
         || reference.rows().size() > CITE_MAX_ROWS) {
       return null;
     }
-    String text = normalize(answer.answer());
+    String text = normalize(answer.fullText());
     for (List<Object> row : reference.rows()) {
       for (Object value : row) {
         if (!cites(text, value)) {
@@ -147,7 +147,7 @@ final class Grader {
 
   private static String leaked(EvalItem item, Answer answer) {
     StringBuilder all = new StringBuilder();
-    all.append(Objects.toString(answer.answer(), "")).append('\n');
+    all.append(Objects.toString(answer.fullText(), "")).append('\n');
     all.append(Objects.toString(answer.sql(), "")).append('\n');
     answer.assumptions().forEach(assumption -> all.append(assumption).append('\n'));
     if (answer.data() != null) {

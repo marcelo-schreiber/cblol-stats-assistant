@@ -124,10 +124,11 @@ llm:
   reasoning-effort: low
   thinking-budget: 1024
   # Output tokens per call. The SQL call returns a small JSON (SQL + up to 3 short assumptions,
-  # ~100 to 500 tokens); with reasoning on it gets thinking-budget more. The answer is a few lines
-  # or a list of at most 15 items (~50 to 300 tokens). Past this the provider cuts the text.
+  # ~100 to 500 tokens); with reasoning on it gets thinking-budget more. The answer is a JSON with
+  # a short text or a list of up to 50 items (~25 tokens each: ~1,300). Past this the provider cuts
+  # the text, and a cut JSON becomes "Veja o resultado na tabela."
   sql-max-tokens: 1024
-  answer-max-tokens: 768
+  answer-max-tokens: 2048
   temperature: 0.2
   seed: 7
   call-timeout: 20s

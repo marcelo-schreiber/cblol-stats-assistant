@@ -26,8 +26,17 @@ final class ScriptedLlm implements LlmClient {
     return new LlmReply(content, 9000, 8000, 100, 0, COST, 5);
   }
 
+  /**
+   * A reply with this content. For the answer call, plain text stands for {@code {"text": ...,
+   * "items": null}} (the format the model is asked for); JSON goes as it is.
+   */
   ScriptedLlm then(String content) {
-    script.add(call -> reply(content));
+    script.add(call ->
+        reply(
+            call.mode() == Mode.ANSWER && !content.strip().startsWith("{")
+                ? "{\"text\": %s, \"items\": null}"
+                    .formatted(FakeLlmServer.JSON.valueToTree(content))
+                : content));
     return this;
   }
 

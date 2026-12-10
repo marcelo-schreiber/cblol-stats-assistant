@@ -9,11 +9,16 @@ export interface AnswerData {
   rows: unknown[][];
 }
 
-/** Body of a successful POST /api/ask. */
+/** One line of a list answer: a name and its number, already formatted ("46,7%"). */
+export interface AnswerItem {
+  label: string;
+  value: string;
+}
+
+/** Body of a successful POST /api/ask: a short text, or a sentence and a list of items. */
 export interface AskResponse {
   answer: string;
-  /** null when the data cannot answer the question. */
-  sql: string | null;
+  items: AnswerItem[];
   assumptions: string[];
   data: AnswerData | null;
   /** What a limit cut from the result, in Portuguese. */
@@ -107,6 +112,14 @@ function isData(value: unknown): value is AnswerData {
   );
 }
 
+function isItem(value: unknown): value is AnswerItem {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const item = value as Record<string, unknown>;
+  return typeof item.label === "string" && typeof item.value === "string";
+}
+
 /** The body of a 200, checked field by field: anything else is a bad response. */
 export function parseAskResponse(body: unknown): AskResponse | null {
   if (typeof body !== "object" || body === null) {
@@ -116,15 +129,12 @@ export function parseAskResponse(body: unknown): AskResponse | null {
   if (typeof b.answer !== "string") {
     return null;
   }
-  if (b.sql !== null && b.sql !== undefined && typeof b.sql !== "string") {
-    return null;
-  }
   if (b.data !== null && b.data !== undefined && !isData(b.data)) {
     return null;
   }
   return {
     answer: b.answer,
-    sql: typeof b.sql === "string" ? b.sql : null,
+    items: Array.isArray(b.items) ? b.items.filter(isItem) : [],
     assumptions: isStringArray(b.assumptions) ? b.assumptions : [],
     data: isData(b.data) ? b.data : null,
     notes: isStringArray(b.notes) ? b.notes : [],

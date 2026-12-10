@@ -62,6 +62,31 @@ public final class SpringAiLlmClient implements LlmClient {
       }\
       """;
 
+  /** What the answer call must return: a short text, or a sentence and a list of items. */
+  static final String ANSWER_SCHEMA =
+      """
+      {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string"},
+          "items": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {"type": "string"},
+                "value": {"type": "string"}
+              },
+              "required": ["label", "value"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["text", "items"],
+        "additionalProperties": false
+      }\
+      """;
+
   private static final BigDecimal MILLION = BigDecimal.valueOf(1_000_000);
 
   private final LlmProperties properties;
@@ -129,20 +154,19 @@ public final class SpringAiLlmClient implements LlmClient {
       }
     }
     options.extraBody(extra);
-    if (mode == Mode.SQL) {
-      options.responseFormat(
-          profile.structuredOutput() == StructuredOutput.JSON_SCHEMA
-              ? ResponseFormat.builder()
-                  .type(ResponseFormat.Type.JSON_SCHEMA)
-                  .jsonSchema(
-                      ResponseFormat.JsonSchema.builder()
-                          .name("sql_plan")
-                          .schema(SQL_SCHEMA)
-                          .strict(true)
-                          .build())
-                  .build()
-              : ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build());
-    }
+    // Both calls return JSON: the SQL plan, or the answer as a text or a list.
+    options.responseFormat(
+        profile.structuredOutput() == StructuredOutput.JSON_SCHEMA
+            ? ResponseFormat.builder()
+                .type(ResponseFormat.Type.JSON_SCHEMA)
+                .jsonSchema(
+                    ResponseFormat.JsonSchema.builder()
+                        .name(mode == Mode.SQL ? "sql_plan" : "answer")
+                        .schema(mode == Mode.SQL ? SQL_SCHEMA : ANSWER_SCHEMA)
+                        .strict(true)
+                        .build())
+                .build()
+            : ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build());
     return options.build();
   }
 

@@ -2,7 +2,7 @@
  * The result area. Everything the API returns (the answer, the SQL, the rows) was written by an LLM
  * and may hold anything, so it only ever reaches the page as text: textContent, never innerHTML.
  */
-import type { AnswerData, AskError, AskResponse } from "./api";
+import type { AnswerData, AnswerItem, AskError, AskResponse } from "./api";
 import { columnLabel, formatCell, formatWait, isNumericColumn } from "./format";
 
 type Child = Node | string | null | undefined | false;
@@ -72,30 +72,31 @@ function disclosure(label: string, content: Node, open = false): HTMLElement {
   return details;
 }
 
-function copyButton(text: string): HTMLElement {
-  const button = h("button", {
-    class: "btn btn-outline btn-sm",
-    text: "Copiar",
-    attrs: { type: "button" },
-  });
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = "Copiado";
-    } catch {
-      button.textContent = "Não deu";
-    }
-    setTimeout(() => (button.textContent = "Copiar"), 1500);
-  });
-  return button;
+/** A list answer: one line per item, the name on the left and its number on the right. */
+function renderItems(items: AnswerItem[]): HTMLElement {
+  return h(
+    "ol",
+    { class: "answer-list" },
+    ...items.map((item) =>
+      h(
+        "li",
+        {},
+        h("span", { class: "answer-label", text: item.label }),
+        item.value ? h("span", { class: "answer-value", text: item.value }) : null,
+      ),
+    ),
+  );
 }
 
-/** The answer, its rows, what limits cut, the assumptions and the SQL. */
+/** The answer (a text, or a sentence and a list), its rows, what limits cut and the assumptions. */
 export function renderAnswer(question: string, response: AskResponse): HTMLElement {
   const parts: Child[] = [
     h("h2", { class: "result-question", text: question }),
     h("p", { class: "result-answer", text: response.answer }),
   ];
+  if (response.items.length > 0) {
+    parts.push(renderItems(response.items));
+  }
   if (response.notes.length > 0) {
     parts.push(
       h("ul", { class: "result-notes" }, ...response.notes.map((note) => h("li", { text: note }))),
@@ -109,19 +110,6 @@ export function renderAnswer(question: string, response: AskResponse): HTMLEleme
       disclosure(
         "Suposições",
         h("ul", { class: "assumptions" }, ...response.assumptions.map((a) => h("li", { text: a }))),
-      ),
-    );
-  }
-  if (response.sql) {
-    parts.push(
-      disclosure(
-        "SQL",
-        h(
-          "div",
-          { class: "code-block" },
-          h("div", { class: "code-block-bar" }, copyButton(response.sql)),
-          h("pre", {}, h("code", { text: response.sql })),
-        ),
       ),
     );
   }

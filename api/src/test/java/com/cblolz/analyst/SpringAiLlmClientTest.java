@@ -111,7 +111,7 @@ class SpringAiLlmClientTest {
               .doesNotContain("tool", "plugin", "function");
           assertThat(body.path("stream").asBoolean(false)).isFalse();
           assertThat(body.path("max_tokens").asInt())
-              .isEqualTo(mode == Mode.ANSWER ? 768 : 1024 + (thinking == Thinking.ON ? 1024 : 0));
+              .isEqualTo(mode == Mode.ANSWER ? 2048 : 1024 + (thinking == Thinking.ON ? 1024 : 0));
           assertThat(body.path("messages")).hasSize(2);
         }
       }
@@ -127,10 +127,13 @@ class SpringAiLlmClientTest {
   }
 
   @Test
-  void theAnswerIsPlainTextAndNeverReasons() {
+  void theAnswerIsATextOrAListAndNeverReasons() {
     JsonNode body = sent("qwen3-7-flash", Thinking.ON, Mode.ANSWER);
 
-    assertThat(body.has("response_format")).isFalse();
+    JsonNode schema = body.path("response_format").path("json_schema");
+    assertThat(schema.path("name").asText()).isEqualTo("answer");
+    assertThat(schema.path("strict").asBoolean()).isTrue();
+    assertThat(schema.toString()).contains("items", "label", "value");
     assertThat(body.path("enable_thinking").asBoolean()).isFalse();
     assertThat(body.has("thinking_budget")).isFalse();
   }

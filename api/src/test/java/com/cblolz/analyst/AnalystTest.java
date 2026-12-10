@@ -427,7 +427,41 @@ class AnalystTest {
 
     llm.thenSql("SELECT 1 AS n").then("x".repeat(5000));
     String answer = analyst().ask("Teste?").answer();
-    assertThat(answer).hasSize(Analyst.MAX_ANSWER_CHARS).endsWith("…");
+    assertThat(answer).hasSize(Analyst.MAX_TEXT_CHARS).endsWith("…");
+  }
+
+  @Test
+  void aListAnswerKeepsItsShapeAndLimits() {
+    StringBuilder items = new StringBuilder();
+    for (int i = 1; i <= 60; i++) {
+      items
+          .append(i == 1 ? "" : ",")
+          .append(
+              "{\"label\": \"Jogador %d\\nlinha\", \"value\": \"%s\"}"
+                  .formatted(i, i == 1 ? "9".repeat(100) : i + " abates"));
+    }
+    llm.thenSql("SELECT 1 AS n")
+        .then("{\"text\": \"%s\", \"items\": [%s]}".formatted("Os maiores. ".repeat(30), items));
+
+    Answer answer = analyst().ask("Quem mais matou?");
+
+    assertThat(answer.answer()).hasSize(Analyst.MAX_INTRO_CHARS);
+    assertThat(answer.items()).hasSize(Analyst.MAX_ITEMS);
+    assertThat(answer.items().get(0).label()).isEqualTo("Jogador 1 linha");
+    assertThat(answer.items().get(0).value()).hasSize(Analyst.MAX_VALUE_CHARS);
+    assertThat(answer.items().get(1)).isEqualTo(new Answer.Item("Jogador 2 linha", "2 abates"));
+    assertThat(answer.fullText()).contains("\n2. Jogador 2 linha: 2 abates");
+  }
+
+  @Test
+  void anAnswerOutsideTheFormatBecomesTheFallback() {
+    for (String reply :
+        new String[] {"{\"poema\": \"rosas\"}", "{\"text\": 3, \"items\": \"x\"}"}) {
+      llm.thenSql("SELECT 1 AS n").then(reply);
+      Answer answer = analyst().ask("Teste?");
+      assertThat(answer.answer()).isEqualTo(Analyst.FALLBACK_ANSWER);
+      assertThat(answer.items()).isEmpty();
+    }
   }
 
   @Test

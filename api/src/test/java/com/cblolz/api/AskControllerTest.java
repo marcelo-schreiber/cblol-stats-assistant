@@ -102,13 +102,14 @@ class AskControllerTest {
   }
 
   @Test
-  void answersWithTheSqlTheAssumptionsAndTheRows() throws Exception {
+  void answersWithTheAssumptionsAndTheRowsButNotTheSql() throws Exception {
     when(analyst.ask("Quantos jogos?")).thenReturn(answer(0));
 
     ask("1.1.1.1", "{\"question\": \"Quantos jogos?\"}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.answer").value("A LTA South 2025 teve 194 jogos."))
-        .andExpect(jsonPath("$.sql").value("SELECT count(*) AS games FROM games"))
+        .andExpect(jsonPath("$.sql").doesNotExist())
+        .andExpect(jsonPath("$.items").isEmpty())
         .andExpect(jsonPath("$.assumptions[0]").value("Considerei todos os torneios."))
         .andExpect(jsonPath("$.data.columns[0]").value("games"))
         .andExpect(jsonPath("$.data.rows[0][0]").value(194))
@@ -179,7 +180,7 @@ class AskControllerTest {
     ask("1.1.1.2", "{\"question\": \"Quem vendeu mais?\"}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.answer").value("O banco não tem vendas."))
-        .andExpect(jsonPath("$.sql").isEmpty())
+        .andExpect(jsonPath("$.sql").doesNotExist())
         .andExpect(jsonPath("$.data").isEmpty())
         .andExpect(jsonPath("$.notes").isEmpty());
   }

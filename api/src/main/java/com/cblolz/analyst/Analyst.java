@@ -64,8 +64,21 @@ public final class Analyst {
 
   static final String GENERIC_REFUSAL = "Os dados do cblolz não respondem a essa pergunta.";
 
-  /** The written answer is cut here (a list of 15 items takes ~600). */
-  static final int MAX_ANSWER_CHARS = 2000;
+  /** A text answer: one or two sentences. */
+  static final int MAX_TEXT_CHARS = 280;
+
+  /** The sentence that says what a list is. */
+  static final int MAX_INTRO_CHARS = 150;
+
+  /** Items of a list answer: one per row the model sees (query.max-rows). */
+  static final int MAX_ITEMS = 50;
+
+  static final int MAX_LABEL_CHARS = 80;
+
+  static final int MAX_VALUE_CHARS = 40;
+
+  /** When the model's answer is not the JSON asked for: the table speaks for itself. */
+  static final String FALLBACK_ANSWER = "Veja o resultado na tabela.";
 
   /** Control characters other than tab and line breaks make a question invalid. */
   private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}&&[^\\t\\n\\r]]");
@@ -183,12 +196,9 @@ public final class Analyst {
           return new Answer(null, plan.sql(), plan.assumptions(), result, run.usage());
         }
         LlmReply written = call(answerMessages(question, plan, result), Mode.ANSWER, run);
+        Written text = Written.parse(written.content(), json);
         return new Answer(
-            cut(written.content().strip(), MAX_ANSWER_CHARS),
-            plan.sql(),
-            plan.assumptions(),
-            result,
-            run.usage());
+            text.text(), text.items(), plan.sql(), plan.assumptions(), result, run.usage());
       } catch (QueryException e) {
         lastUserMessage = e.userMessage();
         lastDetail = e.detailForModel();
@@ -350,6 +360,66 @@ public final class Analyst {
     return flat.length() <= 200 ? flat : flat.substring(0, 200) + "…";
   }
 
+  /**
+   * The LLM's reply to the answer call, held to its format whatever the model wrote: a text of at
+   * most {@link #MAX_TEXT_CHARS}, or a sentence of at most {@link #MAX_INTRO_CHARS} and up to
+   * {@link #MAX_ITEMS} items. Each field is one line (whitespace collapsed). Anything else becomes
+   * {@link #FALLBACK_ANSWER}.
+   */
+  record Written(String text, List<Answer.Item> items) {
+
+    static Written parse(String content, ObjectMapper json) {
+      JsonNode node = jsonObject(content, json);
+      String text = node == null ? null : line(node.get("text"));
+      List<Answer.Item> items = new ArrayList<>();
+      if (node != null && node.path("items").isArray()) {
+        for (JsonNode item : node.path("items")) {
+          String label = line(item.get("label"));
+          if (label == null) {
+            continue;
+          }
+          String value = line(item.get("value"));
+          items.add(
+              new Answer.Item(
+                  cut(label, MAX_LABEL_CHARS), value == null ? "" : cut(value, MAX_VALUE_CHARS)));
+          if (items.size() == MAX_ITEMS) {
+            break;
+          }
+        }
+      }
+      if (text == null) {
+        return new Written(FALLBACK_ANSWER, items);
+      }
+      return new Written(cut(text, items.isEmpty() ? MAX_TEXT_CHARS : MAX_INTRO_CHARS), items);
+    }
+
+    private static String line(JsonNode node) {
+      if (node == null || !node.isTextual()) {
+        return null;
+      }
+      String text = node.asText().replaceAll("[\\p{Cc}\\s]+", " ").strip();
+      return text.isEmpty() ? null : text;
+    }
+  }
+
+  /** The first JSON object in {@code content} (a fenced ```json block is accepted), or null. */
+  static JsonNode jsonObject(String content, ObjectMapper json) {
+    if (content == null) {
+      return null;
+    }
+    int start = content.indexOf('{');
+    int end = content.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      return null;
+    }
+    try {
+      JsonNode node = json.readTree(content.substring(start, end + 1));
+      return node.isObject() ? node : null;
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
   /** The LLM's reply to a SQL call: exactly one of {@code sql} and {@code cannotAnswer}. */
   record SqlPlan(String sql, List<String> assumptions, String cannotAnswer) {
 
@@ -370,21 +440,8 @@ public final class Analyst {
 
     /** Null when the reply is not the JSON asked for (a fenced ```json block is accepted). */
     static SqlPlan parse(String content, ObjectMapper json) {
-      if (content == null) {
-        return null;
-      }
-      int start = content.indexOf('{');
-      int end = content.lastIndexOf('}');
-      if (start < 0 || end <= start) {
-        return null;
-      }
-      JsonNode node;
-      try {
-        node = json.readTree(content.substring(start, end + 1));
-      } catch (IOException e) {
-        return null;
-      }
-      if (!node.isObject()) {
+      JsonNode node = jsonObject(content, json);
+      if (node == null) {
         return null;
       }
       String sql = text(node.get("sql"));

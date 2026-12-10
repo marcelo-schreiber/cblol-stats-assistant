@@ -61,7 +61,7 @@ final class LlmTestSupport {
         "low",
         1024,
         1024,
-        768,
+        2048,
         0.2,
         7,
         callTimeout,

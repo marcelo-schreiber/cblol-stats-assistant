@@ -36,7 +36,7 @@ function fakeApi(statuses: string[], answers: Reply[], statusDelayMs = 0) {
 
 const ANSWER = {
   answer: "Houve 194 jogos.",
-  sql: "SELECT count(*) FROM games",
+  items: [],
   assumptions: [],
   data: { columns: ["games"], rows: [[194]] },
   notes: [],

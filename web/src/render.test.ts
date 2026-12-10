@@ -8,7 +8,7 @@ const HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
 function answer(overrides: Partial<AskResponse> = {}): AskResponse {
   return {
     answer: "Disamis, com 7.",
-    sql: "SELECT player FROM t",
+    items: [],
     assumptions: ["Considerei os playoffs."],
     data: { columns: ["player", "first_bloods"], rows: [["Disamis", 7]] },
     notes: [],
@@ -17,7 +17,7 @@ function answer(overrides: Partial<AskResponse> = {}): AskResponse {
 }
 
 describe("renderAnswer", () => {
-  it("shows the answer, the rows, the assumptions and the SQL", () => {
+  it("shows the answer, the rows and the assumptions, never SQL", () => {
     const view = renderAnswer("Quem?", answer());
 
     expect(view.querySelector(".result-question")?.textContent).toBe("Quem?");
@@ -29,7 +29,27 @@ describe("renderAnswer", () => {
     expect([...view.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["Disamis", "7"]);
     expect(view.querySelector("td:last-child")?.className).toBe("num");
     expect(view.querySelector("summary")?.textContent).toBe("Suposições");
-    expect(view.querySelector("code")?.textContent).toBe("SELECT player FROM t");
+    expect(view.querySelector("code")).toBeNull();
+    expect(view.querySelector(".answer-list")).toBeNull();
+  });
+
+  it("shows a list answer as numbered lines of name and value", () => {
+    const view = renderAnswer(
+      "Top 2?",
+      answer({
+        answer: "Os 2 com mais first bloods:",
+        items: [
+          { label: "Disamis", value: "7" },
+          { label: "Tinowns", value: "" },
+        ],
+      }),
+    );
+
+    const lines = [...view.querySelectorAll(".answer-list li")];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.querySelector(".answer-label")?.textContent).toBe("Disamis");
+    expect(lines[0]!.querySelector(".answer-value")?.textContent).toBe("7");
+    expect(lines[1]!.querySelector(".answer-value")).toBeNull();
   });
 
   it("never turns what the LLM wrote into HTML", () => {
@@ -37,7 +57,7 @@ describe("renderAnswer", () => {
       HOSTILE,
       answer({
         answer: HOSTILE,
-        sql: HOSTILE,
+        items: [{ label: HOSTILE, value: HOSTILE }],
         assumptions: [HOSTILE],
         notes: [HOSTILE],
         data: { columns: [HOSTILE], rows: [[HOSTILE]] },
@@ -48,10 +68,11 @@ describe("renderAnswer", () => {
     expect(view.querySelector("script")).toBeNull();
     expect(view.querySelector(".result-answer")?.textContent).toBe(HOSTILE);
     expect(view.querySelector("td")?.textContent).toBe(HOSTILE);
+    expect(view.querySelector(".answer-label")?.textContent).toBe(HOSTILE);
   });
 
   it("leaves out what the API did not send", () => {
-    const view = renderAnswer("2024?", answer({ sql: null, data: null, assumptions: [] }));
+    const view = renderAnswer("2024?", answer({ data: null, assumptions: [] }));
 
     expect(view.querySelector("table")).toBeNull();
     expect(view.querySelector("details")).toBeNull();

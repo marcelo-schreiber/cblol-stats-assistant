@@ -58,6 +58,10 @@ class AskApiIT {
     LLM.close();
   }
 
+  private static String textReply(String text) {
+    return "{\"text\": %s, \"items\": null}".formatted(JSON.valueToTree(text));
+  }
+
   private static String sqlReply(String sql) {
     return "{\"sql\": %s, \"assumptions\": [\"Considerei todos os jogos.\"], \"cannot_answer\": null}"
         .formatted(JSON.valueToTree(sql));
@@ -84,14 +88,17 @@ class AskApiIT {
 
   @Test
   void answersAQuestionWithTheRowsOfTheDatabase() throws Exception {
-    LLM.thenContent(sqlReply("SELECT count(*) AS games FROM games")).thenContent("Houve 1 jogo.");
+    LLM.thenContent(sqlReply("SELECT count(*) AS games FROM games"))
+        .thenContent(textReply("Houve 1 jogo."));
 
     HttpResponse<String> response = ask("10.0.0.1", "Quantos jogos houve?");
 
     assertThat(response.statusCode()).isEqualTo(200);
     JsonNode body = json(response);
     assertThat(body.path("answer").asText()).isEqualTo("Houve 1 jogo.");
-    assertThat(body.path("sql").asText()).isEqualTo("SELECT count(*) AS games FROM games");
+    // The SQL stays on the server.
+    assertThat(body.has("sql")).isFalse();
+    assertThat(body.path("items").isArray()).isTrue();
     assertThat(body.path("data").path("columns").get(0).asText()).isEqualTo("games");
     assertThat(body.path("data").path("rows").get(0).get(0).asInt()).isOne();
     assertThat(body.path("assumptions").get(0).asText()).contains("todos os jogos");
@@ -102,7 +109,7 @@ class AskApiIT {
     int before = LLM.requests().size();
     LLM.thenContent(sqlReply("SELECT getenv('HOME') AS home"))
         .thenContent(sqlReply("SELECT count(*) AS teams FROM teams"))
-        .thenContent("São 2 times.");
+        .thenContent(textReply("São 2 times."));
 
     HttpResponse<String> response = ask("10.0.0.2", "Quantos times?");
 

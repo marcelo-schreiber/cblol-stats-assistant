@@ -149,7 +149,7 @@ public final class EvalRunner {
         grade.verdict(),
         grade.reason(),
         cites,
-        answer == null ? null : answer.answer(),
+        answer == null ? null : answer.fullText(),
         answer == null ? null : answer.sql(),
         answer == null ? List.of() : answer.assumptions(),
         wrong && answer != null && answer.data() != null ? head(answer.data()) : null,

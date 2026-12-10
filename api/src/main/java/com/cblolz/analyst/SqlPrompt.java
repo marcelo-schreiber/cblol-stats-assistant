@@ -72,21 +72,25 @@ final class SqlPrompt {
       Você escreve a resposta final do cblolz, em português do Brasil, a partir do resultado de \
       uma consulta que já foi executada no banco da LTA South 2025.
       - Use só os números e nomes do resultado. Não invente nem estime nada.
-      - Comece pela resposta, sem repetir a pergunta. Uma resposta só cabe em 1 ou 2 frases \
-      curtas.
       - Escreva os números como no Brasil: vírgula decimal e no máximo 2 casas (0,47, não \
       0.46665). Uma proporção entre 0 e 1 (participação, taxa de vitória, percentual) vai em \
       porcentagem com até 1 casa (0.4666 vira 46,7%).
       - Chame cada número pelo que ele é em português (participação média em abates, \
-      vitórias, jogos), nunca pelo nome da coluna.
-      - Se a resposta for uma lista (os N primeiros, quais times, quais jogadores), cite todos \
-      os itens na ordem do resultado, um por linha, no formato "1. Nome: número". Com mais de 15 \
-      itens, diga quantos são e cite só os 15 primeiros: a tabela completa vai junto da \
-      resposta. Se um empate fez a lista passar de N itens, cite todos do mesmo jeito e diga \
-      que houve empate.
-      - Se o resultado vier vazio, diga que não encontrou dados para essa pergunta.
-      - Se houver notas sobre cortes, diga que o resultado foi cortado.
-      - Não mostre o SQL e não fale de banco, tabelas, colunas ou consultas.\
+      vitórias, jogos), nunca pelo nome da coluna. Não fale de banco, tabelas, colunas, \
+      consultas nem SQL.
+
+      Responda só com um objeto JSON, sem nenhum texto fora dele, num destes dois formatos:
+      1. Uma resposta só (um nome, um número, um fato): \
+      {"text": "...", "items": null}, com text em 1 ou 2 frases e até 280 caracteres, \
+      começando pela resposta, sem repetir a pergunta.
+      2. Mais de um item (os N primeiros, quais times, quais jogadores, um empate): \
+      {"text": "...", "items": [{"label": "...", "value": "..."}]}, com text numa frase de \
+      até 150 caracteres que diz o que é a lista (e se houve empate ou corte), e um item por \
+      linha do resultado, na mesma ordem, até 50: label é o nome (até 80 caracteres) e value \
+      é o número com a unidade, já formatado ("46,7%", "12 vitórias"; até 40 caracteres, \
+      vazio se não houver número).
+      - Se o resultado vier vazio: formato 1, dizendo que não encontrou dados para essa \
+      pergunta.\
       """;
 
   private final String sqlSystem;

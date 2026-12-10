@@ -22,7 +22,7 @@ function fakeFetch(...responses: (Response | Error)[]) {
 
 const OK = {
   answer: "Disamis, com 7 first bloods.",
-  sql: "SELECT 1",
+  items: [{ label: "Disamis", value: "7" }],
   assumptions: ["Considerei os playoffs."],
   data: { columns: ["player", "first_bloods"], rows: [["Disamis", 7]] },
   notes: [],
@@ -41,10 +41,10 @@ describe("ask", () => {
     expect(calls[0]!.init?.body).toBe(JSON.stringify({ question: "Quem?" }));
   });
 
-  it("accepts an answer without SQL or data (the data cannot answer)", async () => {
+  it("accepts an answer without data (the data cannot answer)", async () => {
     const body = {
       answer: "Não há dados de 2024.",
-      sql: null,
+      items: [],
       assumptions: [],
       data: null,
       notes: [],
@@ -135,10 +135,21 @@ describe("ask", () => {
 });
 
 describe("parseAskResponse", () => {
+  it("keeps only well-formed items and ignores a SQL field", () => {
+    const parsed = parseAskResponse({
+      answer: "a",
+      sql: "SELECT 1",
+      items: [{ label: "x", value: "1" }, { label: 2 }, "y", null],
+    });
+
+    expect(parsed?.items).toEqual([{ label: "x", value: "1" }]);
+    expect(parsed).not.toHaveProperty("sql");
+  });
+
   it("fills missing lists with empty ones", () => {
     expect(parseAskResponse({ answer: "a" })).toEqual({
       answer: "a",
-      sql: null,
+      items: [],
       assumptions: [],
       data: null,
       notes: [],

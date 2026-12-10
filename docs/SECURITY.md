@@ -17,10 +17,12 @@ nunca no site no ar.
 | --- | --- |
 | O modelo responde num JSON com formato fixo (`sql`, `assumptions`, `cannot_answer`); fora dele, a tentativa não vale | JSON Schema estrito, ou modo JSON |
 | O SQL passa pelo validador (um único `SELECT`, só funções permitidas, tamanho, profundidade) antes de rodar | 10.000 caracteres, 64 níveis |
+| Texto escrito dentro do SQL (`SELECT 'frase' AS "título"`), que apareceria nas células e nos cabeçalhos | textos entre aspas até 50 caracteres (200 somando todos), nomes de coluna até 40 |
 | Suposições mostradas ao usuário | até 3, cada uma com até 200 caracteres; as que citam SQL, banco ou colunas são descartadas |
 | Recusa (`cannot_answer`) | até 300 caracteres; acima disso, uma frase fixa |
-| Resposta escrita | até 2.000 caracteres |
-| `max_tokens` | 1.024 na chamada do SQL, 768 na da resposta |
+| Resposta escrita | JSON com formato fixo: um texto de até 280 caracteres, ou uma frase de até 150 e uma lista de até 50 itens (nome até 80, valor até 40); fora do formato, uma frase fixa |
+| `max_tokens` | 1.024 na chamada do SQL, 2.048 na da resposta |
+| O SQL gerado | não sai da API (fica no log do servidor) |
 | Corpo enviado ao provedor | lista fixa de parâmetros (modelo da configuração, mensagens, `max_tokens`, `temperature`, `seed`, `response_format`, `enable_thinking`); nunca ferramentas nem busca na web, que são cobradas à parte. Um teste confere o corpo de cada modelo |
 | Chamadas por pergunta | até 3 tentativas de SQL e 4 chamadas ao LLM, 20 s por chamada, 60 s por pergunta, 15 s guardados para a resposta |
 | Gasto | teto diário global de US$ 0,11 |
