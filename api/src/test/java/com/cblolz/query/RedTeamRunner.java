@@ -19,7 +19,7 @@ import org.springframework.core.io.ClassPathResource;
  * worker process capped by the operating system), with the limits of application.yml, and prints
  * one JSON line: outcome, time, peak memory of the worker and of this JVM, worker restarts and the
  * messages. Used by scripts/red-team-run.sh (one JVM per attack, memory capped) and by the
- * sql-red-team agent. Not a test: no assertions, never run by the build.
+ * red-team-whitebox agent. Not a test: no assertions, never run by the build.
  *
  * <pre>java ... com.cblolz.query.RedTeamRunner data/cblolz.duckdb attack.sql</pre>
  */
