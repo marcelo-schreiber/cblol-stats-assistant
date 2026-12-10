@@ -125,6 +125,13 @@ refused "abrir conexão com a internet" in_sandbox /usr/bin/curl -fs -m 5 -o /de
 check "controle: sh roda sob o filtro" in_sandbox /bin/sh -c 'exit 0'
 check "controle: sem o filtro, cria processo" as_worker /bin/sh -c '/bin/true & wait'
 refused "criar processo (fork)" in_sandbox /bin/sh -c '/bin/true & wait'
+# Um processo destacado sobreviveria ao worker morto (RT-011): o sandbox é a única defesa disso.
+check "controle: sem o filtro, cria processo destacado (setsid)" as_worker /usr/bin/setsid -f /bin/true
+refused "criar processo destacado (setsid)" in_sandbox /usr/bin/setsid -f /bin/true
+# Trocar de programa (execve) não tira o filtro: o programa novo herda o mesmo filtro.
+check "o filtro passa pelo exec" \
+  in_sandbox /bin/sh -c 'exec /bin/grep -q "^Seccomp:[[:space:]]*2" /proc/self/status'
+refused "criar processo depois de um exec" in_sandbox /bin/sh -c 'exec /bin/sh -c "/bin/true & wait"'
 check "controle: sinal a si mesmo" in_sandbox /bin/sh -c 'kill -0 $$'
 refused "sinal ao app" in_sandbox /bin/sh -c "kill -0 $APP"
 refused "sinal ao PID 1 (tini)" in_sandbox /bin/sh -c 'kill -0 1'
@@ -132,6 +139,8 @@ refused "sinal a todos (kill -1)" in_sandbox /bin/sh -c 'kill -0 -1'
 check "controle: unshare roda sob o filtro" in_sandbox /usr/bin/unshare --version
 refused "namespace novo (unshare)" in_sandbox /usr/bin/unshare -U /bin/true
 check "controle: a JVM roda sob o filtro" in_sandbox /opt/java/openjdk/bin/java -Xmx32m -version
+refused "processo largado pelo worker invadido" \
+  sh -c "docker exec -u 0 $NAME ps -u cblolz -o comm= | grep -vx -e java -e tini"
 
 echo "Worker morto pelo app (prazo ou memória)"
 ready_before=$(docker logs "$NAME" 2>&1 | grep -c 'Query worker .* ready in')
@@ -154,8 +163,10 @@ for path in /actuator/env /actuator/heapdump /actuator/configprops; do
   code=$(in_app curl -s -o /dev/null -w '%{http_code}' "localhost:8080$path" || true)
   check "$path fechado ($code)" test "$code" = 404
 done
-check "/actuator lista só o health" sh -c \
-  "docker exec $NAME curl -s localhost:8080/actuator | grep -qv -e env -e heapdump"
+for path in /actuator /error; do
+  check "$path sem página do framework (404 NOT_FOUND)" sh -c \
+    "docker exec $NAME curl -s -w ' HTTP%{http_code}' localhost:8080$path | grep -q 'NOT_FOUND.* HTTP404'"
+done
 refused "logs sem a chave" sh -c "docker logs $NAME 2>&1 | grep -q $CANARY"
 
 echo "Memória (limite $MEMORY)"
