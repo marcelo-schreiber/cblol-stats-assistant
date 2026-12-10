@@ -56,13 +56,10 @@ jobs:
       - name: Build the image
         run: docker build -t cblolz:ci --build-context release=dist .
 
-      # Users, capabilities, worker isolation, worker replacement, API and memory under 512 MB.
+      # As Render runs it (no capabilities, no-new-privileges): key out of the worker's reach,
+      # worker replacement, API and memory under 512 MB.
       - name: Check the image
         run: scripts/docker-check.sh cblolz:ci
-
-      # As on Render: no capabilities at all, worker sharing the app's user.
-      - name: Check the image as Render runs it
-        run: CHECK_MODE=render scripts/docker-check.sh cblolz:ci
 
   secrets:
     name: Secret scan (gitleaks)

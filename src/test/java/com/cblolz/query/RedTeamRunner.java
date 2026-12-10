@@ -97,7 +97,6 @@ public final class RedTeamRunner {
         report.put("afterwards", e.getClass().getSimpleName() + ": " + e.detailForModel());
       }
       report.put("workerStarts", executor.worker().starts());
-      report.put("workerUser", limits.worker().runAsUser());
     }
     report.put("runnerPeakRssMb", peakRssMb());
     String line = new ObjectMapper().writeValueAsString(report);

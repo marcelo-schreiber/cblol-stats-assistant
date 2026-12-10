@@ -67,12 +67,9 @@ query:
     # DuckDB cannot interrupt the planning of a query; past timeout + this, the worker is killed.
     kill-grace: 2s
     eager-start: true
-    # Separate operating-system user for the worker, so SQL that ran native code there still could
-    # not read the app's environment (the API key). The Docker image sets both; empty or "none" =
-    # the app's own user (Render takes CAP_SETUID away: set QUERY_WORKER_RUN_AS_USER=none there).
-    run-as-user: ${QUERY_WORKER_RUN_AS_USER:}
-    setpriv: ${QUERY_WORKER_SETPRIV:/usr/bin/setpriv}
-    # No worker unless the app is non-dumpable (its /proc closed to its own user). The image sets it.
+    # The worker runs as the app's user (Render cannot switch user, and the image behaves the same
+    # everywhere). No worker unless the app is non-dumpable, its /proc closed to its own user, so
+    # native code in the worker could not read the key. The image sets it.
     require-non-dumpable-app: ${QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP:false}
 
 # The LLM that writes the SQL and the answer (com.cblolz.analyst). Any OpenAI-compatible provider:

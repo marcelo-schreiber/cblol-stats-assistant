@@ -51,9 +51,8 @@ public final class QueryWorker {
   }
 
   /**
-   * Stops this process at once if its parent (the app, or the keeper shell when the worker runs as
-   * another user) goes away, so a worker never outlives it, even in the middle of a query. Besides
-   * the parent-death signal the keeper's setpriv sets.
+   * Stops this process at once if its parent (the app) goes away, so a worker never outlives it,
+   * even in the middle of a query.
    */
   private static void exitWithParent() {
     long parent = parentPid();

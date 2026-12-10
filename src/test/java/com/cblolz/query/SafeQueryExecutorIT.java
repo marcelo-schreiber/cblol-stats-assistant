@@ -21,7 +21,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The executor as the app runs it: queries in a separate worker JVM, capped by the operating
@@ -305,90 +304,8 @@ class SafeQueryExecutorIT {
   }
 
   /**
-   * Stand-in for the image's privileged setpriv: drops what needs privileges (switching user,
-   * raising capabilities), runs the real setpriv with the rest (no_new_privs, parent-death signal,
-   * dropping capabilities) and writes down its pid, which the keeper and the worker keep.
-   */
-  private static final String FAKE_SETPRIV =
-      """
-      #!/bin/sh
-      echo $$ >> "$(dirname "$0")/pids"
-      for a in "$@"; do
-        shift
-        case $a in
-          --reuid=*|--regid=*|--clear-groups|--inh-caps=+*|--ambient-caps=+*) ;;
-          *) set -- "$@" "$a" ;;
-        esac
-      done
-      exec /usr/bin/setpriv "$@"
-      """;
-
-  private static boolean running(long pid) {
-    try {
-      String stat = Files.readString(Path.of("/proc", String.valueOf(pid), "stat"));
-      return stat.charAt(stat.lastIndexOf(')') + 2) != 'Z';
-    } catch (IOException e) {
-      return false;
-    }
-  }
-
-  /**
-   * The image runs the worker as its own user, under a keeper shell that the app can kill. If the
-   * worker still runs as the app's user (here: setpriv could not switch), no SQL runs in it (fail
-   * closed), and killing the keeper takes the worker with it.
-   */
-  @Test
-  void refusesAWorkerThatShouldRunAsAnotherUserButDoesNot(@TempDir Path dir) throws Exception {
-    assumeThat(Path.of("/usr/bin/setpriv")).isExecutable();
-    Path setpriv = dir.resolve("setpriv");
-    Files.writeString(setpriv, FAKE_SETPRIV);
-    assertThat(setpriv.toFile().setExecutable(true)).isTrue();
-    QueryProperties.Worker defaults = QueryTestSupport.worker();
-    QueryProperties limits =
-        QueryTestSupport.limits(
-            new QueryProperties.Worker(
-                defaults.memoryLimit(),
-                defaults.heap(),
-                defaults.startTimeout(),
-                defaults.killGrace(),
-                false,
-                "cblolz-worker",
-                setpriv,
-                false));
-
-    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
-    assertThat(command.get(0)).isEqualTo(setpriv.toString());
-    assertThat(command)
-        .contains(
-            "--ambient-caps=+kill,+setuid,+setgid",
-            "--reuid=cblolz-worker",
-            "--regid=cblolz-worker",
-            "--inh-caps=-all",
-            "--ambient-caps=-all",
-            "--no-new-privs",
-            "--pdeathsig=KILL");
-    assertThat(command.subList(command.lastIndexOf("--") + 1, command.size()))
-        .startsWith("/bin/sh", "-c")
-        .contains(QueryWorker.class.getName());
-
-    SafeQueryExecutor executor = executor(limits);
-    assertThatThrownBy(() -> executor.run("SELECT 1"))
-        .isInstanceOfSatisfying(
-            QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE));
-
-    // The keeper (first pid) and the worker (second) both ran, and both are gone.
-    List<Long> pids = Files.readAllLines(dir.resolve("pids")).stream().map(Long::valueOf).toList();
-    assertThat(pids).hasSize(2);
-    long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-    while (pids.stream().anyMatch(SafeQueryExecutorIT::running) && System.nanoTime() < deadline) {
-      Thread.sleep(50);
-    }
-    assertThat(pids).noneMatch(SafeQueryExecutorIT::running);
-  }
-
-  /**
    * The image requires the app to be non-dumpable (its /proc closed to its own user), which
-   * protects the key when the worker shares the app's user (Render). A dumpable app, like this test
+   * protects the key from the worker, which runs as the app's user. A dumpable app, like this test
    * JVM, starts no worker at all.
    */
   @Test
@@ -404,8 +321,6 @@ class SafeQueryExecutorIT {
                     defaults.startTimeout(),
                     defaults.killGrace(),
                     false,
-                    "none",
-                    null,
                     true)));
 
     assertThatThrownBy(() -> executor.run("SELECT 1"))

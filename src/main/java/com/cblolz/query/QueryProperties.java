@@ -80,17 +80,10 @@ public record QueryProperties(
    * @param killGrace extra time after {@code timeout} before the app kills the worker: DuckDB
    *     cannot interrupt the planning of a query, only its execution
    * @param eagerStart start the worker when the app starts, so the first question does not wait
-   * @param runAsUser operating-system user (and group of the same name) the worker runs as, so it
-   *     cannot read the app's environment ({@code /proc/<app>/environ}, where the API key is),
-   *     memory or files; blank or {@code none} = the app's own user (local runs, tests, and hosts
-   *     that take CAP_SETUID away, such as Render). The Docker image sets it
-   * @param setpriv the {@code setpriv} that switches to {@code runAsUser}: in the image, a copy
-   *     with CAP_SETUID, CAP_SETGID and CAP_KILL that only the app's group may run
    * @param requireNonDumpableApp start no worker unless the app's process is non-dumpable: then no
-   *     other process of its user (a worker running native code) can open its {@code /proc} entries
-   *     (environment, memory). The image makes the app non-dumpable by making the java binary
-   *     execute-only, and sets this; it is what protects the key when the worker shares the app's
-   *     user
+   *     other process of its user (the worker runs as the app's user, and could run native code
+   *     after a DuckDB bug) can open its {@code /proc} entries (environment, memory). The image
+   *     makes the app non-dumpable by making the java binary execute-only, and sets this
    */
   public record Worker(
       DataSize memoryLimit,
@@ -98,41 +91,20 @@ public record QueryProperties(
       Duration startTimeout,
       Duration killGrace,
       boolean eagerStart,
-      String runAsUser,
-      Path setpriv,
       boolean requireNonDumpableApp) {
 
-    private static final String USER_NAME = "[a-z_][a-z0-9_-]{0,31}";
-
-    /** run-as-user value for the app's own user, where an empty variable cannot be set. */
-    static final String NO_USER = "none";
-
-    /** A worker that runs as the app's own user. */
+    /** A worker for a dumpable app (local runs and tests). */
     public Worker(
         DataSize memoryLimit,
         DataSize heap,
         Duration startTimeout,
         Duration killGrace,
         boolean eagerStart) {
-      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, null, null, false);
+      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, false);
     }
 
     @ConstructorBinding
     public Worker {
-      runAsUser =
-          runAsUser == null || runAsUser.isBlank() || runAsUser.strip().equals(NO_USER)
-              ? null
-              : runAsUser.strip();
-      if (runAsUser != null) {
-        if (!runAsUser.matches(USER_NAME)) {
-          throw new IllegalArgumentException(
-              "query.worker.run-as-user is not a user name: " + runAsUser);
-        }
-        if (setpriv == null || !setpriv.isAbsolute()) {
-          throw new IllegalArgumentException(
-              "query.worker.setpriv must be an absolute path when run-as-user is set: " + setpriv);
-        }
-      }
       Objects.requireNonNull(memoryLimit, "query.worker.memory-limit");
       Objects.requireNonNull(heap, "query.worker.heap");
       Objects.requireNonNull(startTimeout, "query.worker.start-timeout");
@@ -148,11 +120,6 @@ public record QueryProperties(
       if (startTimeout.isNegative() || startTimeout.isZero() || killGrace.isNegative()) {
         throw new IllegalArgumentException("query.worker durations must be positive");
       }
-    }
-
-    /** Whether the worker runs as its own user. */
-    boolean switchesUser() {
-      return runAsUser != null;
     }
   }
 }

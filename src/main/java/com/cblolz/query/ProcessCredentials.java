@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Who a process is, from {@code /proc/<pid>/status} (Linux): the worker reports its own on the
- * ready line, and the app refuses a worker that should run as another user but does not.
+ * ready line (logged), and the app checks it is non-dumpable before starting a worker.
  *
  * @param uid the user id, or -1 if unknown or if the real, effective, saved and file-system ids
  *     differ (such a process could switch back to another of them)
@@ -76,14 +76,5 @@ record ProcessCredentials(long uid, boolean privileged, boolean noNewPrivs) {
     } catch (IOException | RuntimeException e) {
       return false;
     }
-  }
-
-  /**
-   * Whether a process with these credentials is cut off from {@code app}: a known user other than
-   * the app's, no capability and no way to gain one. Such a process cannot read the app's {@code
-   * /proc} entries (environment, memory) nor signal it.
-   */
-  boolean isolatedFrom(ProcessCredentials app) {
-    return uid >= 0 && app.uid >= 0 && uid != app.uid && !privileged && noNewPrivs;
   }
 }

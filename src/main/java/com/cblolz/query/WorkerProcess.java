@@ -37,11 +37,12 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The app's side of the worker process ({@link QueryWorker}): starts it with an operating-system
- * memory cap (RLIMIT_DATA, through {@code ulimit} in {@code /bin/sh}), an empty environment and, if
- * {@code query.worker.run-as-user} is set, as another user; sends requests, matches responses, and
- * kills it when a query passes {@code timeout + kill-grace} (DuckDB cannot interrupt the planning
- * of a query) or runs out of memory (near the cap the worker may not survive the next query). When
- * the worker dies, every query it was running fails and a new worker starts.
+ * memory cap (RLIMIT_DATA, through {@code ulimit} in {@code /bin/sh}) and an empty environment, as
+ * the app's own user (hosts such as Render take away the capabilities to switch user, and the image
+ * behaves the same everywhere: the app is non-dumpable instead); sends requests, matches responses,
+ * and kills it when a query passes {@code timeout + kill-grace} (DuckDB cannot interrupt the
+ * planning of a query) or runs out of memory (near the cap the worker may not survive the next
+ * query). When the worker dies, every query it was running fails and a new worker starts.
  */
 final class WorkerProcess implements AutoCloseable {
 
@@ -133,8 +134,8 @@ final class WorkerProcess implements AutoCloseable {
     } else {
       java.addAll(List.of("-cp", classpath, QueryWorker.class.getName()));
     }
-    List<String> limited = new ArrayList<>();
-    limited.addAll(
+    List<String> command = new ArrayList<>();
+    command.addAll(
         List.of(
             "/bin/sh",
             "-c",
@@ -142,39 +143,7 @@ final class WorkerProcess implements AutoCloseable {
             "cblolz-query-worker",
             String.valueOf(properties.worker().memoryLimit().toKilobytes()),
             String.valueOf(NATIVE_STACK_KB)));
-    limited.addAll(java);
-    QueryProperties.Worker worker = properties.worker();
-    if (!worker.switchesUser()) {
-      return limited;
-    }
-    // The app cannot signal a process of another user. So a shell of its own (the keeper) stays as
-    // the worker's parent, and killing it kills the worker: the kernel sends the parent-death
-    // signal on the keeper's behalf, which takes CAP_KILL across users. The keeper gets CAP_KILL,
-    // CAP_SETUID and CAP_SETGID (ambient) from setpriv; the worker drops them all with its user and
-    // can gain nothing back (no_new_privs). The keeper hands its stdin to the worker (a background
-    // job would otherwise read /dev/null) and waits for it.
-    String setpriv = worker.setpriv().toString();
-    List<String> command = new ArrayList<>();
-    command.addAll(
-        List.of(
-            setpriv,
-            "--inh-caps=+kill,+setuid,+setgid",
-            "--ambient-caps=+kill,+setuid,+setgid",
-            "--",
-            "/bin/sh",
-            "-c",
-            "exec 3<&0 && { \"$@\" 0<&3 3<&- & } && exec 3<&- && wait $!",
-            "cblolz-query-worker-keeper",
-            setpriv,
-            "--reuid=" + worker.runAsUser(),
-            "--regid=" + worker.runAsUser(),
-            "--clear-groups",
-            "--inh-caps=-all",
-            "--ambient-caps=-all",
-            "--no-new-privs",
-            "--pdeathsig=KILL",
-            "--"));
-    command.addAll(limited);
+    command.addAll(java);
     return command;
   }
 
@@ -338,15 +307,6 @@ final class WorkerProcess implements AutoCloseable {
       }
       ProcessCredentials credentials =
           ready.credentials() == null ? ProcessCredentials.UNKNOWN : ready.credentials();
-      if (properties.worker().switchesUser()
-          && !credentials.isolatedFrom(ProcessCredentials.self())) {
-        // Fail closed: a worker that could read the app's environment must not run any SQL.
-        throw new IllegalStateException(
-            "it should run as "
-                + properties.worker().runAsUser()
-                + " without privileges but runs as "
-                + credentials);
-      }
       worker.schema = ready.schema();
       worker.started = true;
       starts.incrementAndGet();

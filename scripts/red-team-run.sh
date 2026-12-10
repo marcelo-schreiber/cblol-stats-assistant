@@ -9,8 +9,8 @@
 # Variáveis: RED_TEAM_MEMORY (padrão 1G), RED_TEAM_TIMEOUT em segundos (padrão 60).
 #
 # Com RED_TEAM_IMAGE=<imagem> (ex.: cblolz:dev, de docker build), cada ataque roda dentro da imagem,
-# como em produção: o runner como usuário do app, o worker como cblolz-worker, o banco da imagem e
-# o container inteiro limitado a RED_TEAM_MEMORY (padrão 512m, como o Render). O RedTeamRunner vem
+# como em produção: sem capabilities, o worker com o usuário do app, o banco da imagem e o
+# container inteiro limitado a RED_TEAM_MEMORY (padrão 512m, como o Render). O RedTeamRunner vem
 # de target/test-classes; o resto do código, da própria imagem (gere-a do mesmo commit).
 set -euo pipefail
 
@@ -51,7 +51,9 @@ for file in "$work"/*.sql; do
   set +e
   if [[ -n $IMAGE ]]; then
     # --init: tini como PID 1, como no ENTRYPOINT da imagem (recolhe o worker órfão).
+    # Tão restrito quanto o Render (sem capabilities, no-new-privileges), como scripts/docker-check.sh.
     timeout "$LIMIT" docker run --rm --init -m "$CAP" --memory-swap "$CAP" --network none \
+      --cap-drop ALL --security-opt no-new-privileges \
       -v "$PWD/target/test-classes:/red-team/classes:ro" -v "$file:/red-team/attack.sql:ro" \
       ${RED_TEAM_DOCKER_ARGS:-} --entrypoint java "$IMAGE" -Xmx128m -XX:+UseSerialGC \
       --enable-native-access=ALL-UNNAMED -cp /red-team/classes:/app/cblolz.jar \

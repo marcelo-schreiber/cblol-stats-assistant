@@ -4,10 +4,13 @@
 #
 #   docker build -t cblolz .                                  # downloads the raw data from the Release
 #   docker build -t cblolz --build-context release=dist .     # uses dist/ (scripts/package-data.sh)
-#   docker run --rm -p 8080:8080 -m 512m -e EMPIRIOLABS_API_KEY cblolz
+#   docker run --rm -p 8080:8080 -m 512m --cap-drop ALL --security-opt no-new-privileges \
+#     -e EMPIRIOLABS_API_KEY cblolz
 #
-# Two users: the app runs as cblolz, the worker that runs the generated SQL as cblolz-worker, so
-# code running in the worker cannot read the app's environment (the API key), memory or files.
+# One behaviour everywhere, the one Render allows: no capabilities at all, so the worker that runs
+# the generated SQL shares the app's user (cblolz). What keeps the API key from code running in the
+# worker needs no privilege: the app is non-dumpable and no process has the key in its
+# environment (see the last stage). scripts/docker-check.sh runs it as above.
 
 ARG JDK_IMAGE=eclipse-temurin:21-jdk-noble@sha256:43151467884a80872f6b3683c08969a8d07188ce3d0c357da52bb7e931c350c1
 ARG JRE_IMAGE=eclipse-temurin:21-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443
@@ -65,49 +68,32 @@ RUN echo "${DATA_SHA256}  ${DATA_FILE}" | sha256sum -c - \
 
 # --- The image ------------------------------------------------------------------------------------
 FROM ${JRE_IMAGE}
-# - tini as PID 1: reaps the worker after its keeper shell is killed (it is orphaned then).
-# - A copy of setpriv that can switch user (CAP_SETUID, CAP_SETGID) and lets the worker's keeper
-#   shell kill it across users (CAP_KILL), and that only the app's group may run: the worker,
-#   outside that group, with no capability and with no_new_privs, can neither run it nor gain
-#   anything from it.
+# - tini as PID 1: reaps processes and passes signals on to the app.
 # - No setuid or setgid program left in the image.
 # - java and tini execute-only (0711): Linux makes a process that runs a program it may not read
-#   non-dumpable, so no other process of its user (a worker running native code, when it shares
-#   the app's user) can open its /proc entries: environment and memory. The app checks it before
-#   starting a worker. (The container runtime may start PID 1 while still holding capabilities,
-#   which defeats this for tini: hence the entrypoint, which keeps the keys out of every
-#   environment.)
+#   non-dumpable, so no other process of its user (the worker, running native code after a DuckDB
+#   bug) can open its /proc entries: environment and memory. The app checks it before starting a
+#   worker. (The container runtime may start PID 1 while still holding capabilities, which defeats
+#   this for tini: hence the entrypoint, which keeps the keys out of every environment.)
 RUN set -eux \
  && apt-get update \
- && apt-get install -y --no-install-recommends tini libcap2-bin \
+ && apt-get install -y --no-install-recommends tini \
+ && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 cblolz \
  && useradd --system --uid 10001 --gid cblolz --home-dir /nonexistent --no-create-home \
       --shell /usr/sbin/nologin cblolz \
- && groupadd --system --gid 10002 cblolz-worker \
- && useradd --system --uid 10002 --gid cblolz-worker --home-dir /nonexistent --no-create-home \
-      --shell /usr/sbin/nologin cblolz-worker \
- && install -d -o root -g cblolz -m 0750 /usr/local/lib/cblolz \
- && install -o root -g cblolz -m 0750 /usr/bin/setpriv /usr/local/lib/cblolz/setpriv \
- && setcap cap_setuid,cap_setgid,cap_kill=ep /usr/local/lib/cblolz/setpriv \
- && getcap /usr/local/lib/cblolz/setpriv | grep -q 'cap_kill,cap_setgid,cap_setuid=ep' \
- && apt-get purge -y --auto-remove libcap2-bin \
- && rm -rf /var/lib/apt/lists/* \
  && chmod 0711 /opt/java/openjdk/bin/java /usr/bin/tini \
  && find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
  && test -z "$(find / -xdev -type f -perm /6000)"
 
 WORKDIR /app
-# Owned by root and read-only for both users: neither can change the code or the data.
+# Owned by root and read-only: neither the app nor the worker can change the code or the data.
 COPY --from=build --chown=root:root --chmod=a=rX /out/ /app/
 COPY --from=data --chown=root:root --chmod=a=r /work/data/cblolz.duckdb /app/data/cblolz.duckdb
 COPY --chown=root:root --chmod=0755 src/main/docker/entrypoint.sh /usr/local/bin/cblolz-entrypoint
 
-# On hosts that take CAP_SETUID away (Render), set QUERY_WORKER_RUN_AS_USER=none: the worker then
-# shares the app's user, and the key is protected by the app being non-dumpable.
 ENV QUERY_DATABASE=/app/data/cblolz.duckdb \
-    QUERY_WORKER_RUN_AS_USER=cblolz-worker \
-    QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true \
-    QUERY_WORKER_SETPRIV=/usr/local/lib/cblolz/setpriv
+    QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true
 
 USER cblolz:cblolz
 EXPOSE 8080

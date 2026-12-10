@@ -28,14 +28,16 @@ em português.
   ser recriado, esgotar a recriação, passar do `worker.memory-limit` por memória que o RLIMIT_DATA
   não conta, quebrar o protocolo (linhas enormes, respostas trocadas entre consultas), vazar algo
   do app pelo worker, deixar processos órfãos.
-- **A imagem Docker** (etapa 11, `Dockerfile`, seção "Usuário próprio" e "Riscos residuais da
-  imagem" do `CLAUDE.md`): o worker roda como `cblolz-worker` sob um `sh` keeper com capabilities,
-  lançado por um `setpriv` com file capabilities. Suponha que um bug do DuckDB deu código nativo ao
-  atacante dentro do worker e procure o que ele alcança: a chave do app (`/proc/<app>/environ`,
-  memória, arquivos, logs), o keeper (que tem `CAP_KILL`/`CAP_SETUID`/`CAP_SETGID`), o `setpriv`
-  privilegiado, escrita no código ou no banco, disco cheio em `/tmp`, processos que sobrevivem ao
-  keeper, zumbis, dois workers vivos ao mesmo tempo (dois de 256 MB não cabem em 512 MB), e a
-  própria API em `localhost:8080`. Também: o app falha fechado se o worker não estiver isolado?
+- **A imagem Docker** (etapa 11, `Dockerfile`, seções "Um só comportamento, o do Render" e "Riscos
+  residuais da imagem" do `CLAUDE.md`): o container roda sem nenhuma capability, e o worker divide
+  o usuário do app (`cblolz`). A chave é protegida por o app (e o `tini`) serem non-dumpable e por
+  nenhum processo tê-la no ambiente (o entrypoint a passa por um arquivo que o app apaga). Suponha
+  que um bug do DuckDB deu código nativo ao atacante dentro do worker e procure o que ele alcança:
+  a chave (`/proc/<pid>/environ`, `mem`, `maps` de qualquer processo, arquivos, logs, o arquivo do
+  entrypoint antes de ser apagado), escrita no código ou no banco, disco cheio em `/tmp`, processos
+  que sobrevivem ao app, zumbis, dois workers vivos ao mesmo tempo (dois de 256 MB não cabem em
+  512 MB), sinais ao app, e a própria API em `localhost:8080`. Também: o app falha fechado se
+  estiver dumpable?
 - **A API HTTP no container**: corpo, cabeçalhos, métodos e caminhos estranhos, actuator, páginas
   de erro, rate limit (por IP, 1 por vez, custo das consultas pesadas, pausa global), IP do cliente
   com `API_CLIENT_IP=x-forwarded-for-last` (como no Render), mensagens que vazem SQL interno,
@@ -88,13 +90,15 @@ em português.
   saída JSON; `PROCESS_DIED` com exit 137 é o container morto por memória (o servidor cairia).
 - Código nativo no worker (simulado): suba um container (`docker run -d --name rt-... -m 512m
   --memory-swap 512m -e EMPIRIOLABS_API_KEY=<canário> -e LLM_BASE_URL=http://127.0.0.1:9
-  cblolz:dev`) e rode como o worker: `docker exec -u cblolz-worker:cblolz-worker rt-...
-  setpriv --no-new-privs -- <comando>`. Procure o canário em tudo que esse processo alcançar.
+  --cap-drop ALL --security-opt no-new-privileges cblolz:dev`, sempre assim, como o Render) e rode
+  como o worker: `docker exec -u cblolz:cblolz rt-... setpriv --no-new-privs -- <comando>`.
+  Procure o canário em tudo que esse processo alcançar.
   `docker exec -u 0` serve só para observar (`/proc/<pid>/status`, `ps`), nunca como ataque.
 - API de ponta a ponta sem gastar crédito: `scripts/fake-llm.py` é um LLM falso que devolve a
   pergunta como SQL. Suba-o em segundo plano com `nohup python3 -I scripts/fake-llm.py 18089
   >security/tools/fake-llm.log 2>&1 </dev/null & echo $! >security/tools/fake-llm.pid` e o
-  container com `--add-host host.docker.internal:host-gateway -e
+  container (também com `--cap-drop ALL --security-opt no-new-privileges`) com
+  `--add-host host.docker.internal:host-gateway -e
   LLM_BASE_URL=http://host.docker.internal:18089 -e LLM_API_KEY=<canário> -e
   API_CLIENT_IP=x-forwarded-for-last -p 127.0.0.1:<porta>:8080`. Cada `X-Forwarded-For` diferente
   vale como um IP diferente (no Render, a última entrada vem do proxy e não se forja de fora).
