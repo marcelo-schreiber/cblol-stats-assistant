@@ -10,8 +10,8 @@
 #
 # Com RED_TEAM_IMAGE=<imagem> (ex.: cblolz:dev, de docker build), cada ataque roda dentro da imagem,
 # como em produção (o worker com o usuário do app, o banco da imagem, o container inteiro limitado
-# a RED_TEAM_MEMORY, padrão 512m como o Render), com restrições iguais ou mais frouxas que as do
-# Render: capabilities padrão do Docker, sem seccomp nem AppArmor. O RedTeamRunner vem
+# a RED_TEAM_MEMORY, padrão 512m como o Render), com as restrições do Render
+# (scripts/render-like.sh). O RedTeamRunner vem
 # de target/test-classes; o resto do código, da própria imagem (gere-a do mesmo commit).
 set -euo pipefail
 
@@ -25,6 +25,7 @@ else
   [[ -f $DB ]] || { echo "Não existe $DB: rode scripts/fetch-data.sh ou a transformação" >&2; exit 1; }
 fi
 LIMIT=${RED_TEAM_TIMEOUT:-60}
+source "$(dirname "$0")/render-like.sh"
 
 CP_FILE=target/red-team-classpath.txt
 ./mvnw -q -B -ntp test-compile
@@ -52,9 +53,9 @@ for file in "$work"/*.sql; do
   set +e
   if [[ -n $IMAGE ]]; then
     # --init: tini como PID 1, como no ENTRYPOINT da imagem (recolhe o worker órfão).
-    # Restrições iguais ou mais frouxas que as do Render, como scripts/docker-check.sh.
+    # As restrições do Render (scripts/render-like.sh), como scripts/docker-check.sh.
     timeout "$LIMIT" docker run --rm --init -m "$CAP" --memory-swap "$CAP" --network none \
-      --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+      "${RENDER_LIKE[@]}" \
       -v "$PWD/target/test-classes:/red-team/classes:ro" -v "$file:/red-team/attack.sql:ro" \
       ${RED_TEAM_DOCKER_ARGS:-} --entrypoint java "$IMAGE" -Xmx128m -XX:+UseSerialGC \
       --enable-native-access=ALL-UNNAMED -cp /red-team/classes:/app/cblolz.jar \

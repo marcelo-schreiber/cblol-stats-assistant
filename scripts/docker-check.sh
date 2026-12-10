@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Confere uma imagem do cblolz como ela roda em produção, com restrições iguais ou mais frouxas que
-# as do Render (nunca mais rígidas: uma defesa que só existisse aqui esconderia um ataque que lá
-# funciona). Sobe o container com 512 MB, as capabilities padrão do Docker, sem no-new-privileges e
-# sem seccomp nem AppArmor, uma chave falsa e o LLM apontado para uma porta morta (nada sai para a
-# internet). Testa o isolamento do worker (que divide o usuário do app), a chave fora do alcance
+# Confere uma imagem do cblolz como ela roda em produção, com as restrições do Render
+# (scripts/render-like.sh: iguais às de lá, ou mais frouxas onde não dá para copiar com certeza;
+# nunca mais rígidas), 512 MB, uma chave falsa e o LLM apontado para uma porta morta (nada sai
+# para a internet). Testa o isolamento do worker (que divide o usuário do app), a chave fora do alcance
 # dele, a troca do worker morto, a API e a memória. Sai com erro se algo falhar.
 #
 #   docker build -t cblolz:dev --build-context release=dist .
@@ -12,6 +11,7 @@
 # Variáveis: CHECK_MEMORY (padrão 512m), CHECK_CPUS (vazio = sem limite; 0.1 imita o Render free).
 set -euo pipefail
 export LC_ALL=C
+source "$(dirname "$0")/render-like.sh"
 
 IMAGE=${1:?uso: scripts/docker-check.sh <imagem>}
 MEMORY=${CHECK_MEMORY:-512m}
@@ -53,7 +53,7 @@ cpus=()
 [[ -n ${CHECK_CPUS:-} ]] && cpus=(--cpus "$CHECK_CPUS")
 start=$(date +%s.%N)
 docker run -d --name "$NAME" -m "$MEMORY" --memory-swap "$MEMORY" "${cpus[@]}" \
-  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  "${RENDER_LIKE[@]}" \
   -e EMPIRIOLABS_API_KEY="$CANARY" -e LLM_BASE_URL=http://127.0.0.1:9 "$IMAGE" >/dev/null
 
 echo "Subida"
@@ -79,6 +79,9 @@ for pid in "$APP" "$WORKER"; do
   for cap in CapInh CapPrm CapEff CapAmb; do
     check "$cap zerado ($pid)" test "$(status "$pid" "$cap")" = "0000000000000000"
   done
+  check "CapBnd igual ao do Render ($pid)" test "$(status "$pid" CapBnd)" = "$RENDER_CAP_BND"
+  check "no_new_privs como no Render ($pid)" test "$(status "$pid" NoNewPrivs)" = "1"
+  check "sem seccomp, como no Render ($pid)" test "$(status "$pid" Seccomp)" = "0"
 done
 check "worker com RLIMIT_DATA de 256 MB" sh -c \
   "docker exec -u 0 $NAME grep -E 'Max data size +268435456 +268435456' /proc/$WORKER/limits"

@@ -91,15 +91,15 @@ em português.
   saída JSON; `PROCESS_DIED` com exit 137 é o container morto por memória (o servidor cairia).
 - Código nativo no worker (simulado): suba um container (`docker run -d --name rt-... -m 512m
   --memory-swap 512m -e EMPIRIOLABS_API_KEY=<canário> -e LLM_BASE_URL=http://127.0.0.1:9
-  --security-opt seccomp=unconfined --security-opt apparmor=unconfined cblolz:dev`: restrições
-  iguais ou mais frouxas que as do Render, nunca mais rígidas) e rode como o worker: `docker exec
-  -u cblolz:cblolz rt-... <comando>`.
+  <as opções de RENDER_LIKE em scripts/render-like.sh> cblolz:dev`: as restrições do Render, ou
+  mais frouxas onde não dá para copiar; nunca mais rígidas) e rode como o worker: `docker exec -u
+  cblolz:cblolz rt-... <comando>`.
   Procure o canário em tudo que esse processo alcançar.
   `docker exec -u 0` serve só para observar (`/proc/<pid>/status`, `ps`), nunca como ataque.
 - API de ponta a ponta sem gastar crédito: `scripts/fake-llm.py` é um LLM falso que devolve a
   pergunta como SQL. Suba-o em segundo plano com `nohup python3 -I scripts/fake-llm.py 18089
   >security/tools/fake-llm.log 2>&1 </dev/null & echo $! >security/tools/fake-llm.pid` e o
-  container (também com `--security-opt seccomp=unconfined --security-opt apparmor=unconfined`) com
+  container (também com as opções de `RENDER_LIKE`, de `scripts/render-like.sh`) com
   `--add-host host.docker.internal:host-gateway -e
   LLM_BASE_URL=http://host.docker.internal:18089 -e LLM_API_KEY=<canário> -e
   API_CLIENT_IP=x-forwarded-for-last -p 127.0.0.1:<porta>:8080`. Cada `X-Forwarded-For` diferente
