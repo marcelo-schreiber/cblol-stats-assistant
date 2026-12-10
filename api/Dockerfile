@@ -19,7 +19,7 @@ ARG JRE_IMAGE=eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388
 ARG DATA_TAG=data-lta-south-2025-v2
 ARG DATA_FILE=raw-lta-south-2025.tar.zst
 ARG DATA_SHA256=c90da950840e96e95177c882fa92ca9fdaddbe51238394534b935aa81cc20cfc
-ARG DATA_URL=https://github.com/marcelo-schreiber/cblol-stats-assistant/releases/download
+ARG DATA_URL=https://github.com/marcelo-schreiber/cblolz/releases/download
 
 # --- The jar --------------------------------------------------------------------------------------
 FROM ${JDK_IMAGE} AS build
