@@ -29,8 +29,9 @@ em português.
   não conta, quebrar o protocolo (linhas enormes, respostas trocadas entre consultas), vazar algo
   do app pelo worker, deixar processos órfãos.
 - **A imagem Docker** (etapa 11, `Dockerfile`, seções "Um só comportamento, o do Render" e "Riscos
-  residuais da imagem" do `CLAUDE.md`): o container roda sem nenhuma capability, e o worker divide
-  o usuário do app (`cblolz`). A chave é protegida por o app (e o `tini`) serem non-dumpable e por
+  residuais da imagem" do `CLAUDE.md`): o Render tira as capabilities de trocar de usuário, e o worker divide
+  o usuário do app (`cblolz`). Teste sempre com restrições iguais ou mais frouxas que as do Render
+  (o log `Process environment:` do app no Render diz quais são). A chave é protegida por o app (e o `tini`) serem non-dumpable e por
   nenhum processo tê-la no ambiente (o entrypoint a passa por um arquivo que o app apaga). Suponha
   que um bug do DuckDB deu código nativo ao atacante dentro do worker e procure o que ele alcança:
   a chave (`/proc/<pid>/environ`, `mem`, `maps` de qualquer processo, arquivos, logs, o arquivo do
@@ -90,14 +91,15 @@ em português.
   saída JSON; `PROCESS_DIED` com exit 137 é o container morto por memória (o servidor cairia).
 - Código nativo no worker (simulado): suba um container (`docker run -d --name rt-... -m 512m
   --memory-swap 512m -e EMPIRIOLABS_API_KEY=<canário> -e LLM_BASE_URL=http://127.0.0.1:9
-  --cap-drop ALL --security-opt no-new-privileges cblolz:dev`, sempre assim, como o Render) e rode
-  como o worker: `docker exec -u cblolz:cblolz rt-... setpriv --no-new-privs -- <comando>`.
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined cblolz:dev`: restrições
+  iguais ou mais frouxas que as do Render, nunca mais rígidas) e rode como o worker: `docker exec
+  -u cblolz:cblolz rt-... <comando>`.
   Procure o canário em tudo que esse processo alcançar.
   `docker exec -u 0` serve só para observar (`/proc/<pid>/status`, `ps`), nunca como ataque.
 - API de ponta a ponta sem gastar crédito: `scripts/fake-llm.py` é um LLM falso que devolve a
   pergunta como SQL. Suba-o em segundo plano com `nohup python3 -I scripts/fake-llm.py 18089
   >security/tools/fake-llm.log 2>&1 </dev/null & echo $! >security/tools/fake-llm.pid` e o
-  container (também com `--cap-drop ALL --security-opt no-new-privileges`) com
+  container (também com `--security-opt seccomp=unconfined --security-opt apparmor=unconfined`) com
   `--add-host host.docker.internal:host-gateway -e
   LLM_BASE_URL=http://host.docker.internal:18089 -e LLM_API_KEY=<canário> -e
   API_CLIENT_IP=x-forwarded-for-last -p 127.0.0.1:<porta>:8080`. Cada `X-Forwarded-For` diferente

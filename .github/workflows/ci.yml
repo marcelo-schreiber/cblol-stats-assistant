@@ -56,8 +56,8 @@ jobs:
       - name: Build the image
         run: docker build -t cblolz:ci --build-context release=dist .
 
-      # As Render runs it (no capabilities, no-new-privileges): key out of the worker's reach,
-      # worker replacement, API and memory under 512 MB.
+      # With restrictions equal to or looser than Render's: key out of the worker's reach, worker
+      # replacement, API and memory under 512 MB.
       - name: Check the image
         run: scripts/docker-check.sh cblolz:ci
 

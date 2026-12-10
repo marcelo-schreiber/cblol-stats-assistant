@@ -4,13 +4,13 @@
 #
 #   docker build -t cblolz .                                  # downloads the raw data from the Release
 #   docker build -t cblolz --build-context release=dist .     # uses dist/ (scripts/package-data.sh)
-#   docker run --rm -p 8080:8080 -m 512m --cap-drop ALL --security-opt no-new-privileges \
-#     -e EMPIRIOLABS_API_KEY cblolz
+#   docker run --rm -p 8080:8080 -m 512m -e EMPIRIOLABS_API_KEY cblolz
 #
-# One behaviour everywhere, the one Render allows: no capabilities at all, so the worker that runs
+# One behaviour everywhere, the one Render allows: it takes CAP_SETUID away, so the worker that runs
 # the generated SQL shares the app's user (cblolz). What keeps the API key from code running in the
 # worker needs no privilege: the app is non-dumpable and no process has the key in its
-# environment (see the last stage). scripts/docker-check.sh runs it as above.
+# environment (see the last stage). scripts/docker-check.sh tests it with restrictions equal to or
+# looser than Render's, never stricter.
 
 ARG JDK_IMAGE=eclipse-temurin:21-jdk-noble@sha256:43151467884a80872f6b3683c08969a8d07188ce3d0c357da52bb7e931c350c1
 ARG JRE_IMAGE=eclipse-temurin:21-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443

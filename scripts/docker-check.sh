@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Confere uma imagem do cblolz como ela roda em produção: sobe o container com 512 MB, sem nenhuma
-# capability e com no-new-privileges (tão restrito quanto o Render, ou mais), uma chave falsa e o
-# LLM apontado para uma porta morta (nada sai para a internet). Testa o isolamento do worker (que
-# divide o usuário do app), a chave fora do alcance dele, a troca do worker morto, a API e a
-# memória. Sai com erro se algo falhar.
+# Confere uma imagem do cblolz como ela roda em produção, com restrições iguais ou mais frouxas que
+# as do Render (nunca mais rígidas: uma defesa que só existisse aqui esconderia um ataque que lá
+# funciona). Sobe o container com 512 MB, as capabilities padrão do Docker, sem no-new-privileges e
+# sem seccomp nem AppArmor, uma chave falsa e o LLM apontado para uma porta morta (nada sai para a
+# internet). Testa o isolamento do worker (que divide o usuário do app), a chave fora do alcance
+# dele, a troca do worker morto, a API e a memória. Sai com erro se algo falhar.
 #
 #   docker build -t cblolz:dev --build-context release=dist .
 #   scripts/docker-check.sh cblolz:dev
@@ -23,11 +24,11 @@ fail() { echo "  FALHA $*"; failures=$((failures + 1)); }
 check() { local label=$1; shift; if "$@" >/dev/null 2>&1; then ok "$label"; else fail "$label"; fi; }
 refused() { local label=$1; shift; if "$@" >/dev/null 2>&1; then fail "$label"; else ok "$label"; fi; }
 in_app() { docker exec -u cblolz "$NAME" "$@"; }
-# Sem capabilities, o root do docker exec só serve para observar (/proc/<pid>/status, ps).
+# O root do docker exec só serve para observar (/proc/<pid>/status, ps), nunca como ataque.
 as_root() { docker exec -u 0 "$NAME" "$@"; }
-# Um processo com as credenciais do worker (o usuário do app, sem capabilities, no_new_privs):
-# imita código nativo rodando dentro dele depois de uma falha no DuckDB.
-as_worker() { docker exec -u cblolz:cblolz "$NAME" setpriv --no-new-privs -- "$@"; }
+# Um processo com as credenciais do worker (o usuário do app, sem capabilities): imita código
+# nativo rodando dentro dele depois de uma falha no DuckDB.
+as_worker() { docker exec -u cblolz:cblolz "$NAME" "$@"; }
 status() { as_root grep -E "^$2:" "/proc/$1/status" | cut -f2- | tr -s '\t ' ' '; }
 worker_pid() { as_root pgrep -f '^/opt/java/openjdk/bin/java .*QueryWorker' || true; }
 # Non-dumpable: o kernel passa o /proc do processo para o root, e nenhum outro processo do mesmo
@@ -52,7 +53,7 @@ cpus=()
 [[ -n ${CHECK_CPUS:-} ]] && cpus=(--cpus "$CHECK_CPUS")
 start=$(date +%s.%N)
 docker run -d --name "$NAME" -m "$MEMORY" --memory-swap "$MEMORY" "${cpus[@]}" \
-  --cap-drop ALL --security-opt no-new-privileges \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   -e EMPIRIOLABS_API_KEY="$CANARY" -e LLM_BASE_URL=http://127.0.0.1:9 "$IMAGE" >/dev/null
 
 echo "Subida"
@@ -75,7 +76,7 @@ check "PID 1 é o tini" sh -c "docker exec $NAME cat /proc/1/cmdline | tr '\0' '
 check "app como cblolz (10001)" test "$(status "$APP" Uid)" = "10001 10001 10001 10001"
 check "worker como cblolz, filho do app" test "$(status "$WORKER" Uid) $(status "$WORKER" PPid)" = "10001 10001 10001 10001 $APP"
 for pid in "$APP" "$WORKER"; do
-  for cap in CapInh CapPrm CapEff CapAmb CapBnd; do
+  for cap in CapInh CapPrm CapEff CapAmb; do
     check "$cap zerado ($pid)" test "$(status "$pid" "$cap")" = "0000000000000000"
   done
 done

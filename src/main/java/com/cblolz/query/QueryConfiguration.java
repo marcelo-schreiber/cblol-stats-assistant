@@ -1,5 +1,7 @@
 package com.cblolz.query;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +17,8 @@ import org.springframework.context.annotation.Profile;
 @EnableConfigurationProperties(QueryProperties.class)
 class QueryConfiguration {
 
+  private static final Logger log = LoggerFactory.getLogger(QueryConfiguration.class);
+
   @Bean(destroyMethod = "close")
   SafeQueryExecutor safeQueryExecutor(QueryProperties properties) {
     return new SafeQueryExecutor(properties);
@@ -24,6 +28,7 @@ class QueryConfiguration {
   @Bean
   ApplicationRunner queryWorkerWarmUp(SafeQueryExecutor executor, QueryProperties properties) {
     return args -> {
+      log.info("Process environment: {}", ProcessEnvironment.describe());
       if (properties.worker().eagerStart()) {
         Thread.ofVirtual().name("query-worker-warm-up").start(executor::warmUp);
       }

@@ -45,5 +45,7 @@ class ProcessCredentialsTest {
     // The test JVM runs a readable java binary: its /proc is open to its own user.
     assumeThat(ProcessCredentials.self().uid()).isPositive();
     assertThat(ProcessCredentials.selfNonDumpable()).isFalse();
+    assertThat(ProcessEnvironment.describe())
+        .contains("kernel=", "CapEff=", "Seccomp=", "lsm=", "nonDumpable=false");
   }
 }
