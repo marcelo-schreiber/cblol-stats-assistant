@@ -89,6 +89,10 @@ llm:
   # Never in the repository: the environment, or .env locally.
   api-key: ${LLM_API_KEY:${EMPIRIOLABS_API_KEY:}}
   model: ${LLM_MODEL:qwen4-35b-a3b}
+  # Tried in order when the provider fails for the model above (5xx, 429 after the retries,
+  # time-out): it once answered "temporarily unavailable" for one model only (2026-12-10). Not on a
+  # wrong key or no credit (the account's). The evals never fall back: they measure each model.
+  fallback-models: ${LLM_FALLBACK_MODELS:qwen3-7-flash,glm-4-7-flash}
   # Reasoning before the SQL (the answer never reasons). Quoted: YAML reads a bare off as false.
   thinking: "off"
   reasoning-effort: low

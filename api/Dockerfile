@@ -123,13 +123,13 @@ COPY --from=sandbox --chown=root:root --chmod=0755 /out/cblolz-sandbox /usr/loca
 ENV QUERY_DATABASE=/app/data/cblolz.duckdb \
     QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true \
     QUERY_WORKER_SANDBOX=/usr/local/bin/cblolz-sandbox \
-    QUERY_WORKER_JVM_OPTIONS=-XX:SharedArchiveFile=/app/cds/worker.jsa,-Djava.library.path=/app/native
+    QUERY_WORKER_JVM_OPTIONS=-XX:AOTCache=/app/cds/worker.aot,-XX:+UseCompactObjectHeaders,-Djava.library.path=/app/native
 
-# The class data archives (AppCDS) of the app and the worker, made here because they only serve
+# The AOT caches (JDK 25) of the app and the worker, made here because they only serve
 # this JVM and these jars (src/main/docker/cds-train.sh). The options are the ENTRYPOINT's.
 RUN --mount=type=bind,source=src/main/docker/cds-train.sh,target=/cds-train.sh \
     /usr/bin/tini -s -- /bin/sh /cds-train.sh \
-      -XX:+UseSerialGC -Xmx128m -Xss512k -XX:MaxMetaspaceSize=128m \
+      -XX:+UseCompactObjectHeaders -XX:+UseSerialGC -Xmx128m -Xss512k -XX:MaxMetaspaceSize=128m \
       -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:TieredStopAtLevel=1 \
       -XX:+ExitOnOutOfMemoryError -XX:-UsePerfData -Dfile.encoding=UTF-8 \
       --enable-native-access=ALL-UNNAMED \
@@ -140,8 +140,8 @@ EXPOSE 8080
 # Sized for 512 MB in all: this JVM ~150-200 MB, the worker up to its 256 MB RLIMIT_DATA.
 # The entrypoint moves the API keys from the environment into files the app reads and deletes,
 # then runs tini -- java with these arguments.
-ENTRYPOINT ["/usr/local/bin/cblolz-entrypoint", "-XX:SharedArchiveFile=/app/cds/app.jsa", \
-  "-XX:+UseSerialGC", "-Xmx128m", "-Xss512k", "-XX:MaxMetaspaceSize=128m", \
+ENTRYPOINT ["/usr/local/bin/cblolz-entrypoint", "-XX:AOTCache=/app/cds/app.aot", \
+  "-XX:+UseCompactObjectHeaders", "-XX:+UseSerialGC", "-Xmx128m", "-Xss512k", "-XX:MaxMetaspaceSize=128m", \
   "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:TieredStopAtLevel=1", \
   "-XX:+ExitOnOutOfMemoryError", "-XX:-UsePerfData", "-Dfile.encoding=UTF-8", \
   "--enable-native-access=ALL-UNNAMED", "-jar", "/app/cblolz.jar"]

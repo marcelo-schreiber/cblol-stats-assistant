@@ -44,15 +44,15 @@ final class ProcessEnvironment {
 
   /**
    * The class data archives (CDS) this JVM mapped: the JDK's own and, in the image, the app's or
-   * the worker's (AppCDS, made at build time). The JVM skips an archive that does not match it or
-   * the jars without failing, so the logs are where it shows that one is really used. "none" if
-   * none, "?" outside Linux.
+   * the worker's (the AOT cache, .aot, made at build time). The JVM skips an archive that does not
+   * match it or the jars without failing, so the logs are where it shows that one is really used.
+   * "none" if none, "?" outside Linux.
    */
   static String classDataArchives() {
     try (Stream<String> maps = Files.lines(Path.of("/proc/self/maps"))) {
       String archives =
           maps.map(line -> line.indexOf('/') < 0 ? "" : line.substring(line.indexOf('/')))
-              .filter(path -> path.endsWith(".jsa"))
+              .filter(path -> path.endsWith(".jsa") || path.endsWith(".aot"))
               .distinct()
               .sorted()
               .collect(Collectors.joining(","));

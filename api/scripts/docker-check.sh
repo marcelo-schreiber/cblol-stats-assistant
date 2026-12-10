@@ -115,10 +115,10 @@ check "worker com RLIMIT_DATA de 256 MB" sh -c \
 # Um arquivo de classes (AppCDS) que não bate com a JVM ou os jars é ignorado em silêncio. O /proc
 # do app e do worker é fechado até para o root do container (non-dumpable, sem CAP_SYS_PTRACE):
 # cada um lê o próprio /proc/self/maps e diz no log o que mapeou (assim se confere no Render também).
-check "app usa o arquivo de classes (app.jsa)" sh -c \
-  "docker logs $NAME 2>&1 | grep -q 'Process environment: .* cds=[^ ]*/app/cds/app.jsa'"
-check "worker usa o arquivo de classes (worker.jsa)" sh -c \
-  "docker logs $NAME 2>&1 | grep -q 'Query worker .* ready in .* cds [^)]*/app/cds/worker.jsa'"
+check "app usa o cache AOT (app.aot)" sh -c \
+  "docker logs $NAME 2>&1 | grep -q 'Process environment: .* cds=[^ ]*/app/cds/app.aot'"
+check "worker usa o cache AOT (worker.aot)" sh -c \
+  "docker logs $NAME 2>&1 | grep -q 'Query worker .* ready in .* cds [^)]*/app/cds/worker.aot'"
 check "app non-dumpable (java só executável)" non_dumpable "$APP"
 check "worker non-dumpable" non_dumpable "$WORKER"
 check "arquivos da chave apagados pelo app" test -z "$(as_root sh -c 'ls -d /tmp/cblolz-secrets.* 2>/dev/null' || true)"
