@@ -27,8 +27,12 @@ in_app() { docker exec -u cblolz "$NAME" "$@"; }
 # O root do docker exec só serve para observar (/proc/<pid>/status, ps), nunca como ataque.
 as_root() { docker exec -u 0 "$NAME" "$@"; }
 # Um processo com as credenciais do worker (o usuário do app, sem capabilities): imita código
-# nativo rodando dentro dele depois de uma falha no DuckDB.
+# nativo rodando dentro dele depois de uma falha no DuckDB. Sem o sandbox, para provar que a
+# chave fica protegida mesmo se o filtro falhasse.
 as_worker() { docker exec -u cblolz:cblolz "$NAME" "$@"; }
+# O mesmo, sob o filtro seccomp com que o worker de verdade roda.
+SANDBOX=/usr/local/bin/cblolz-sandbox
+in_sandbox() { docker exec -u cblolz:cblolz "$NAME" "$SANDBOX" -- "$@"; }
 status() { as_root grep -E "^$2:" "/proc/$1/status" | cut -f2- | tr -s '\t ' ' '; }
 worker_pid() { as_root pgrep -f '^/opt/java/openjdk/bin/java .*QueryWorker' || true; }
 # Non-dumpable: o kernel passa o /proc do processo para o root, e nenhum outro processo do mesmo
@@ -81,15 +85,18 @@ for pid in "$APP" "$WORKER"; do
   done
   check "CapBnd igual ao do Render ($pid)" test "$(status "$pid" CapBnd)" = "$RENDER_CAP_BND"
   check "no_new_privs como no Render ($pid)" test "$(status "$pid" NoNewPrivs)" = "1"
-  check "sem seccomp, como no Render ($pid)" test "$(status "$pid" Seccomp)" = "0"
 done
+check "app sem seccomp, como no Render" test "$(status "$APP" Seccomp)" = "0"
+check "worker sob o filtro seccomp do cblolz-sandbox" test "$(status "$WORKER" Seccomp)" = "2"
+check "log diz que o worker roda com seccomp" sh -c \
+  "docker logs $NAME 2>&1 | grep -q 'Query worker .* ready in .* seccomp true'"
 check "worker com RLIMIT_DATA de 256 MB" sh -c \
   "docker exec -u 0 $NAME grep -E 'Max data size +268435456 +268435456' /proc/$WORKER/limits"
 check "app non-dumpable (java só executável)" non_dumpable "$APP"
 check "worker non-dumpable" non_dumpable "$WORKER"
 check "arquivos da chave apagados pelo app" test -z "$(as_root sh -c 'ls -d /tmp/cblolz-secrets.* 2>/dev/null' || true)"
 
-echo "Worker invadido (credenciais do worker) tentando alcançar a chave"
+echo "Worker invadido (credenciais do worker, mesmo sem o sandbox) tentando alcançar a chave"
 refused "achar a chave no ambiente do PID 1 (tini)" worker_sees_key 1
 refused "achar a chave no ambiente do app" worker_sees_key "$APP"
 refused "ler /proc/<app>/environ" as_worker cat "/proc/$APP/environ"
@@ -105,6 +112,26 @@ refused "virar root (su)" as_worker sh -c 'su -c true root </dev/null'
 check "nenhum programa setuid ou setgid" test -z "$(as_root find / -xdev -type f -perm /6000 2>/dev/null)"
 refused "biblioteca do DuckDB extraída largada em /tmp" sh -c \
   "docker exec -u 0 $NAME sh -c 'ls /tmp | grep -q libduckdb'"
+
+# Controles: cada programa roda sob o filtro e faz algo permitido, e a mesma ação sem o filtro
+# funciona; assim uma recusa nunca passa só porque o programa nem rodou.
+echo "Worker invadido, sob o sandbox"
+check "controle: curl roda sob o filtro" in_sandbox /usr/bin/curl --version
+check "controle: sem o filtro, abre conexão com a API em localhost" \
+  as_worker /usr/bin/curl -fs -m 5 -o /dev/null localhost:8080/actuator/health
+refused "abrir conexão com a API em localhost" \
+  in_sandbox /usr/bin/curl -fs -m 5 -o /dev/null localhost:8080/actuator/health
+refused "abrir conexão com a internet" in_sandbox /usr/bin/curl -fs -m 5 -o /dev/null http://1.1.1.1/
+check "controle: sh roda sob o filtro" in_sandbox /bin/sh -c 'exit 0'
+check "controle: sem o filtro, cria processo" as_worker /bin/sh -c '/bin/true & wait'
+refused "criar processo (fork)" in_sandbox /bin/sh -c '/bin/true & wait'
+check "controle: sinal a si mesmo" in_sandbox /bin/sh -c 'kill -0 $$'
+refused "sinal ao app" in_sandbox /bin/sh -c "kill -0 $APP"
+refused "sinal ao PID 1 (tini)" in_sandbox /bin/sh -c 'kill -0 1'
+refused "sinal a todos (kill -1)" in_sandbox /bin/sh -c 'kill -0 -1'
+check "controle: unshare roda sob o filtro" in_sandbox /usr/bin/unshare --version
+refused "namespace novo (unshare)" in_sandbox /usr/bin/unshare -U /bin/true
+check "controle: a JVM roda sob o filtro" in_sandbox /opt/java/openjdk/bin/java -Xmx32m -version
 
 echo "Worker morto pelo app (prazo ou memória)"
 ready_before=$(docker logs "$NAME" 2>&1 | grep -c 'Query worker .* ready in')

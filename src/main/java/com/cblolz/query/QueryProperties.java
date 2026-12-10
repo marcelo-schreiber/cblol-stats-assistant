@@ -84,6 +84,10 @@ public record QueryProperties(
    *     other process of its user (the worker runs as the app's user, and could run native code
    *     after a DuckDB bug) can open its {@code /proc} entries (environment, memory). The image
    *     makes the app non-dumpable by making the java binary execute-only, and sets this
+   * @param sandbox launcher that puts the worker under a seccomp filter before running it (no
+   *     network, no new processes, no signals to other processes, no ptrace, none of the kernel
+   *     interfaces used to escape a container), or null for none (local runs and tests). The image
+   *     sets it to its cblolz-sandbox; then a worker that reports no filter is refused
    */
   public record Worker(
       DataSize memoryLimit,
@@ -91,7 +95,8 @@ public record QueryProperties(
       Duration startTimeout,
       Duration killGrace,
       boolean eagerStart,
-      boolean requireNonDumpableApp) {
+      boolean requireNonDumpableApp,
+      Path sandbox) {
 
     /** A worker for a dumpable app (local runs and tests). */
     public Worker(
@@ -100,11 +105,16 @@ public record QueryProperties(
         Duration startTimeout,
         Duration killGrace,
         boolean eagerStart) {
-      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, false);
+      this(memoryLimit, heap, startTimeout, killGrace, eagerStart, false, null);
     }
 
     @ConstructorBinding
     public Worker {
+      sandbox = sandbox == null || sandbox.toString().isBlank() ? null : sandbox;
+      if (sandbox != null && !sandbox.isAbsolute()) {
+        throw new IllegalArgumentException(
+            "query.worker.sandbox must be an absolute path: " + sandbox);
+      }
       Objects.requireNonNull(memoryLimit, "query.worker.memory-limit");
       Objects.requireNonNull(heap, "query.worker.heap");
       Objects.requireNonNull(startTimeout, "query.worker.start-timeout");

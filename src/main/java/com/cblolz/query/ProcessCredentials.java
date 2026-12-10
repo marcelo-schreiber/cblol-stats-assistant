@@ -13,10 +13,11 @@ import java.util.List;
  *     differ (such a process could switch back to another of them)
  * @param privileged whether the process holds any capability (permitted, effective or ambient)
  * @param noNewPrivs whether no program it runs can gain privileges (setuid bits, file capabilities)
+ * @param seccompFilter whether a seccomp filter limits the syscalls it may make (mode 2)
  */
-record ProcessCredentials(long uid, boolean privileged, boolean noNewPrivs) {
+record ProcessCredentials(long uid, boolean privileged, boolean noNewPrivs, boolean seccompFilter) {
 
-  static final ProcessCredentials UNKNOWN = new ProcessCredentials(-1, false, false);
+  static final ProcessCredentials UNKNOWN = new ProcessCredentials(-1, false, false, false);
 
   /** This process, or {@link #UNKNOWN} outside Linux. */
   static ProcessCredentials self() {
@@ -31,6 +32,7 @@ record ProcessCredentials(long uid, boolean privileged, boolean noNewPrivs) {
     long uid = -1;
     boolean privileged = false;
     boolean noNewPrivs = false;
+    boolean seccompFilter = false;
     for (String line : status) {
       int colon = line.indexOf(':');
       if (colon < 0) {
@@ -42,12 +44,13 @@ record ProcessCredentials(long uid, boolean privileged, boolean noNewPrivs) {
         case "Uid" -> uid = sameId(values);
         case "CapPrm", "CapEff", "CapAmb" -> privileged |= !values[0].matches("0+");
         case "NoNewPrivs" -> noNewPrivs = values[0].equals("1");
+        case "Seccomp" -> seccompFilter = values[0].equals("2");
         default -> {
           // Not needed.
         }
       }
     }
-    return new ProcessCredentials(uid, privileged, noNewPrivs);
+    return new ProcessCredentials(uid, privileged, noNewPrivs, seccompFilter);
   }
 
   private static long sameId(String[] ids) {

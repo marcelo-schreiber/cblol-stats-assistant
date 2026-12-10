@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The executor as the app runs it: queries in a separate worker JVM, capped by the operating
@@ -321,13 +322,52 @@ class SafeQueryExecutorIT {
                     defaults.startTimeout(),
                     defaults.killGrace(),
                     false,
-                    true)));
+                    true,
+                    null)));
 
     assertThatThrownBy(() -> executor.run("SELECT 1"))
         .isInstanceOfSatisfying(
             QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE));
     assertThat(executor.worker().starts()).isZero();
     assertThat(executor.worker().pid()).isEmpty();
+  }
+
+  /**
+   * The image starts the worker through its seccomp launcher (cblolz-sandbox). A launcher that runs
+   * the worker without the filter (here a stand-in that only skips its "--") is caught: the worker
+   * reports no filter and is refused, so no SQL runs outside the sandbox.
+   */
+  @Test
+  void refusesAWorkerThatShouldBeSandboxedButIsNot(@TempDir Path dir) throws IOException {
+    assumeThat(ProcessCredentials.self().seccompFilter())
+        .as("this JVM must not be under a seccomp filter already")
+        .isFalse();
+    Path sandbox = dir.resolve("cblolz-sandbox");
+    Files.writeString(sandbox, "#!/bin/sh\nshift\nexec \"$@\"\n");
+    assertThat(sandbox.toFile().setExecutable(true)).isTrue();
+    QueryProperties.Worker defaults = QueryTestSupport.worker();
+    QueryProperties limits =
+        QueryTestSupport.limits(
+            new QueryProperties.Worker(
+                defaults.memoryLimit(),
+                defaults.heap(),
+                defaults.startTimeout(),
+                defaults.killGrace(),
+                false,
+                false,
+                sandbox));
+
+    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
+    int launcher = command.indexOf(sandbox.toString());
+    assertThat(launcher).isPositive();
+    assertThat(command.get(launcher + 1)).isEqualTo("--");
+    assertThat(command.get(launcher + 2)).endsWith("/bin/java");
+
+    SafeQueryExecutor executor = executor(limits);
+    assertThatThrownBy(() -> executor.run("SELECT 1"))
+        .isInstanceOfSatisfying(
+            QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE));
+    assertThat(executor.worker().starts()).isZero();
   }
 
   /** java -jar cblolz.jar: the worker's classes are nested in Boot's jar. */

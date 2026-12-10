@@ -21,9 +21,10 @@ class ProcessCredentialsTest {
                 "CapEff:\t0000000000000000",
                 "CapBnd:\t00000000a80425fb",
                 "CapAmb:\t0000000000000000",
-                "NoNewPrivs:\t1"));
+                "NoNewPrivs:\t1",
+                "Seccomp:\t2"));
 
-    assertThat(worker).isEqualTo(new ProcessCredentials(10001, false, true));
+    assertThat(worker).isEqualTo(new ProcessCredentials(10001, false, true, true));
   }
 
   @Test

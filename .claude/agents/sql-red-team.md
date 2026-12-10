@@ -39,6 +39,15 @@ em português.
   que sobrevivem ao app, zumbis, dois workers vivos ao mesmo tempo (dois de 256 MB não cabem em
   512 MB), sinais ao app, e a própria API em `localhost:8080`. Também: o app falha fechado se
   estiver dumpable?
+- **O sandbox do worker** (`cblolz-sandbox`, `src/main/docker/sandbox.c`): o worker roda sob um
+  filtro seccomp que nega rede, processos novos, sinais a outros processos, `ptrace` e a superfície
+  do kernel usada para fugir de container. Ataque o filtro: syscalls com outro número ou
+  arquitetura (32 bits, x32), `clone3`/`vfork`/`clone` com flags estranhas, `execve` de outro
+  programa (o filtro continua), `io_uring` e outros caminhos para abrir socket, sinais por grupo de
+  processos, o que ainda dá para fazer com escrita em `/tmp`. Simule código nativo sob o filtro com
+  `docker exec -u cblolz:cblolz rt-... /usr/local/bin/cblolz-sandbox -- <programa com caminho
+  absoluto>`, sempre com um controle (o mesmo programa fazendo algo permitido) para a recusa não
+  passar só porque o programa nem rodou.
 - **A API HTTP no container**: corpo, cabeçalhos, métodos e caminhos estranhos, actuator, páginas
   de erro, rate limit (por IP, 1 por vez, custo das consultas pesadas, pausa global), IP do cliente
   com `API_CLIENT_IP=x-forwarded-for-last` (como no Render), mensagens que vazem SQL interno,

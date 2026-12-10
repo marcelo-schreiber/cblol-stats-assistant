@@ -143,6 +143,11 @@ final class WorkerProcess implements AutoCloseable {
             "cblolz-query-worker",
             String.valueOf(properties.worker().memoryLimit().toKilobytes()),
             String.valueOf(NATIVE_STACK_KB)));
+    Path sandbox = properties.worker().sandbox();
+    if (sandbox != null) {
+      // The launcher loads a seccomp filter and then runs the JVM in its place (same pid).
+      command.addAll(List.of(sandbox.toString(), "--"));
+    }
     command.addAll(java);
     return command;
   }
@@ -307,6 +312,12 @@ final class WorkerProcess implements AutoCloseable {
       }
       ProcessCredentials credentials =
           ready.credentials() == null ? ProcessCredentials.UNKNOWN : ready.credentials();
+      if (properties.worker().sandbox() != null
+          && !(credentials.seccompFilter() && credentials.noNewPrivs())) {
+        // Fail closed: the sandbox is configured but the worker runs without its filter.
+        throw new IllegalStateException(
+            "it should run under the sandbox's seccomp filter but reports " + credentials);
+      }
       worker.schema = ready.schema();
       worker.started = true;
       starts.incrementAndGet();
@@ -314,11 +325,12 @@ final class WorkerProcess implements AutoCloseable {
         log.warn("Query worker {} runs WITHOUT an operating-system memory limit", worker.pid);
       }
       log.info(
-          "Query worker {} ready in {} ms (memory limit {} MB, uid {})",
+          "Query worker {} ready in {} ms (memory limit {} MB, uid {}, seccomp {})",
           worker.pid,
           Duration.ofNanos(System.nanoTime() - begin).toMillis(),
           ready.dataLimitBytes() >> 20,
-          credentials.uid());
+          credentials.uid(),
+          credentials.seccompFilter());
       return worker;
     } catch (TimeoutException | ExecutionException | RuntimeException e) {
       failedStartAt = System.nanoTime();

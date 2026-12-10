@@ -66,6 +66,16 @@ RUN echo "${DATA_SHA256}  ${DATA_FILE}" | sha256sum -c - \
       --transform.raw-dir="$(ls -d raw/*/)" \
       --transform.output=data/cblolz.duckdb
 
+# --- The worker's seccomp launcher (src/main/docker/sandbox.c) ------------------------------------
+# Static, so the image needs neither gcc nor libseccomp: only this binary goes in.
+FROM ${JDK_IMAGE} AS sandbox
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc libc6-dev libseccomp-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY src/main/docker/sandbox.c /src/
+RUN mkdir /out \
+ && gcc -std=c11 -O2 -Wall -Wextra -Werror -static -o /out/cblolz-sandbox /src/sandbox.c -lseccomp
+
 # --- The image ------------------------------------------------------------------------------------
 FROM ${JRE_IMAGE}
 # - tini as PID 1: reaps processes and passes signals on to the app.
@@ -91,9 +101,13 @@ WORKDIR /app
 COPY --from=build --chown=root:root --chmod=a=rX /out/ /app/
 COPY --from=data --chown=root:root --chmod=a=r /work/data/cblolz.duckdb /app/data/cblolz.duckdb
 COPY --chown=root:root --chmod=0755 src/main/docker/entrypoint.sh /usr/local/bin/cblolz-entrypoint
+COPY --from=sandbox --chown=root:root --chmod=0755 /out/cblolz-sandbox /usr/local/bin/cblolz-sandbox
 
+# The worker starts through cblolz-sandbox (seccomp: no network, no new processes, no signals to
+# other processes...); the app refuses a worker that reports no filter.
 ENV QUERY_DATABASE=/app/data/cblolz.duckdb \
-    QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true
+    QUERY_WORKER_REQUIRE_NON_DUMPABLE_APP=true \
+    QUERY_WORKER_SANDBOX=/usr/local/bin/cblolz-sandbox
 
 USER cblolz:cblolz
 EXPOSE 8080
