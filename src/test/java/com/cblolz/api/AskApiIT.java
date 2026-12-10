@@ -173,6 +173,22 @@ class AskApiIT {
         HttpResponse.BodyHandlers.ofString());
   }
 
+  /** The front-end asks whether the worker is up before it lets anyone wait on a question. */
+  @Test
+  void statusSaysWhenTheWorkerIsReady() throws Exception {
+    HttpResponse<String> response = get("/api/status");
+    long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+    while (json(response).path("status").asText().equals("starting")
+        && System.nanoTime() < deadline) {
+      Thread.sleep(100);
+      response = get("/api/status");
+    }
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+    assertThat(response.body()).isEqualTo("{\"status\":\"ready\"}");
+  }
+
   /** RT-012, RT-013: no Spring Boot error page and no actuator index; the health check stays. */
   @Test
   void errorPageAndActuatorIndexAnswerInTheApiFormat() throws Exception {

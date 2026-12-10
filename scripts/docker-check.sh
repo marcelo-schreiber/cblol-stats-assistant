@@ -160,6 +160,8 @@ check "sem processos zumbis" test -z "$(as_root ps -eo stat= | grep '^Z' || true
 check "nada largado em /tmp" test -z "$(as_root sh -c 'ls /tmp | grep -v -e ^tomcat -e ^hsperfdata' || true)"
 
 echo "API (LLM inalcançável de propósito)"
+check "/api/status diz ready com o worker de pé" sh -c \
+  "docker exec $NAME curl -fs localhost:8080/api/status | grep -qx '{\"status\":\"ready\"}'"
 ask=$(in_app curl -s -m 30 -w ' HTTP%{http_code}' -H 'Content-Type: application/json' \
   -d '{"question":"Quantos jogos teve o split 1?"}' localhost:8080/api/ask || true)
 check "pergunta sem LLM responde 503 UNAVAILABLE" sh -c "echo '$ask' | grep -q 'UNAVAILABLE.* HTTP503'"

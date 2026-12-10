@@ -186,8 +186,9 @@ Nos testes, `QueryEngine` sobre `TestDatabase.fixture()` roda o SQL de verdade s
 
 - **Rate limit** (`RateLimiter`, Bucket4j em memória): por IP, 5 por minuto, 30 por hora e 1 por vez. **Backoff por IP** (RT-010): uma pergunta cujo SQL terminou em `MEMORY` ou `TIMEOUT` (pode ter custado um worker novo, ~6 s com 0,1 CPU) deixa o IP esperando `heavy-backoff` (1 min), dobrado a cada nova (2, 4, 8...) até `heavy-backoff-max` (1 h); as pesadas do IP são esquecidas depois de 1 h sem nenhuma. Com mais de `heavy-per-minute` (6) pesadas por minuto somando todos (ataque de vários IPs), a próxima já leva 1 h. Ninguém mais espera: a API nunca pausa para todos (a pausa global de 60 s, até 2026-12-09, era ela mesma um DoS barato: 3 IPs bastavam).
 - **IP do cliente** (`API_CLIENT_IP`): `remote-addr` local; no Render, `x-forwarded-for-last` (as primeiras entradas podem ser forjadas). Nos logs, só um HMAC-SHA256 curto com chave aleatória por execução (LGPD).
-- Fora de `/api/ask`, só `/actuator/health` (o check do Render), sem o índice `/actuator` (`management.endpoints.web.discovery.enabled=false`, RT-013). `/error` (para onde o servidor manda erros que não chegaram a um controller) responde no formato `{error, message}` (`ApiErrorController`, RT-012); chamado direto, é 404 `NOT_FOUND`.
-- Sem CORS por enquanto (depende de onde o front-end vai morar: etapa 13.1).
+- `GET /api/status` (`StatusController`): `{"status": "ready" | "starting" | "unavailable"}`, sempre 200 e `Cache-Control: no-store`, para o front saber se uma pergunta seria respondida agora (servidor acordando, worker sendo trocado ou que não subiu). Lê o estado do worker (`SafeQueryExecutor.workerState()`) sem subir nenhum: um worker morto já é trocado em segundo plano (`starting`), e um que falhou ao subir fica `unavailable` até a próxima pergunta tentar de novo (no máximo uma vez a cada 10 s). Fica fora do rate limit das perguntas (é barato e não tem efeito) e não diz mais nada do servidor. Separado do `/actuator/health`, que responde assim que o app sobe, com ou sem worker, e é o que o Render confere.
+- Fora de `/api/ask` e `/api/status`, só `/actuator/health` (o check do Render), sem o índice `/actuator` (`management.endpoints.web.discovery.enabled=false`, RT-013). `/error` (para onde o servidor manda erros que não chegaram a um controller) responde no formato `{error, message}` (`ApiErrorController`, RT-012); chamado direto, é 404 `NOT_FOUND`.
+- Sem CORS por enquanto: o front-end vai para o Netlify (etapa 13.1), e o CORS entra na etapa 13, liberando só a origem do site.
 
 ## Provedor de LLM: EmpirioLabs AI
 
@@ -220,6 +221,7 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 - **Conferido no Render (2026-12-10)**: o IP do cliente com `x-forwarded-for-last` é o real. Com perguntas vazias (contam no limite e param na validação, sem LLM: teste de graça), o 6º pedido seguido dá 429, e mandar `X-Forwarded-For: 1.2.3.4` ou uma lista forjada continua dando 429; outro IP (4G) passa normal. Cuidado ao repetir o teste: o limite por minuto volta aos poucos (1 pergunta a cada 12 s), então tudo tem que rodar em poucos segundos, senão um 200 não prova nada. **Cold start do free: ~40 s** (`time curl …/actuator/health` depois de 15 min parado).
 - **Memória no Render (2026-12-10)**: a aba Metrics (o detalhe é só para quem paga) mostra a média de uso de memória do container: pico de 40,94% de 512 MB (~210 MB), parecido com os ~195 MB medidos localmente com tudo parado.
 - **AppCDS e biblioteca já extraída (2026-12-10)**: a JVM mapeia, ao subir, as classes que o app e o worker carregaram no build (`/app/cds/app.jsa` e `worker.jsa`), e o worker carrega o DuckDB de `/app/native` em vez de descomprimir 71 MB em `/tmp` a cada subida. Medido com `--cpus 0.1` (2 runs de cada imagem): app de ~26,6 s para ~19,8 s, worker (o primeiro e cada troca) de ~14 s para ~6,2 s, `docker run` até o worker pronto de ~46 s para ~29 s; memória parada igual (container ~176 MB). Um arquivo de classes que não bate com a JVM ou os jars é ignorado sem erro: o app loga `cds=` no `Process environment:` e o worker, `cds` na linha `ready`, a partir do próprio `/proc/self/maps` (o root do container não lê o `maps` deles), e o `docker-check.sh` confere os dois.
+- **Front-end no Netlify, de graça** (decisão do usuário, 2026-12-10): o Render fica só com a API, sem servir página nenhuma (ver etapa 13.1).
 - **Plano: free por enquanto** (decisão do usuário, 2026-12-10); os US$ 7/mês (512 MB, 0,5 CPU, não dorme) quando o site estiver no ar e com uso. Front-end na etapa 13.
 
 ## Roadmap
@@ -238,9 +240,9 @@ A documentação completa fica em `EMPIRO-LABS-DOCS.md`, local e fora do git: fo
 9. ✅ Evals (runner e relatório)
 10. ✅ CI com evals e acurácia mínima (workflow `Evals`)
 11. ✅ Dockerfile multi-stage + teste com `docker run -m 512m` + chave fora do alcance do worker (fecha a lacuna do `/proc/<app>/environ`; sem usuário próprio, que o Render não permite)
-12. Deploy no Render, só a API: medir memória, subida do worker e cold start; decidir entre free e US$ 7/mês (✅ memória, AppCDS e plano free; falta o `GET /api/status` para o front saber se o worker está pronto, sem mexer no health check do Render, que é `/actuator/health`)
+12. ✅ Deploy no Render, só a API: memória, AppCDS, plano free e `GET /api/status` (o front sabe se o worker está pronto, sem mexer no health check do Render, que é `/actuator/health`)
 13. Front-end
-    - 13.1 Decidir a stack e onde hospedar: página estática servida pelo próprio app (sem CORS) ou site à parte (com CORS)
+    - 13.1 Decidir a stack e onde hospedar. **Onde: decidido (2026-12-10), site estático à parte no Netlify, de graça por enquanto**, para tirar carga do Render (0,1 CPU no free): o Render só serve a API, e as páginas, os scripts e o cold start do site não passam por ele. Consequência: a API precisa de CORS liberando só a origem do Netlify (nada de `*`), e o front chama `https://cblolz.onrender.com` direto. Falta escolher a stack
     - 13.2 Tela de pergunta e resposta: texto, tabela com os dados, SQL e suposições recolhíveis, perguntas de exemplo
     - 13.3 Espera e erros: servidor acordando (cold start), 429 com Retry-After, 503, 504; créditos (CC BY-SA 3.0 e aviso da Riot)
     - 13.4 (Opcional) Feedback certo/errado na resposta, que vira candidato a item de eval

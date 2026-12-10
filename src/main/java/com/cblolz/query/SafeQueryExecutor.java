@@ -63,6 +63,21 @@ public final class SafeQueryExecutor implements SqlExecutor, AutoCloseable {
     worker.warmUp();
   }
 
+  /** The worker's state, for {@code GET /api/status}. Cheap, and starts nothing. */
+  public WorkerState workerState() {
+    return worker.state();
+  }
+
+  /** Whether a question would find the worker that runs its SQL. */
+  public enum WorkerState {
+    /** Running: questions are answered now. */
+    READY,
+    /** Being started (the app just started, or the last one died and is being replaced). */
+    STARTING,
+    /** Did not start (it is tried again on the next question), or the app is stopping. */
+    UNAVAILABLE
+  }
+
   WorkerProcess worker() {
     return worker;
   }

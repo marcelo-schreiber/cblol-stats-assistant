@@ -245,6 +245,29 @@ final class WorkerProcess implements AutoCloseable {
     }
   }
 
+  /**
+   * Whether a question would find a worker now. Reading it starts nothing: a worker that died is
+   * already being replaced in the background, and one that failed to start is tried again only by
+   * the next query (at most once every {@link #START_RETRY}).
+   */
+  SafeQueryExecutor.WorkerState state() {
+    if (closed) {
+      return SafeQueryExecutor.WorkerState.UNAVAILABLE;
+    }
+    Running worker = current;
+    if (worker != null && !worker.dead) {
+      return SafeQueryExecutor.WorkerState.READY;
+    }
+    if (startLock.isLocked()) {
+      return SafeQueryExecutor.WorkerState.STARTING;
+    }
+    // Not running and nobody starting one: either the last start failed (it stays down until a
+    // query tries again), or the warm-up or the restart after a death has not taken the lock yet.
+    return failedStartAt != 0
+        ? SafeQueryExecutor.WorkerState.UNAVAILABLE
+        : SafeQueryExecutor.WorkerState.STARTING;
+  }
+
   /** Workers started so far (each restart counts). */
   int starts() {
     return starts.get();

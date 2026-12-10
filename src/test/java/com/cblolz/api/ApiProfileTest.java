@@ -19,7 +19,12 @@ class ApiProfileTest {
             .getAnnotation(Profile.class)
             .value();
     for (Class<?> type :
-        new Class<?>[] {AskController.class, ApiExceptionHandler.class, ApiConfiguration.class}) {
+        new Class<?>[] {
+          AskController.class,
+          StatusController.class,
+          ApiExceptionHandler.class,
+          ApiConfiguration.class
+        }) {
       assertThat(type.getAnnotation(Profile.class)).as(type.getSimpleName()).isNotNull();
       assertThat(type.getAnnotation(Profile.class).value())
           .as(type.getSimpleName())

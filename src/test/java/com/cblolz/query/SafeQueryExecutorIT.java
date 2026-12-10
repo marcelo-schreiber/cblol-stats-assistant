@@ -290,6 +290,40 @@ class SafeQueryExecutorIT {
     assertThat(executor.worker().starts()).isZero();
   }
 
+  /** GET /api/status reads this: it follows the worker's life and never starts one itself. */
+  @Test
+  void theWorkerStateFollowsItsLifeWithoutStartingIt() throws Exception {
+    SafeQueryExecutor executor = executor(limits());
+    assertThat(executor.workerState()).isEqualTo(SafeQueryExecutor.WorkerState.STARTING);
+    assertThat(executor.worker().starts()).isZero();
+
+    Thread warmUp = Thread.ofVirtual().start(executor::warmUp);
+    warmUp.join();
+    assertThat(executor.workerState()).isEqualTo(SafeQueryExecutor.WorkerState.READY);
+
+    ProcessHandle.of(executor.worker().pid().orElseThrow()).orElseThrow().destroyForcibly();
+    long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+    while (executor.worker().starts() < 2 && System.nanoTime() < deadline) {
+      assertThat(executor.workerState()).isNotEqualTo(SafeQueryExecutor.WorkerState.UNAVAILABLE);
+      Thread.sleep(20);
+    }
+    assertThat(executor.worker().starts()).isEqualTo(2);
+    assertThat(executor.workerState()).isEqualTo(SafeQueryExecutor.WorkerState.READY);
+
+    executor.close();
+    assertThat(executor.workerState()).isEqualTo(SafeQueryExecutor.WorkerState.UNAVAILABLE);
+  }
+
+  @Test
+  void aWorkerThatDidNotStartIsUnavailable() {
+    SafeQueryExecutor executor =
+        executor(limits(Path.of("does/not/exist.duckdb"), Duration.ofSeconds(1), 1, Duration.ZERO));
+    executor.warmUp();
+
+    assertThat(executor.workerState()).isEqualTo(SafeQueryExecutor.WorkerState.UNAVAILABLE);
+    assertThat(executor.worker().starts()).isZero();
+  }
+
   @Test
   void closingStopsTheWorker() throws Exception {
     SafeQueryExecutor executor = executor(limits());
