@@ -302,4 +302,29 @@ class SqlValidatorTest {
     assertThat(validate("WITH duckdb_settings AS (SELECT 1 AS a) SELECT a FROM duckdb_settings"))
         .contains("duckdb_settings");
   }
+
+  /** The SQL is no channel for free text: long literals and aliases are refused. */
+  @Test
+  void refusesFreeTextInLiteralsAndAliases() throws Exception {
+    String poem = "Era uma vez um analista que escrevia poemas inteiros no SQL";
+    for (String sql :
+        new String[] {
+          "SELECT '" + poem + "' AS x",
+          "SELECT 1 AS \"" + "Título muito longo para uma coluna de verdade" + "\"",
+          "SELECT " + "'abcdefghijklmnopqrstuvwxyzabcdefghijklmn' || ".repeat(6) + "'' AS x",
+        }) {
+      assertThatThrownBy(() -> validate(sql))
+          .as(sql)
+          .isInstanceOf(QueryRejectedException.class)
+          .hasMessageContaining("caracteres");
+    }
+  }
+
+  @Test
+  void acceptsShortNamesAndTitles() throws Exception {
+    validate(
+        "SELECT p.nickname AS \"Jogador\", count(*) AS \"Participação média em abates\""
+            + " FROM players p WHERE p.nickname ILIKE '%tinowns%' AND p.main_role = 'mid'"
+            + " GROUP BY p.nickname");
+  }
 }

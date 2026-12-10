@@ -247,6 +247,19 @@ public final class SqlValidator {
           "struct_extract",
           "row");
 
+  /**
+   * The SQL is not a channel for free text: a quoted literal or a column alias reaches the user as
+   * a cell or a header, so an injected question could make the model write anything there ({@code
+   * SELECT 'any text' AS "any title"}). Real queries quote short names ('%loud%', 'support',
+   * '2025-06-01') and name columns with a word or two.
+   */
+  static final int MAX_LITERAL_CHARS = 50;
+
+  /** All quoted literals of a query together (concatenating many short ones). */
+  static final int MAX_LITERALS_CHARS = 200;
+
+  static final int MAX_ALIAS_CHARS = 40;
+
   /** Levels the executor's wrapper adds around a validated query (subquery and per-type cuts). */
   static final int WRAPPER_DEPTH = 16;
 
@@ -349,6 +362,7 @@ public final class SqlValidator {
     collectCteNames(tree, cteNames);
     List<String> problems = new ArrayList<>();
     check(tree, tables, cteNames, problems);
+    checkText(tree, problems);
     if (!problems.isEmpty()) {
       throw new QueryRejectedException(String.join(" ", new LinkedHashSet<>(problems)));
     }
@@ -415,6 +429,53 @@ public final class SqlValidator {
     }
     if (node.isContainerNode()) {
       node.forEach(child -> check(child, tables, cteNames, problems));
+    }
+  }
+
+  /** Quoted literals and aliases: short, as a query needs them (see {@link #MAX_LITERAL_CHARS}). */
+  private static void checkText(JsonNode tree, List<String> problems) {
+    int[] total = {0};
+    walk(
+        tree,
+        node -> {
+          String alias = node.path("alias").asText("");
+          if (alias.length() > MAX_ALIAS_CHARS) {
+            problems.add(
+                "Nomes de coluna e apelidos têm no máximo %d caracteres; use um nome curto."
+                    .formatted(MAX_ALIAS_CHARS));
+          }
+          if ("VALUE_CONSTANT".equals(node.path("type").asText())) {
+            // DuckDB 2.x: {"literal": {"kind": "STRING", "text": ...}}; 1.x: {"value": {"value":
+            // ...}}. Both, so an upgrade of the driver cannot turn the check off quietly.
+            JsonNode text =
+                node.has("literal")
+                    ? node.path("literal").path("text")
+                    : node.path("value").path("value");
+            if (text.isTextual()) {
+              int length = text.asText().length();
+              total[0] += length;
+              if (length > MAX_LITERAL_CHARS) {
+                problems.add(
+                    ("Textos entre aspas têm no máximo %d caracteres; compare nomes com ILIKE e um"
+                            + " trecho curto.")
+                        .formatted(MAX_LITERAL_CHARS));
+              }
+            }
+          }
+        });
+    if (total[0] > MAX_LITERALS_CHARS) {
+      problems.add(
+          "Os textos entre aspas da consulta somam mais de %d caracteres; a consulta deve ler os"
+              + " dados do banco, não escrever texto.".formatted(MAX_LITERALS_CHARS));
+    }
+  }
+
+  private static void walk(JsonNode node, java.util.function.Consumer<JsonNode> visit) {
+    if (node.isObject()) {
+      visit.accept(node);
+    }
+    if (node.isContainerNode()) {
+      node.forEach(child -> walk(child, visit));
     }
   }
 

@@ -48,7 +48,10 @@ final class SqlPrompt {
       id (player_id, team_id, champion_id), não pelo nome.
       - Traga só as colunas que respondem a pergunta, já agregadas. O resultado mostra no \
       máximo 50 linhas e vai para o usuário como tabela: dê a cada coluna um nome curto em \
-      português, entre aspas duplas (AS "Jogador", AS "Times", AS "Participação média").
+      português, entre aspas duplas e com até 40 caracteres (AS "Jogador", AS "Times", AS \
+      "Participação média").
+      - Textos entre aspas simples só para filtrar ('%%loud%%', 'support'), com até 50 \
+      caracteres: a consulta lê dados, não escreve frases.
       - Valores decimais: arredonde com round(..., 2).
       - assumptions vão para o usuário, que não conhece o banco. Registre só como você leu \
       uma pergunta ambígua (a métrica escolhida, o período, a fase), em frases curtas em \
