@@ -1,5 +1,6 @@
 package com.cblolz.api;
 
+import com.cblolz.analyst.DailyBudget;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -14,6 +15,11 @@ import org.springframework.web.filter.CorsFilter;
 @Profile("!ingest & !transform")
 @EnableConfigurationProperties({ApiProperties.class, CorsProperties.class})
 class ApiConfiguration {
+
+  @Bean(destroyMethod = "close")
+  ApiMetrics apiMetrics(DailyBudget budget) {
+    return new ApiMetrics(budget);
+  }
 
   @Bean
   RateLimiter rateLimiter(ApiProperties properties) {

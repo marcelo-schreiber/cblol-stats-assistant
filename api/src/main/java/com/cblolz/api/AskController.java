@@ -34,8 +34,12 @@ class AskController {
   /** Questions answered at the same time, from everyone together (C2). */
   private final Semaphore slots;
 
-  AskController(Analyst analyst, RateLimiter limiter, ApiProperties properties) {
+  private final ApiMetrics metrics;
+
+  AskController(
+      Analyst analyst, RateLimiter limiter, ApiProperties properties, ApiMetrics metrics) {
     this.analyst = analyst;
+    this.metrics = metrics;
     this.limiter = limiter;
     this.properties = properties;
     this.slots = new Semaphore(properties.maxConcurrentQuestions(), true);
@@ -50,6 +54,7 @@ class AskController {
     RateLimiter.Refusal refusal = limiter.start(ip);
     if (refusal != null) {
       log.info("POST /api/ask refused ({}) ip={}", refusal.reason(), ClientIp.hash(ip));
+      metrics.count("RATE_LIMITED_" + refusal.reason());
       throw new RateLimitedException(refusal);
     }
     long start = System.nanoTime();
@@ -68,7 +73,12 @@ class AskController {
       heavy = e.heavyQueries();
       outcome = e.kind().name();
       throw e;
+    } catch (RuntimeException e) {
+      outcome = "INTERNAL";
+      throw e;
     } finally {
+      metrics.count(outcome);
+      metrics.count("HEAVY_QUERY", heavy);
       if (slot) {
         slots.release();
       }

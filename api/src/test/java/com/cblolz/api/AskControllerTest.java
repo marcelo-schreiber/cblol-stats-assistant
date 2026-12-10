@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.cblolz.analyst.Analyst;
 import com.cblolz.analyst.AnalystException;
 import com.cblolz.analyst.Answer;
+import com.cblolz.analyst.DailyBudget;
 import com.cblolz.api.ApiProperties.ClientIpSource;
 import com.cblolz.query.QueryResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,8 +55,10 @@ class AskControllerTest {
           2,
           Duration.ofMillis(200));
   private final RateLimiter limiter = new RateLimiter(properties);
+  private final ApiMetrics metrics =
+      new ApiMetrics(new DailyBudget(new BigDecimal("0.11"), Clock.systemUTC()), false);
   private final MockMvc mvc =
-      MockMvcBuilders.standaloneSetup(new AskController(analyst, limiter, properties))
+      MockMvcBuilders.standaloneSetup(new AskController(analyst, limiter, properties, metrics))
           .setControllerAdvice(
               new ApiExceptionHandler(
                   Clock.fixed(Instant.parse("2026-12-09T23:00:00Z"), ZoneOffset.UTC)))
@@ -141,6 +144,21 @@ class AskControllerTest {
       assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(200);
     }
     ask("2.0.0.4", "{\"question\": \"rápida\"}").andExpect(status().isOk());
+  }
+
+  /** D7: what happened is counted, without who asked or what. */
+  @Test
+  void countsOutcomesForTheStatsLine() throws Exception {
+    when(analyst.ask("a")).thenReturn(answer(1));
+    when(analyst.ask("b")).thenThrow(failure(AnalystException.Kind.TIMEOUT));
+    ask("3.0.0.1", "{\"question\": \"a\"}").andExpect(status().isOk());
+    ask("3.0.0.2", "{\"question\": \"b\"}").andExpect(status().isGatewayTimeout());
+
+    assertThat(metrics.drain())
+        .containsEntry("OK", 1L)
+        .containsEntry("TIMEOUT", 1L)
+        .containsEntry("HEAVY_QUERY", 1L);
+    assertThat(metrics.summary()).isNull();
   }
 
   private int statusOf(String ip, String question) throws Exception {
