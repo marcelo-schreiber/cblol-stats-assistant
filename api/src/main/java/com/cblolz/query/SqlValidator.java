@@ -334,15 +334,16 @@ public final class SqlValidator {
       if ("parser".equals(tree.path("error_type").asText())) {
         String message = tree.path("error_message").asText();
         if (message.toLowerCase(Locale.ROOT).contains("max expression depth")) {
-          // DuckDB's own text suggests "SET max_expression_depth": the model must not try it.
+          // Our own text: the model must not be told to raise the limit.
           throw new QueryRejectedException(TOO_DEEP);
         }
+        String detail = DuckDbError.parser(message).detailForModel();
         if (message.toUpperCase(Locale.ROOT).contains("NEAR \"QUALIFY\"")) {
           // The models keep writing ORDER BY before QUALIFY and fall back to LIMIT, which drops
           // ties: say where it goes.
-          message += ". QUALIFY vem depois de GROUP BY e HAVING e antes de ORDER BY e LIMIT.";
+          detail += " QUALIFY vem depois de GROUP BY e HAVING e antes de ORDER BY e LIMIT.";
         }
-        throw new QueryRejectedException("Erro de sintaxe: " + message);
+        throw new QueryRejectedException(detail);
       }
       throw new QueryRejectedException(
           "Só é permitida uma consulta SELECT (leitura). Comandos que alteram dados, configuração"

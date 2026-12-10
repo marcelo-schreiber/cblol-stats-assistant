@@ -250,18 +250,6 @@ class QueryEngineTest {
             });
   }
 
-  @Test
-  void modelDetailsHideAbsolutePaths() {
-    String database = TestDatabase.fixture().toAbsolutePath().toString();
-
-    String detail =
-        QueryEngine.sanitize(
-            "IO Error: Cannot open file \"%s\": denied\nLINE 1: SELECT * FROM (SELECT ..."
-                .formatted(database));
-
-    assertThat(detail).doesNotContain(database, "/tmp", "LINE").contains("<caminho>", "IO Error");
-  }
-
   /**
    * DuckDB's max_expression_depth must never refuse what the validator accepts: the most deeply
    * nested query the validator lets through still runs, wrapper included.
@@ -313,42 +301,6 @@ class QueryEngineTest {
               assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
               assertThat(e.detailForModel()).doesNotContain("abc");
             });
-  }
-
-  /** RT-005: DuckDB's advice would lead the model to try SET statements and follow links. */
-  @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "Out of Memory Error: failed to allocate data of size 64.0 MiB (81.1 MiB/122.0 MiB used)"
-            + "\n\nPossible solutions:\n* Reducing the number of threads (SET threads=X)\n"
-            + "* Increasing the memory limit (SET memory_limit='...GB')\n\n"
-            + "See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads",
-        "Out of Range Error: Overflow in division of 1 / 0. Use TRY(...) to return NULL for this"
-            + " expression, or SET error_on_division_by_zero=false to return NULL for all"
-            + " divisions by zero.",
-        "Invalid Input Error: More than one row returned by a subquery used as an expression -"
-            + " scalar subqueries can only return a single row. Use \"SET"
-            + " scalar_subquery_error_on_multiple_rows=false\" to revert to previous behavior.",
-        "Parser Error: Max expression depth limit of 1000 exceeded. Use \"SET max_expression_depth"
-            + " TO x\" to increase the maximum expression depth."
-      })
-  void modelDetailsDropSetAdviceLinksAndMemoryFigures(String message) {
-    String detail = QueryEngine.sanitize(message);
-
-    assertThat(detail).doesNotContain("SET", "http", "MiB used", "See also").isNotBlank();
-    assertThat(detail).containsAnyOf("Error", "error");
-  }
-
-  @Test
-  void modelDetailsKeepUrlsAndRelativePathsTheQueryWrote() {
-    // RT-006: only absolute paths are hidden; text the query itself carried stays as written.
-    assertThat(
-            QueryEngine.sanitize(
-                "Conversion Error: Could not convert string 'https://exemplo.com/a/b' to INT32"))
-        .contains("'https://exemplo.com/a/b'");
-    assertThat(QueryEngine.sanitize("Error: '../../etc/passwd' and /home/user/x.duckdb"))
-        .contains("../../etc/passwd")
-        .doesNotContain("/home/user");
   }
 
   @Test
@@ -435,15 +387,5 @@ class QueryEngineTest {
                   .contains("…'")
                   .doesNotContain("\n");
             });
-  }
-
-  @Test
-  void longQuotedLiteralsAreCut() {
-    String big = "x".repeat(10_000);
-    assertThat(QueryEngine.shortenLiterals("a '" + big + "' b 'ok'", 5))
-        .isEqualTo("a 'xxxxx…' b 'ok'");
-    assertThat(QueryEngine.shortenLiterals("open '" + big, 3)).isEqualTo("open 'xxx…");
-    assertThat(QueryEngine.sanitize("Conversion Error: '" + big + "'\n" + big))
-        .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1);
   }
 }

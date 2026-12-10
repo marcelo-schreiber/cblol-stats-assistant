@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,29 +43,8 @@ public final class QueryEngine implements SqlExecutor {
           "BOOLEAN|U?TINYINT|U?SMALLINT|U?INTEGER|U?BIGINT|U?HUGEINT|FLOAT|DOUBLE|DECIMAL\\(.*\\)"
               + "|DATE|TIME|TIME WITH TIME ZONE|TIMESTAMP.*|INTERVAL|UUID");
 
-  /** Characters kept of each quoted value in an error message (RT-015). */
-  static final int MAX_LITERAL_CHARS = 60;
-
   /** Characters of a DuckDB message in the worker's log (stderr, forwarded by the app). */
   static final int MAX_LOG_DETAIL_CHARS = 2000;
-
-  /**
-   * Absolute Unix paths in DuckDB messages (database file, home directory); not inside URLs ({@code
-   * https://...}) or relative paths ({@code ../x}).
-   */
-  private static final Pattern ABSOLUTE_PATH =
-      Pattern.compile("(?<![\\w.:/~])/(?:[\\w.@-]+/)*[\\w.@-]+");
-
-  /** Where DuckDB's advice starts: "SET memory_limit", links. The model must not follow it. */
-  private static final Pattern ADVICE =
-      Pattern.compile("\\s*(Possible solutions:|See also|For more information).*", Pattern.DOTALL);
-
-  /** A SET statement in DuckDB's advice ("or SET error_on_division_by_zero=false ..."). */
-  private static final Pattern SET_STATEMENT = Pattern.compile("\\bSET\\b");
-
-  /** "(81.1 MiB/122.0 MiB used)": reveals the memory limit. */
-  private static final Pattern MEMORY_USE =
-      Pattern.compile("\\s*\\([\\d.]+ \\w+/[\\d.]+ \\w+ used\\)");
 
   static final String MEMORY_DETAIL =
       "A consulta usou memória demais e foi interrompida. Agregue ou filtre antes e não repita"
@@ -243,12 +221,13 @@ public final class QueryEngine implements SqlExecutor {
 
   private QueryFailedException failure(SQLException e, String sql) {
     String message = String.valueOf(e.getMessage());
+    DuckDbError error = DuckDbError.parse(message);
     Kind kind;
     String detail;
-    if (message.contains("INTERRUPT") || message.contains("Interrupted")) {
+    if (error.disposition() == DuckDbError.Disposition.TIMEOUT) {
       kind = Kind.TIMEOUT;
       detail = timeoutDetail(limits.timeout());
-    } else if (message.contains("Out of Memory") || message.contains("bad allocation")) {
+    } else if (error.disposition() == DuckDbError.Disposition.MEMORY) {
       kind = Kind.MEMORY;
       detail = MEMORY_DETAIL;
     } else if (!database.alive()) {
@@ -261,7 +240,7 @@ public final class QueryEngine implements SqlExecutor {
       return new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
     } else {
       kind = Kind.ERROR;
-      detail = sanitize(message);
+      detail = error.detailForModel();
     }
     // DuckDB's message can repeat values the query built (megabytes) and contain line breaks that
     // would forge log lines (RT-015, RT-017).
@@ -275,66 +254,6 @@ public final class QueryEngine implements SqlExecutor {
 
   static String timeoutDetail(java.time.Duration timeout) {
     return "A consulta passou de %d s e foi interrompida.".formatted(timeout.toSeconds());
-  }
-
-  /**
-   * Error text for the LLM: first lines only (not the internal wrapper), without DuckDB's advice
-   * (links, "SET ..." suggestions the model would try), memory figures or absolute paths, and
-   * short. A message can quote a value the query built, megabytes long ("Could not convert string
-   * '...'"): every quoted literal is cut, and the whole text too, before it costs LLM tokens for
-   * nothing (RT-015).
-   */
-  static String sanitize(String message) {
-    String shortened = shortenLiterals(message, MAX_LITERAL_CHARS);
-    // The regular expressions below then run on a few KB at most.
-    if (shortened.length() > 16 * 1024) {
-      shortened = shortened.substring(0, 16 * 1024);
-    }
-    String text =
-        shortened
-            .lines()
-            .takeWhile(line -> !line.startsWith("LINE "))
-            .collect(Collectors.joining(" "));
-    text = ADVICE.matcher(text).replaceAll("");
-    text = dropFromSetAdvice(text);
-    text = MEMORY_USE.matcher(text).replaceAll("");
-    text = ABSOLUTE_PATH.matcher(text).replaceAll("<caminho>").replaceAll("\\s+", " ").strip();
-    return WorkerProtocol.oneLine(text, WorkerProtocol.MAX_DETAIL_CHARS);
-  }
-
-  /** Cuts each text between single quotes to {@code max} characters, closing it with "…'". */
-  static String shortenLiterals(String text, int max) {
-    StringBuilder out = new StringBuilder(Math.min(text.length(), 4 * 1024));
-    int inside = -1;
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (c == '\'') {
-        if (inside > max) {
-          out.append('…');
-        }
-        inside = inside < 0 ? 0 : -1;
-        out.append(c);
-      } else if (inside < 0) {
-        out.append(c);
-      } else if (inside++ < max) {
-        out.append(c);
-      }
-    }
-    if (inside > max) {
-      out.append('…');
-    }
-    return out.toString();
-  }
-
-  /** Cuts the text at the start of the sentence that suggests a SET statement. */
-  private static String dropFromSetAdvice(String text) {
-    var matcher = SET_STATEMENT.matcher(text);
-    if (!matcher.find()) {
-      return text;
-    }
-    int sentence =
-        Math.max(text.lastIndexOf(". ", matcher.start()), text.lastIndexOf("! ", matcher.start()));
-    return sentence >= 0 ? text.substring(0, sentence + 1) : text.substring(0, matcher.start());
   }
 
   static String abbreviate(String sql) {
