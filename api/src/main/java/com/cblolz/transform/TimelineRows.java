@@ -1,9 +1,11 @@
 package com.cblolz.transform;
 
+import com.cblolz.transform.Tables.GameEvents;
+import com.cblolz.transform.Tables.ItemPurchases;
+import com.cblolz.transform.Tables.PlayerFrames;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,9 +63,9 @@ final class TimelineRows {
   /** A minute frame must be this close to its minute mark (the Riot frames drift ~1 s). */
   private static final long FRAME_TOLERANCE_MS = 5_000;
 
-  final List<Map<String, Object>> events = new ArrayList<>();
-  final List<Map<String, Object>> frames = new ArrayList<>();
-  final List<Map<String, Object>> purchases = new ArrayList<>();
+  final List<Row> events = new ArrayList<>();
+  final List<Row> frames = new ArrayList<>();
+  final List<Row> purchases = new ArrayList<>();
 
   /** Purchase undos without a matching earlier purchase (none in the 2025 data). */
   int unmatchedUndos;
@@ -115,16 +117,16 @@ final class TimelineRows {
   private void addKill(JsonNode event, boolean firstBlood) {
     int killer = event.path("killerId").asInt();
     Participant victim = participant(event.path("victimId").asInt(), "victimId");
-    Map<String, Object> row = event(event, "kill", null);
+    Row row = event(event, "kill", null);
     // An execution (death to a tower or minion) has killerId 0: the kill goes to the other team.
-    row.put(
-        "team_id",
+    row.set(
+        GameEvents.TEAM_ID,
         killer == 0 ? opponent(victim.teamId()) : participant(killer, "killerId").teamId());
-    row.put("player_id", killer == 0 ? null : participant(killer, "killerId").playerId());
-    row.put("victim_player_id", victim.playerId());
-    row.put("first_blood", firstBlood);
-    row.put("bounty_gold", event.path("bounty").asInt(0));
-    row.put("shutdown_gold", event.path("shutdownBounty").asInt(0));
+    row.set(GameEvents.PLAYER_ID, killer == 0 ? null : participant(killer, "killerId").playerId());
+    row.set(GameEvents.VICTIM_PLAYER_ID, victim.playerId());
+    row.set(GameEvents.FIRST_BLOOD, firstBlood);
+    row.set(GameEvents.BOUNTY_GOLD, event.path("bounty").asInt(0));
+    row.set(GameEvents.SHUTDOWN_GOLD, event.path("shutdownBounty").asInt(0));
     finish(row, event, null);
   }
 
@@ -134,9 +136,9 @@ final class TimelineRows {
         "dragon".equals(type)
             ? known(DRAGONS, event.path("monsterSubType").asText(), "dragon type")
             : null;
-    Map<String, Object> row = event(event, type, subtype);
-    row.put("team_id", team(event.path("killerTeamId").asInt()));
-    row.put("player_id", playerOrNull(event.path("killerId").asInt()));
+    Row row = event(event, type, subtype);
+    row.set(GameEvents.TEAM_ID, team(event.path("killerTeamId").asInt()));
+    row.set(GameEvents.PLAYER_ID, playerOrNull(event.path("killerId").asInt()));
     finish(row, event, null);
   }
 
@@ -150,59 +152,61 @@ final class TimelineRows {
         };
     String subtype =
         "tower".equals(type) ? known(TOWERS, event.path("towerType").asText(), "tower type") : null;
-    Map<String, Object> row = event(event, type, subtype);
+    Row row = event(event, type, subtype);
     // teamId is the team that lost the structure.
-    row.put("team_id", opponent(team(event.path("teamId").asInt())));
-    row.put("player_id", playerOrNull(event.path("killerId").asInt()));
+    row.set(GameEvents.TEAM_ID, opponent(team(event.path("teamId").asInt())));
+    row.set(GameEvents.PLAYER_ID, playerOrNull(event.path("killerId").asInt()));
     finish(row, event, known(LANES, event.path("laneType").asText(), "lane"));
   }
 
   private void addPlate(JsonNode event) {
-    Map<String, Object> row = event(event, "turret_plate", null);
-    row.put("team_id", opponent(team(event.path("teamId").asInt())));
-    row.put("player_id", playerOrNull(event.path("killerId").asInt()));
+    Row row = event(event, "turret_plate", null);
+    row.set(GameEvents.TEAM_ID, opponent(team(event.path("teamId").asInt())));
+    row.set(GameEvents.PLAYER_ID, playerOrNull(event.path("killerId").asInt()));
     finish(row, event, known(LANES, event.path("laneType").asText(), "lane"));
   }
 
   /** Starts a game_events row with the columns every event has, in schema order. */
-  private Map<String, Object> event(JsonNode event, String type, String subtype) {
-    Map<String, Object> row = new LinkedHashMap<>();
-    row.put("game_id", gameId);
-    row.put("game_time_seconds", seconds(event));
-    row.put("event_type", type);
-    row.put("subtype", subtype);
-    row.put("team_id", null);
-    row.put("player_id", null);
-    row.put("victim_player_id", null);
-    row.put("assisting_player_ids", null);
-    row.put("lane", null);
-    row.put("first_blood", false);
-    row.put("bounty_gold", null);
-    row.put("shutdown_gold", null);
+  private Row event(JsonNode event, String type, String subtype) {
+    Row row = GameEvents.TABLE.row();
+    row.set(GameEvents.GAME_ID, gameId);
+    row.set(GameEvents.GAME_TIME_SECONDS, seconds(event));
+    row.set(GameEvents.EVENT_TYPE, type);
+    row.set(GameEvents.SUBTYPE, subtype);
+    row.set(GameEvents.TEAM_ID, null);
+    row.set(GameEvents.PLAYER_ID, null);
+    row.set(GameEvents.VICTIM_PLAYER_ID, null);
+    row.set(GameEvents.ASSISTING_PLAYER_IDS, null);
+    row.set(GameEvents.LANE, null);
+    row.set(GameEvents.FIRST_BLOOD, false);
+    row.set(GameEvents.BOUNTY_GOLD, null);
+    row.set(GameEvents.SHUTDOWN_GOLD, null);
     return row;
   }
 
-  private void finish(Map<String, Object> row, JsonNode event, String lane) {
+  private void finish(Row row, JsonNode event, String lane) {
     List<Integer> assists = new ArrayList<>();
     for (JsonNode id : event.path("assistingParticipantIds")) {
       assists.add(participant(id.asInt(), "assistingParticipantIds").playerId());
     }
-    row.put("assisting_player_ids", assists);
-    row.put("lane", lane);
+    row.set(GameEvents.ASSISTING_PLAYER_IDS, assists);
+    row.set(GameEvents.LANE, lane);
     JsonNode position = event.path("position");
-    row.put("position_x", position.path("x").isNumber() ? position.path("x").asInt() : null);
-    row.put("position_y", position.path("y").isNumber() ? position.path("y").asInt() : null);
+    row.set(
+        GameEvents.POSITION_X, position.path("x").isNumber() ? position.path("x").asInt() : null);
+    row.set(
+        GameEvents.POSITION_Y, position.path("y").isNumber() ? position.path("y").asInt() : null);
     events.add(row);
   }
 
   private void addPurchase(JsonNode event) {
     Participant buyer = participant(event.path("participantId").asInt(), "participantId");
-    Map<String, Object> row = new LinkedHashMap<>();
-    row.put("game_id", gameId);
-    row.put("player_id", buyer.playerId());
-    row.put("team_id", buyer.teamId());
-    row.put("game_time_seconds", seconds(event));
-    row.put("item_id", event.path("itemId").asInt());
+    Row row = ItemPurchases.TABLE.row();
+    row.set(ItemPurchases.GAME_ID, gameId);
+    row.set(ItemPurchases.PLAYER_ID, buyer.playerId());
+    row.set(ItemPurchases.TEAM_ID, buyer.teamId());
+    row.set(ItemPurchases.GAME_TIME_SECONDS, seconds(event));
+    row.set(ItemPurchases.ITEM_ID, event.path("itemId").asInt());
     purchases.add(row);
   }
 
@@ -218,10 +222,10 @@ final class TimelineRows {
     int player = participant(event.path("participantId").asInt(), "participantId").playerId();
     int time = seconds(event);
     for (int i = purchases.size() - 1; i >= 0; i--) {
-      Map<String, Object> purchase = purchases.get(i);
-      if (purchase.get("player_id").equals(player)
-          && purchase.get("item_id").equals(item)
-          && (Integer) purchase.get("game_time_seconds") <= time) {
+      Row purchase = purchases.get(i);
+      if (purchase.get(ItemPurchases.PLAYER_ID).equals(player)
+          && purchase.get(ItemPurchases.ITEM_ID).equals(item)
+          && purchase.get(ItemPurchases.GAME_TIME_SECONDS) <= time) {
         purchases.remove(i);
         return;
       }
@@ -246,20 +250,20 @@ final class TimelineRows {
         }
         Participant p = entry.getValue();
         int jungle = Transformer.requiredInt(state, "jungleMinionsKilled");
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("game_id", gameId);
-        row.put("player_id", p.playerId());
-        row.put("team_id", p.teamId());
-        row.put("role", p.role());
-        row.put("minute", minute);
-        row.put("total_gold", Transformer.requiredInt(state, "totalGold"));
-        row.put("current_gold", Transformer.requiredInt(state, "currentGold"));
-        row.put("xp", Transformer.requiredInt(state, "xp"));
-        row.put("level", Transformer.requiredInt(state, "level"));
-        row.put("cs", Transformer.requiredInt(state, "minionsKilled") + jungle);
-        row.put("jungle_cs", jungle);
-        row.put(
-            "damage_to_champions",
+        Row row = PlayerFrames.TABLE.row();
+        row.set(PlayerFrames.GAME_ID, gameId);
+        row.set(PlayerFrames.PLAYER_ID, p.playerId());
+        row.set(PlayerFrames.TEAM_ID, p.teamId());
+        row.set(PlayerFrames.ROLE, p.role());
+        row.set(PlayerFrames.MINUTE, minute);
+        row.set(PlayerFrames.TOTAL_GOLD, Transformer.requiredInt(state, "totalGold"));
+        row.set(PlayerFrames.CURRENT_GOLD, Transformer.requiredInt(state, "currentGold"));
+        row.set(PlayerFrames.XP, Transformer.requiredInt(state, "xp"));
+        row.set(PlayerFrames.LEVEL, Transformer.requiredInt(state, "level"));
+        row.set(PlayerFrames.CS, Transformer.requiredInt(state, "minionsKilled") + jungle);
+        row.set(PlayerFrames.JUNGLE_CS, jungle);
+        row.set(
+            PlayerFrames.DAMAGE_TO_CHAMPIONS,
             Transformer.requiredInt(state.path("damageStats"), "totalDamageDoneToChampions"));
         frames.add(row);
       }
@@ -278,21 +282,21 @@ final class TimelineRows {
     Map<Integer, int[]> byPlayer = new HashMap<>();
     Map<String, Integer> byTeamAndType = new HashMap<>();
     Integer firstBloodKiller = null;
-    for (Map<String, Object> row : events) {
-      String type = (String) row.get("event_type");
+    for (Row row : events) {
+      String type = row.get(GameEvents.EVENT_TYPE);
       if (!"turret_plate".equals(type)) {
-        byTeamAndType.merge(row.get("team_id") + "/" + type, 1, (a, b) -> a + b);
+        byTeamAndType.merge(row.get(GameEvents.TEAM_ID) + "/" + type, 1, (a, b) -> a + b);
       }
       if ("kill".equals(type)) {
-        if (row.get("player_id") instanceof Integer killer) {
+        if (row.get(GameEvents.PLAYER_ID) instanceof Integer killer) {
           byPlayer.computeIfAbsent(killer, k -> new int[3])[0]++;
         }
-        byPlayer.computeIfAbsent((Integer) row.get("victim_player_id"), k -> new int[3])[1]++;
+        byPlayer.computeIfAbsent(row.get(GameEvents.VICTIM_PLAYER_ID), k -> new int[3])[1]++;
         @SuppressWarnings("unchecked")
-        List<Integer> assists = (List<Integer>) row.get("assisting_player_ids");
+        List<Integer> assists = row.get(GameEvents.ASSISTING_PLAYER_IDS);
         assists.forEach(id -> byPlayer.computeIfAbsent(id, k -> new int[3])[2]++);
-        if (Boolean.TRUE.equals(row.get("first_blood"))) {
-          firstBloodKiller = (Integer) row.get("player_id");
+        if (Boolean.TRUE.equals(row.get(GameEvents.FIRST_BLOOD))) {
+          firstBloodKiller = row.get(GameEvents.PLAYER_ID);
         }
       }
     }

@@ -3,6 +3,7 @@ package com.cblolz.query;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.query.QueryFailedException.Kind;
 import com.cblolz.query.QueryResult.Column;
 import com.cblolz.query.QueryResult.Truncation;
@@ -70,10 +71,16 @@ class WorkerProtocolTest {
   }
 
   @Test
-  void errorsKeepTheirKindAndBothMessages() throws IOException {
-    Failure rejected = Failure.of(new QueryRejectedException("tabela x"));
+  void errorsKeepTheirKindAndProblems() throws IOException {
+    Failure rejected =
+        Failure.of(
+            new QueryRejectedException(
+                List.of(
+                    QueryProblem.of(QueryProblem.Code.TABLE, "x"),
+                    QueryProblem.of(QueryProblem.Code.FUNCTION, "getenv"))));
     Failure failed =
-        Failure.of(new QueryFailedException(Kind.MEMORY, QueryEngine.MEMORY_DETAIL, null));
+        Failure.of(
+            new QueryFailedException(Kind.MEMORY, QueryProblem.of(QueryProblem.Code.MEMORY), null));
 
     QueryException r =
         WorkerProtocol.read(WorkerProtocol.write(rejected), Failure.class).toException();
@@ -81,15 +88,32 @@ class WorkerProtocolTest {
         WorkerProtocol.read(WorkerProtocol.write(failed), Failure.class).toException();
 
     assertThat(r).isInstanceOf(QueryRejectedException.class);
-    assertThat(r.detailForModel()).isEqualTo("tabela x");
-    assertThat(r.userMessage()).isEqualTo(QueryRejectedException.USER_MESSAGE);
+    assertThat(r.problems())
+        .containsExactly(
+            QueryProblem.of(QueryProblem.Code.TABLE, "x"),
+            QueryProblem.of(QueryProblem.Code.FUNCTION, "getenv"));
     assertThat(f)
         .isInstanceOfSatisfying(
             QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.MEMORY));
-    assertThat(f.userMessage()).isEqualTo(Kind.MEMORY.userMessage);
-    assertThat(new Failure(false, null, "x").toException())
+    assertThat(f.problems()).containsExactly(QueryProblem.of(QueryProblem.Code.MEMORY));
+    assertThat(new Failure(false, null, List.of()).toException())
         .isInstanceOfSatisfying(
             QueryFailedException.class, e -> assertThat(e.kind()).isEqualTo(Kind.ERROR));
+  }
+
+  /** The worker cannot send a code the app does not know, or a code with the wrong arguments. */
+  @Test
+  void aFailureWithAnUnknownCodeOrWrongArgumentsIsNotRead() {
+    assertThatThrownBy(() ->
+            WorkerProtocol.read(
+                "{\"rejected\":true,\"problems\":[{\"code\":\"NEW_THING\",\"args\":[]}]}",
+                Failure.class))
+        .isInstanceOf(IOException.class);
+    assertThatThrownBy(() ->
+            WorkerProtocol.read(
+                "{\"rejected\":true,\"problems\":[{\"code\":\"TABLE\",\"args\":[]}]}",
+                Failure.class))
+        .isInstanceOf(IOException.class);
   }
 
   @Test
@@ -130,11 +154,20 @@ class WorkerProtocolTest {
   @Test
   void failuresFromTheWorkerAreCappedInTheApp() {
     String huge = "y".repeat(1_000_000) + "\nERROR forged";
+    List<QueryProblem> many = new java.util.ArrayList<>();
+    for (int i = 0; i < 1000; i++) {
+      many.add(new QueryProblem(QueryProblem.Code.DUCKDB, List.of(huge + i)));
+    }
     for (Failure failure :
-        List.of(new Failure(true, null, huge), new Failure(false, Kind.ERROR, huge))) {
-      assertThat(failure.toException().detailForModel())
-          .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1)
-          .doesNotContain("\n");
+        List.of(new Failure(true, null, many), new Failure(false, Kind.ERROR, many))) {
+      QueryException e = failure.toException();
+      assertThat(e.problems()).hasSizeLessThanOrEqualTo(QueryException.MAX_PROBLEMS);
+      for (QueryProblem problem : e.problems()) {
+        assertThat(problem.arg(0))
+            .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1)
+            .doesNotContain("\n");
+      }
+      assertThat(QueryFeedback.forModel(e)).hasSizeLessThanOrEqualTo(501).doesNotContain("\n");
     }
   }
 }

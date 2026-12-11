@@ -74,7 +74,8 @@ class EvalConfiguration {
         eval.models().isEmpty() ? List.of(firstAvailable(llm, clients, pacer, out)) : eval.models();
     List<EvalRunner.Contender> contenders = new ArrayList<>();
     for (String model : models) {
-      LlmProperties properties = llm.withModel(model, Thinking.OFF);
+      // One model, no chain: the evals measure each model alone (and reserve budget for it only).
+      LlmProperties properties = llm.withModel(model, Thinking.OFF).alone();
       contenders.add(
           new EvalRunner.Contender(
               model,
@@ -85,8 +86,14 @@ class EvalConfiguration {
                   budget,
                   json)));
     }
-    EvalReport report =
-        new EvalRunner(executor).run(items, contenders, eval.repeat(), budget, eval.writeAnswers());
+    EvalReport report;
+    try {
+      report =
+          new EvalRunner(executor)
+              .run(items, contenders, eval.repeat(), budget, eval.writeAnswers());
+    } finally {
+      contenders.forEach(contender -> contender.analyst().close());
+    }
     Path dir = report.write(eval.outputDir(), json);
     out.print(report.console());
     out.println("EVAL_REPORT " + dir.resolve("report.md"));

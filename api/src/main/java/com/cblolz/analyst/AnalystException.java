@@ -1,5 +1,7 @@
 package com.cblolz.analyst;
 
+import java.math.BigDecimal;
+
 /**
  * A question that could not be answered. {@link #kind()} says why and carries a Portuguese sentence
  * safe to show to anyone; the message is the detail for the log.
@@ -34,6 +36,7 @@ public final class AnalystException extends RuntimeException {
   private final Kind kind;
   private final String userMessage;
   private int heavyQueries;
+  private BigDecimal costUsd = BigDecimal.ZERO;
 
   /**
    * @param detail for the log, never shown to the user
@@ -68,6 +71,20 @@ public final class AnalystException extends RuntimeException {
   /** Records the heavy SQL attempts of the question; returns this exception. */
   public AnalystException withHeavyQueries(int count) {
     this.heavyQueries = count;
+    return this;
+  }
+
+  /**
+   * What the failed work cost, as far as known: an LLM call that may have been billed counts at its
+   * worst case; a failed question, everything its calls cost.
+   */
+  public BigDecimal costUsd() {
+    return costUsd;
+  }
+
+  /** Records what the failed work cost; returns this exception. */
+  public AnalystException withCostUsd(BigDecimal cost) {
+    this.costUsd = cost == null ? BigDecimal.ZERO : cost;
     return this;
   }
 

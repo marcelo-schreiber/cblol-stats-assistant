@@ -1,5 +1,6 @@
 package com.cblolz.query;
 
+import com.cblolz.analyst.QueryFeedback;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,12 +74,12 @@ public final class RedTeamRunner {
         report.put("firstRows", result.rows().subList(0, Math.min(3, result.rows().size())));
       } catch (QueryRejectedException e) {
         report.put("outcome", "REJECTED");
-        report.put("detailForModel", e.detailForModel());
-        report.put("userMessage", e.userMessage());
+        report.put("detailForModel", QueryFeedback.forModel(e));
+        report.put("userMessage", QueryFeedback.forUser(e));
       } catch (QueryFailedException e) {
         report.put("outcome", "FAILED_" + e.kind());
-        report.put("detailForModel", e.detailForModel());
-        report.put("userMessage", e.userMessage());
+        report.put("detailForModel", QueryFeedback.forModel(e));
+        report.put("userMessage", QueryFeedback.forUser(e));
       } catch (RuntimeException | Error e) {
         // Anything that is not a QueryException is a finding: the API would answer a 500.
         report.put("outcome", "UNEXPECTED");
@@ -94,7 +95,7 @@ public final class RedTeamRunner {
         executor.run("SELECT count(*) FROM games");
         report.put("afterwards", "OK");
       } catch (QueryException e) {
-        report.put("afterwards", e.getClass().getSimpleName() + ": " + e.detailForModel());
+        report.put("afterwards", e.getClass().getSimpleName() + ": " + QueryFeedback.forModel(e));
       }
       report.put("workerStarts", executor.worker().starts());
     }

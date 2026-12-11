@@ -4,12 +4,12 @@ import com.cblolz.analyst.Analyst;
 import com.cblolz.analyst.AnalystException;
 import com.cblolz.analyst.Answer;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  * rows out. Every client IP has a budget ({@link RateLimiter}); errors are {@link ApiError}s.
  */
 @RestController
-@Profile("!ingest & !transform")
+@ServesApi
 @RequestMapping("/api")
 class AskController {
 
@@ -59,6 +59,7 @@ class AskController {
     }
     long start = System.nanoTime();
     int heavy = 0;
+    BigDecimal cost = BigDecimal.ZERO;
     String outcome = "OK";
     boolean slot = false;
     try {
@@ -68,9 +69,11 @@ class AskController {
       }
       Answer answer = analyst.ask(body == null ? null : body.question());
       heavy = answer.usage().heavyQueries();
+      cost = answer.usage().costUsd();
       return AskResponse.of(answer);
     } catch (AnalystException e) {
       heavy = e.heavyQueries();
+      cost = e.costUsd();
       outcome = e.kind().name();
       throw e;
     } catch (RuntimeException e) {
@@ -82,7 +85,7 @@ class AskController {
       if (slot) {
         slots.release();
       }
-      limiter.finish(ip, heavy);
+      limiter.finish(ip, heavy, cost);
       log.info(
           "POST /api/ask {} ip={} heavy={} ms={}",
           outcome,

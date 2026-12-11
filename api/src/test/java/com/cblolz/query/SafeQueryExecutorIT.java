@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 import com.cblolz.TestDatabase;
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.query.QueryFailedException.Kind;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -70,7 +71,7 @@ class SafeQueryExecutorIT {
             limits,
             new WorkerProcess(
                 limits,
-                WorkerProcess.command(limits, System.getProperty("java.class.path")),
+                WorkerCommand.of(limits, System.getProperty("java.class.path")),
                 hardTimeout));
     started.add(executor);
     return executor;
@@ -113,8 +114,10 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.MEMORY);
-              assertThat(e.userMessage()).contains("memória");
-              assertThat(e.detailForModel()).contains("memória").doesNotContain("SET", "MiB");
+              assertThat(QueryFeedback.forUser(e)).contains("memória");
+              assertThat(QueryFeedback.forModel(e))
+                  .contains("memória")
+                  .doesNotContain("SET", "MiB");
             });
     // Near the cap the worker may not survive the next query, so it is replaced right away.
     assertThat(((Number) executor.run("SELECT count(*) FROM games").rows().get(0).get(0)))
@@ -141,7 +144,7 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.TIMEOUT);
-              assertThat(e.detailForModel()).contains("30 s");
+              assertThat(QueryFeedback.forModel(e)).contains("30 s");
             });
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
     // The killed worker exits (SIGKILL is asynchronous).
@@ -167,7 +170,8 @@ class SafeQueryExecutorIT {
 
     QueryFailedException e = running.get();
     assertThat(e.kind()).isEqualTo(Kind.MEMORY);
-    assertThat(e.detailForModel()).isEqualTo(WorkerProcess.DIED_DETAIL);
+    assertThat(QueryFeedback.forModel(e))
+        .isEqualTo(QueryFeedback.forModel(QueryProblem.of(QueryProblem.Code.WORKER_DIED)));
     assertThat(executor.run("SELECT 3 AS after").rows()).hasSize(1);
     assertThat(executor.worker().starts()).isEqualTo(2);
   }
@@ -185,7 +189,8 @@ class SafeQueryExecutorIT {
 
     assertThat(first.get().kind()).isEqualTo(Kind.TIMEOUT);
     assertThat(second.get().kind()).isEqualTo(Kind.BUSY);
-    assertThat(second.get().detailForModel()).isEqualTo(WorkerProcess.KILLED_BY_OTHER_DETAIL);
+    assertThat(QueryFeedback.forModel(second.get()))
+        .isEqualTo(QueryFeedback.forModel(QueryProblem.of(QueryProblem.Code.KILLED_BY_OTHER)));
   }
 
   private static CompletableFuture<QueryFailedException> failure(
@@ -227,7 +232,7 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.BUSY);
-              assertThat(e.userMessage()).contains("ocupado");
+              assertThat(QueryFeedback.forUser(e)).contains("ocupado");
             });
     assertThat(slow.get().kind()).isEqualTo(Kind.TIMEOUT);
     assertThat(executor.run("SELECT 1 AS again").rows()).hasSize(1);
@@ -257,18 +262,23 @@ class SafeQueryExecutorIT {
 
     assertThatThrownBy(() -> executor.run("SELECT getenv('HOME')"))
         .isInstanceOfSatisfying(
-            QueryRejectedException.class, e -> assertThat(e.detailForModel()).contains("getenv"));
+            QueryRejectedException.class,
+            e -> assertThat(QueryFeedback.forModel(e)).contains("getenv"));
     assertThatThrownBy(() -> executor.run("SELECT CAST('abc' AS INTEGER) AS n"))
         .isInstanceOfSatisfying(
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.ERROR);
-              assertThat(e.detailForModel()).contains("Conversion");
+              assertThat(QueryFeedback.forModel(e)).contains("Conversion");
             });
     // Too long or empty: refused in the app, before reaching the worker.
     assertThatThrownBy(() -> executor.run(" ")).isInstanceOf(QueryRejectedException.class);
     assertThatThrownBy(() -> executor.run("SELECT '" + "x".repeat(10_001) + "'"))
-        .hasMessageContaining("máximo");
+        .isInstanceOfSatisfying(
+            QueryRejectedException.class,
+            e ->
+                assertThat(e.problems().stream().map(QueryProblem::code))
+                    .contains(QueryProblem.Code.TOO_LONG));
     assertThat(executor.worker().starts()).isOne();
   }
 
@@ -282,7 +292,7 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
-              assertThat(e.detailForModel()).doesNotContain("does/not/exist");
+              assertThat(QueryFeedback.forModel(e)).doesNotContain("does/not/exist");
             });
     long start = System.nanoTime();
     assertThatThrownBy(executor::schema).isInstanceOf(QueryFailedException.class);
@@ -303,7 +313,10 @@ class SafeQueryExecutorIT {
 
     ProcessHandle.of(executor.worker().pid().orElseThrow()).orElseThrow().destroyForcibly();
     long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-    while (executor.worker().starts() < 2 && System.nanoTime() < deadline) {
+    // starts() counts a start when it begins: wait for the replacement to be ready too.
+    while ((executor.worker().starts() < 2
+            || executor.workerState() != SafeQueryExecutor.WorkerState.READY)
+        && System.nanoTime() < deadline) {
       assertThat(executor.workerState()).isNotEqualTo(SafeQueryExecutor.WorkerState.UNAVAILABLE);
       Thread.sleep(20);
     }
@@ -393,7 +406,7 @@ class SafeQueryExecutorIT {
                 sandbox,
                 List.of()));
 
-    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
+    List<String> command = WorkerCommand.of(limits, System.getProperty("java.class.path"));
     int launcher = command.indexOf(sandbox.toString());
     assertThat(launcher).isPositive();
     assertThat(command.get(launcher + 1)).isEqualTo("--");
@@ -431,7 +444,7 @@ class SafeQueryExecutorIT {
                 null,
                 options));
 
-    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
+    List<String> command = WorkerCommand.of(limits, System.getProperty("java.class.path"));
     int classpath = command.indexOf("-cp");
     assertThat(command.indexOf(options.getFirst())).isPositive().isLessThan(classpath);
     assertThat(command.indexOf("-Xlog:disable"))
@@ -452,7 +465,7 @@ class SafeQueryExecutorIT {
   void whatTheWorkerWritesOnStdoutDoesNotReachTheProtocol() {
     QueryProperties limits = limits();
     List<String> command =
-        new ArrayList<>(WorkerProcess.command(limits, System.getProperty("java.class.path")));
+        new ArrayList<>(WorkerCommand.of(limits, System.getProperty("java.class.path")));
     int java = command.indexOf(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     command.addAll(
         java,
@@ -485,12 +498,10 @@ class SafeQueryExecutorIT {
         new SafeQueryExecutor(
             limits,
             new WorkerProcess(
-                limits,
-                WorkerProcess.command(limits, jar.get().toString()),
-                Duration.ofSeconds(10)));
+                limits, WorkerCommand.of(limits, jar.get().toString()), Duration.ofSeconds(10)));
     started.add(executor);
 
-    assertThat(WorkerProcess.command(limits, jar.get().toString()))
+    assertThat(WorkerCommand.of(limits, jar.get().toString()))
         .contains("-Dloader.main=" + QueryWorker.class.getName());
     assertThat(executor.run("SELECT count(*) AS n FROM teams").rows()).hasSize(1);
   }

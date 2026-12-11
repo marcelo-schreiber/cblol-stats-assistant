@@ -43,8 +43,8 @@ public final class QueryWorker {
   /**
    * Where the protocol goes: the app's pipe, which the launcher moves from stdout to this
    * descriptor and replaces stdout with stderr ({@code exec "$@" 3>&1 1>&2}, see {@link
-   * WorkerProcess#command}). So nothing the JVM writes on its own, such as the header of a fatal
-   * error, which no option keeps off stdout (RT-018), can reach the protocol.
+   * WorkerCommand#of}). So nothing the JVM writes on its own, such as the header of a fatal error,
+   * which no option keeps off stdout (RT-018), can reach the protocol.
    */
   static final Path PROTOCOL_FD = Path.of("/proc/self/fd/3");
 
@@ -127,7 +127,7 @@ public final class QueryWorker {
                 dataLimitBytes(),
                 ProcessCredentials.self(),
                 null,
-                e.detailForModel(),
+                e.getMessage(),
                 null));
         return 1;
       }
@@ -191,7 +191,7 @@ public final class QueryWorker {
           null,
           Failure.of(
               new QueryFailedException(
-                  QueryFailedException.Kind.ERROR, "Erro interno ao consultar os dados.", e)),
+                  QueryFailedException.Kind.ERROR, QueryProblem.of(QueryProblem.Code.INTERNAL), e)),
           peakRssKb());
     }
   }

@@ -2,7 +2,6 @@ package com.cblolz.api;
 
 import com.cblolz.query.SafeQueryExecutor;
 import java.util.Locale;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  * about the server.
  */
 @RestController
-@Profile("!ingest & !transform")
+@ServesApi
 @RequestMapping("/api")
 class StatusController {
 

@@ -3,6 +3,10 @@ spring:
   main:
     web-application-type: none
 
+# Only builds data: no SQL executor, no analyst (see com.cblolz.AnswersQuestions).
+cblolz:
+  answers-questions: false
+
 ingest:
   output-dir: raw/lta-south-2025
   # In 2025 the Brazilian league ran as LTA South (there is no "CBLOL 2025" on Leaguepedia).

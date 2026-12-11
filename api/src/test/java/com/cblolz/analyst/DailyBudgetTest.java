@@ -38,12 +38,10 @@ class DailyBudgetTest {
     MovableClock clock = new MovableClock();
     DailyBudget budget = new DailyBudget(new BigDecimal("0.11"), clock);
 
-    budget.check();
-    budget.add(new BigDecimal("0.06"));
-    budget.check();
-    budget.add(new BigDecimal("0.05"));
+    budget.reserve(new BigDecimal("0.06")).settle(new BigDecimal("0.06"));
+    budget.reserve(new BigDecimal("0.05")).settle(new BigDecimal("0.05"));
     assertThat(budget.spentToday()).isEqualByComparingTo("0.11");
-    assertThatThrownBy(budget::check)
+    assertThatThrownBy(() -> budget.reserve(new BigDecimal("0.0001")))
         .isInstanceOfSatisfying(
             AnalystException.class,
             e -> {
@@ -52,7 +50,49 @@ class DailyBudgetTest {
             });
 
     clock.now = Instant.parse("2026-12-10T00:00:01Z");
-    budget.check();
+    budget.reserve(new BigDecimal("0.0001"));
     assertThat(budget.spentToday()).isZero();
+  }
+
+  @Test
+  void callsRunningAtTheSameTimeCannotPassTheLimitTogether() {
+    DailyBudget budget = new DailyBudget(new BigDecimal("0.10"), new MovableClock());
+
+    DailyBudget.Reservation first = budget.reserve(new BigDecimal("0.06"));
+    // Nothing is spent yet, but the first call may still cost 0.06.
+    assertThatThrownBy(() -> budget.reserve(new BigDecimal("0.06")))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.BUDGET_EXCEEDED));
+    assertThat(budget.reservedToday()).isEqualByComparingTo("0.06");
+
+    first.settle(new BigDecimal("0.01"));
+    assertThat(budget.reservedToday()).isZero();
+    assertThat(budget.spentToday()).isEqualByComparingTo("0.01");
+    budget.reserve(new BigDecimal("0.06"));
+  }
+
+  @Test
+  void aReservationIsSettledOnce() {
+    DailyBudget budget = new DailyBudget(new BigDecimal("0.10"), new MovableClock());
+    DailyBudget.Reservation call = budget.reserve(new BigDecimal("0.02"));
+
+    call.settle(new BigDecimal("0.02"));
+    call.settle(new BigDecimal("0.02"));
+
+    assertThat(budget.spentToday()).isEqualByComparingTo("0.02");
+    assertThat(budget.reservedToday()).isZero();
+  }
+
+  @Test
+  void aCallThatCrossesMidnightIsSpentOnTheNewDay() {
+    MovableClock clock = new MovableClock();
+    DailyBudget budget = new DailyBudget(new BigDecimal("0.10"), clock);
+    DailyBudget.Reservation call = budget.reserve(new BigDecimal("0.05"));
+
+    clock.now = Instant.parse("2026-12-10T00:00:01Z");
+    call.settle(new BigDecimal("0.01"));
+
+    assertThat(budget.spentToday()).isEqualByComparingTo("0.01");
+    assertThat(budget.reservedToday()).isZero();
   }
 }

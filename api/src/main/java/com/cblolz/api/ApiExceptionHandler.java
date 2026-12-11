@@ -7,7 +7,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +23,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * an internal detail: those go to the log.
  */
 @RestControllerAdvice
-@Profile("!ingest & !transform")
+@ServesApi
 class ApiExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
@@ -78,6 +77,12 @@ class ApiExceptionHandler {
               HttpStatus.TOO_MANY_REQUESTS,
               "RATE_LIMITED",
               "Sua última pergunta exigiu demais do servidor. Espere um pouco e tente de novo.",
+              refusal.retryAfter());
+      case SPENT ->
+          respond(
+              HttpStatus.TOO_MANY_REQUESTS,
+              "DAILY_LIMIT",
+              "Você atingiu o limite de perguntas de hoje. Tente de novo amanhã.",
               refusal.retryAfter());
     };
   }

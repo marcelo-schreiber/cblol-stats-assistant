@@ -198,7 +198,7 @@ public final class EvalRunner {
         references.put(item.id(), result);
       } catch (QueryException e) {
         throw new IllegalStateException(
-            "reference_sql of " + item.id() + " failed: " + e.detailForModel(), e);
+            "reference_sql of " + item.id() + " failed: " + e.getMessage(), e);
       }
     }
     return references;

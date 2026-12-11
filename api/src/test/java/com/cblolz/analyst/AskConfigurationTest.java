@@ -28,6 +28,12 @@ class AskConfigurationTest {
         }
 
         @Override
+        public int maxRows() {
+
+          return 50;
+        }
+
+        @Override
         public DatabaseSchema schema() {
           return new DatabaseSchema(List.of());
         }

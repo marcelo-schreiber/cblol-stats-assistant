@@ -1,2 +1,13 @@
 # Vulnerabilities Trivy reports that do not apply to cblolz, one ID per line, each with the reason
 # and the date it was checked. Remove a line once the dependency is updated.
+
+# Spring Framework 6.2.19 is the last 6.2 release; the fix is only in 7.0.9 (Spring Boot 4), so these
+# cannot be fixed on Boot 3.5. None applies to cblolz (checked 2026-12-11): the API is servlet MVC
+# returning JSON only, with no view technology, no Server-Sent Events and no WebFlux endpoints;
+# spring-webflux is on the class path only because Spring AI depends on it.
+# XsltView remote code execution (spring-webmvc): no XSLT views.
+CVE-2026-47884
+# Stream corruption in SSE with views (spring-webmvc and spring-webflux): no SseEmitter, no views.
+CVE-2026-47890
+# Header predicate bypass in WebFlux functional endpoints: no RouterFunction.
+CVE-2026-47892

@@ -37,7 +37,7 @@ class WorkerLogForwardingTest {
   private static List<String> forward(InputStream in, int maxLine, long budget, AtomicLong clock)
       throws IOException {
     List<String> lines = new ArrayList<>();
-    WorkerProcess.forwardLines(in, maxLine, budget, clock::get, lines::add);
+    WorkerLogs.forwardLines(in, maxLine, budget, clock::get, lines::add);
     return lines;
   }
 

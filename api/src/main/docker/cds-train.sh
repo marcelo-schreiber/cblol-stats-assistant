@@ -12,7 +12,7 @@
 # that both are really mapped.
 #
 #   cds-train.sh <app JVM options...>
-# The app's options are the ENTRYPOINT's. The worker's come from WorkerProcess.command (those that
+# The app's options are the ENTRYPOINT's. The worker's come from WorkerCommand.of (those that
 # matter to an archive: heap, GC) and from QUERY_WORKER_JVM_OPTIONS.
 set -eu
 out=/app/cds

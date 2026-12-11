@@ -16,6 +16,7 @@ import com.cblolz.analyst.Analyst;
 import com.cblolz.analyst.AnalystException;
 import com.cblolz.analyst.Answer;
 import com.cblolz.analyst.DailyBudget;
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.api.ApiProperties.ClientIpSource;
 import com.cblolz.query.QueryResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,6 +48,7 @@ class AskControllerTest {
           ClientIpSource.X_FORWARDED_FOR_LAST,
           3,
           30,
+          new BigDecimal("0.01"),
           Duration.ofMinutes(1),
           Duration.ofHours(1),
           100,
@@ -113,9 +115,25 @@ class AskControllerTest {
         .andExpect(jsonPath("$.assumptions[0]").value("Considerei todos os torneios."))
         .andExpect(jsonPath("$.data.columns[0]").value("games"))
         .andExpect(jsonPath("$.data.rows[0][0]").value(194))
-        .andExpect(jsonPath("$.notes[0]").value(QueryResult.Truncation.ROWS.note()))
+        .andExpect(jsonPath("$.notes[0]").value(QueryFeedback.note(QueryResult.Truncation.ROWS)))
         // Cost and tokens stay in the log.
         .andExpect(jsonPath("$.usage").doesNotExist());
+  }
+
+  /** What a question spent counts against its IP's daily share, failed questions included. */
+  @Test
+  void anIpThatSpentItsShareOfTheDayGetsDailyLimit() throws Exception {
+    when(analyst.ask("cara"))
+        .thenThrow(failure(AnalystException.Kind.NO_VALID_SQL).withCostUsd(new BigDecimal("0.01")));
+
+    ask("3.0.0.1", "{\"question\": \"cara\"}").andExpect(status().isUnprocessableEntity());
+    ask("3.0.0.1", "{\"question\": \"cara\"}")
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.error").value("DAILY_LIMIT"))
+        .andExpect(header().exists("Retry-After"));
+    // Another IP still asks.
+    when(analyst.ask("Quantos jogos?")).thenReturn(answer(0));
+    ask("3.0.0.2", "{\"question\": \"Quantos jogos?\"}").andExpect(status().isOk());
   }
 
   /** C2: two questions at a time from everyone; the third waits a little, then gets 503 BUSY. */

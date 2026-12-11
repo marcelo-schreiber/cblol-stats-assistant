@@ -2,10 +2,11 @@
  * The page's behaviour: the server's status (Render's free plan sleeps, and its worker can be
  * restarting), the question form, the waits the API asks for, and the result area.
  */
-import { ask, fetchStatus, type AskError, type ServerStatus } from "./api";
+import { ask, type AskError, type ServerStatus } from "./api";
 import { MAX_QUESTION_LENGTH } from "./config";
 import { formatWait } from "./format";
 import { renderAnswer, renderError, renderLoading } from "./render";
+import { badgeFor, createServerMonitor, type ShownStatus } from "./server";
 
 export interface AppOptions {
   baseUrl: string;
@@ -27,12 +28,12 @@ export interface AppOptions {
 
 export interface App {
   submit(question: string): Promise<void>;
-  status(): ServerStatus | "checking";
+  status(): ShownStatus;
   /** Stops timers (tests). */
   stop(): void;
 }
 
-const STATUS_LABELS: Record<ServerStatus | "checking", string> = {
+const STATUS_LABELS: Record<ShownStatus, string> = {
   checking: "Conectando",
   ready: "Pronto",
   starting: "Acordando",
@@ -55,7 +56,20 @@ function byId<T extends HTMLElement>(root: ParentNode, id: string): T {
   return element;
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** What the ask button says and whether it works: a pure function of the question's state. */
+export function buttonFor(
+  busy: boolean,
+  cooldownLeftSeconds: number,
+): {
+  disabled: boolean;
+  label: string;
+} {
+  if (busy) return { disabled: true, label: "Perguntando…" };
+  if (cooldownLeftSeconds > 0) {
+    return { disabled: true, label: `Aguarde ${formatWait(cooldownLeftSeconds)}` };
+  }
+  return { disabled: false, label: "Perguntar" };
+}
 
 export function start(root: ParentNode, options: AppOptions): App {
   const form = byId<HTMLFormElement>(root, "ask-form");
@@ -74,116 +88,36 @@ export function start(root: ParentNode, options: AppOptions): App {
   const slowCheckMs = options.slowCheckMs ?? 3_000;
   const call = { baseUrl: options.baseUrl, ...(options.fetch ? { fetch: options.fetch } : {}) };
 
-  let status: ServerStatus | "checking" = "checking";
-  /** When the status was last read from the server. */
-  let checkedAt = 0;
-  /** A status request has been pending for longer than slowCheckMs. */
-  let slowCheck = false;
-  let polling: Promise<void> | null = null;
-  let pollUntil = 0;
+  /** The question being asked, and how long the API asked us to wait. */
   let busy = false;
   let cooldownUntil = 0;
   let stopped = false;
   const timers = new Set<ReturnType<typeof setInterval>>();
-  const readyWaiters = new Set<() => void>();
 
-  /**
-   * What the corner says. While the page still checks, a slow or failed check is a server waking up
-   * (Render holds the first request ~40 s, and its proxy may answer without CORS meanwhile); "Sem
-   * conexão" only once the page gives up.
-   */
-  function renderBadge() {
-    const waking =
-      (status === "checking" && slowCheck) || (status === "offline" && polling !== null);
-    const shown = waking ? "starting" : status;
-    statusBadge.dataset.status = shown;
-    statusBadge.textContent = STATUS_LABELS[shown];
-  }
-
-  function setStatus(next: ServerStatus | "checking") {
-    status = next;
-    if (next !== "checking") {
-      checkedAt = Date.now();
-    }
-    renderBadge();
-    if (next === "ready") {
-      for (const wake of readyWaiters) wake();
-      readyWaiters.clear();
-    }
-  }
-
-  /** Checks the status until it is ready or the deadline passes; one loop at a time. */
-  function poll(forMs: number): Promise<void> {
-    pollUntil = Math.max(pollUntil, Date.now() + forMs);
-    if (polling) {
-      return polling;
-    }
-    polling = (async () => {
-      try {
-        while (!stopped) {
-          const slow = setTimeout(() => {
-            slowCheck = true;
-            renderBadge();
-          }, slowCheckMs);
-          const next = await fetchStatus(call);
-          clearTimeout(slow);
-          slowCheck = false;
-          if (stopped) return;
-          setStatus(next);
-          if (next === "ready" || Date.now() >= pollUntil) return;
-          await sleep(delays[next]);
-        }
-      } finally {
-        polling = null;
-        renderBadge();
-      }
-    })();
-    renderBadge();
-    return polling;
-  }
-
-  /** A "ready" older than refreshMs may be a server that went back to sleep. */
-  function readyIsFresh(): boolean {
-    return status === "ready" && Date.now() - checkedAt < refreshMs;
-  }
+  const server = createServerMonitor({
+    call,
+    delays,
+    slowCheckMs,
+    refreshMs,
+    onChange(state) {
+      const shown = badgeFor(state);
+      statusBadge.dataset.status = shown;
+      statusBadge.textContent = STATUS_LABELS[shown];
+    },
+  });
 
   /** Checks again now, if nothing is checking already. */
   function refresh() {
-    if (!stopped && polling === null && document.visibilityState !== "hidden") {
-      void poll(backgroundPollMs);
+    if (!stopped && !server.state().polling && document.visibilityState !== "hidden") {
+      void server.poll(backgroundPollMs);
     }
-  }
-
-  /** Resolves true once the server is ready, false after the timeout. */
-  function waitForReady(timeoutMs: number): Promise<boolean> {
-    if (status === "ready") return Promise.resolve(true);
-    return new Promise((resolve) => {
-      const wake = () => {
-        clearTimeout(timer);
-        resolve(true);
-      };
-      const timer = setTimeout(() => {
-        readyWaiters.delete(wake);
-        resolve(false);
-      }, timeoutMs);
-      readyWaiters.add(wake);
-      void poll(timeoutMs);
-    });
   }
 
   function updateButton() {
-    const left = Math.ceil((cooldownUntil - Date.now()) / 1000);
-    if (busy) {
-      button.disabled = true;
-      button.textContent = "Perguntando…";
-    } else if (left > 0) {
-      button.disabled = true;
-      button.textContent = `Aguarde ${formatWait(left)}`;
-    } else {
-      button.disabled = false;
-      button.textContent = "Perguntar";
-    }
-    for (const example of examples) example.disabled = button.disabled;
+    const state = buttonFor(busy, Math.ceil((cooldownUntil - Date.now()) / 1000));
+    button.disabled = state.disabled;
+    button.textContent = state.label;
+    for (const example of examples) example.disabled = state.disabled;
   }
 
   function startCooldown(seconds: number) {
@@ -234,8 +168,8 @@ export function start(root: ParentNode, options: AppOptions): App {
       startCooldown(error.retryAfterSeconds);
     }
     if (error.kind === "network" || error.code === "UNAVAILABLE") {
-      setStatus(error.kind === "network" ? "offline" : "unavailable");
-      void poll(backgroundPollMs);
+      server.set(error.kind === "network" ? "offline" : "unavailable");
+      void server.poll(backgroundPollMs);
     }
   }
 
@@ -262,12 +196,13 @@ export function start(root: ParentNode, options: AppOptions): App {
     try {
       // A worker that failed to start is retried by the next question, so only a server that is
       // asleep or still starting is worth waiting for.
-      if (status === "ready" && !readyIsFresh()) {
-        setStatus("checking");
+      if (server.state().status === "ready" && !server.readyIsFresh()) {
+        server.set("checking");
       }
+      const status = server.state().status;
       if (status === "checking" || status === "starting" || status === "offline") {
         const stopWaking = showLoading(question, "waking");
-        const ready = await waitForReady(wakeTimeoutMs);
+        const ready = await server.waitForReady(wakeTimeoutMs);
         stopWaking();
         if (!ready) {
           showError({
@@ -327,21 +262,22 @@ export function start(root: ParentNode, options: AppOptions): App {
   if (shared) {
     input.value = shared.slice(0, MAX_QUESTION_LENGTH);
   }
-  setStatus("checking");
+  server.set("checking");
   updateCounter();
   updateButton();
   // The first request wakes Render up while the visitor is still typing. Then a visible page checks
   // again every refreshMs and when it comes back into view; a hidden one lets the server sleep.
-  void poll(backgroundPollMs);
+  void server.poll(backgroundPollMs);
   const refresher = setInterval(refresh, refreshMs);
   timers.add(refresher);
   document.addEventListener("visibilitychange", refresh);
 
   return {
     submit,
-    status: () => status,
+    status: () => server.state().status,
     stop() {
       stopped = true;
+      server.stop();
       document.removeEventListener("visibilitychange", refresh);
       for (const timer of timers) clearInterval(timer);
       timers.clear();

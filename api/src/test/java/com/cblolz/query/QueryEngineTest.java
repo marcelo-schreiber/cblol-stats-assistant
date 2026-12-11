@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cblolz.TestDatabase;
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.query.QueryFailedException.Kind;
 import com.cblolz.query.QueryResult.Truncation;
 import java.nio.file.Path;
@@ -176,8 +177,8 @@ class QueryEngineTest {
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.MEMORY);
               // RT-005: no "SET memory_limit" advice, no memory figures, no link.
-              assertThat(e.detailForModel())
-                  .isEqualTo(QueryEngine.MEMORY_DETAIL)
+              assertThat(QueryFeedback.forModel(e))
+                  .isEqualTo(QueryFeedback.forModel(QueryProblem.of(QueryProblem.Code.MEMORY)))
                   .doesNotContain("SET", "MiB", "http");
             });
     assertThat(executor.run("SELECT 42 AS ok").rows()).containsExactly(List.of(42));
@@ -210,8 +211,8 @@ class QueryEngineTest {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.TIMEOUT);
-              assertThat(e.userMessage()).contains("demorou");
-              assertThat(e.detailForModel()).contains("1 s");
+              assertThat(QueryFeedback.forUser(e)).contains("demorou");
+              assertThat(QueryFeedback.forModel(e)).contains("1 s");
             });
   }
 
@@ -238,15 +239,19 @@ class QueryEngineTest {
         .isInstanceOfSatisfying(
             QueryFailedException.class,
             e -> {
-              assertThat(e.detailForModel()).contains("Conversion").doesNotContain("LINE", "c1");
-              assertThat(e.userMessage()).isEqualTo(Kind.ERROR.userMessage);
+              assertThat(QueryFeedback.forModel(e))
+                  .contains("Conversion")
+                  .doesNotContain("LINE", "c1");
+              assertThat(QueryFeedback.forUser(e))
+                  .isEqualTo("Não consegui consultar os dados para essa pergunta.");
             });
     assertThatThrownBy(() -> executor().run("SELECT getenv('HOME')"))
         .isInstanceOfSatisfying(
             QueryRejectedException.class,
             e -> {
-              assertThat(e.detailForModel()).contains("getenv");
-              assertThat(e.userMessage()).isEqualTo(QueryRejectedException.USER_MESSAGE);
+              assertThat(QueryFeedback.forModel(e)).contains("getenv");
+              assertThat(QueryFeedback.forUser(e))
+                  .isEqualTo("Não consegui montar uma consulta válida para essa pergunta.");
             });
   }
 
@@ -269,7 +274,8 @@ class QueryEngineTest {
         executor.run(sql);
         accepted = sql;
       } catch (QueryRejectedException e) {
-        assertThat(e.detailForModel()).isEqualTo(SqlValidator.TOO_DEEP);
+        assertThat(QueryFeedback.forModel(e))
+            .isEqualTo(QueryFeedback.forModel(QueryProblem.of(QueryProblem.Code.TOO_DEEP)));
         break;
       }
     }
@@ -299,7 +305,7 @@ class QueryEngineTest {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
-              assertThat(e.detailForModel()).doesNotContain("abc");
+              assertThat(QueryFeedback.forModel(e)).doesNotContain("abc");
             });
   }
 
@@ -332,7 +338,7 @@ class QueryEngineTest {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
-              assertThat(e.detailForModel()).doesNotContain("does/not/exist");
+              assertThat(QueryFeedback.forModel(e)).doesNotContain("does/not/exist");
             });
     assertThatThrownBy(executor::schema)
         .isInstanceOfSatisfying(
@@ -381,7 +387,7 @@ class QueryEngineTest {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.ERROR);
-              assertThat(e.detailForModel())
+              assertThat(QueryFeedback.forModel(e))
                   .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1)
                   .contains("Could not convert string")
                   .contains("…'")

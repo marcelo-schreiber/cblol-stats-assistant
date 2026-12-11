@@ -1,5 +1,6 @@
 package com.cblolz.query;
 
+import com.cblolz.query.QueryProblem.Code;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.exc.StreamConstraintsException;
@@ -12,9 +13,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -35,6 +36,55 @@ public final class SqlValidator {
    */
   private static final Set<String> ALLOWED_TABLE_REFS =
       Set.of("BASE_TABLE", "SUBQUERY", "JOIN", "TABLE_FUNCTION", "EMPTY", "EXPRESSION_LIST");
+
+  /**
+   * Expression nodes a query may hold, by their {@code class} and the {@code type}s allowed for it.
+   * An allowlist, like the FROM and function checks: a node of any other class or type (a {@code ?}
+   * parameter, COLLATE, or a kind a new DuckDB version adds, which nothing here has checked) is
+   * refused instead of passing unseen. FUNCTION and WINDOW nodes are also checked by function name,
+   * and every node's children are walked whatever its class.
+   */
+  static final Map<String, Set<String>> ALLOWED_EXPRESSIONS =
+      Map.ofEntries(
+          Map.entry("COLUMN_REF", Set.of("COLUMN_REF")),
+          Map.entry("CONSTANT", Set.of("VALUE_CONSTANT")),
+          Map.entry(
+              "COMPARISON",
+              Set.of(
+                  "COMPARE_EQUAL",
+                  "COMPARE_NOTEQUAL",
+                  "COMPARE_LESSTHAN",
+                  "COMPARE_GREATERTHAN",
+                  "COMPARE_LESSTHANOREQUALTO",
+                  "COMPARE_GREATERTHANOREQUALTO",
+                  "COMPARE_DISTINCT_FROM",
+                  "COMPARE_NOT_DISTINCT_FROM")),
+          Map.entry("CONJUNCTION", Set.of("CONJUNCTION_AND", "CONJUNCTION_OR")),
+          Map.entry("BETWEEN", Set.of("COMPARE_BETWEEN", "COMPARE_NOT_BETWEEN")),
+          Map.entry("CASE", Set.of("CASE_EXPR")),
+          Map.entry("CAST", Set.of("OPERATOR_CAST")),
+          Map.entry(
+              "OPERATOR",
+              Set.of(
+                  "OPERATOR_NOT",
+                  "OPERATOR_IS_NULL",
+                  "OPERATOR_IS_NOT_NULL",
+                  "OPERATOR_COALESCE",
+                  "OPERATOR_TRY",
+                  "OPERATOR_UNPACK",
+                  "COMPARE_IN",
+                  "COMPARE_NOT_IN",
+                  "ARRAY_EXTRACT",
+                  "ARRAY_SLICE",
+                  "ARRAY_CONSTRUCTOR",
+                  "STRUCT_EXTRACT")),
+          Map.entry("FUNCTION", Set.of("FUNCTION")),
+          Map.entry("SUBQUERY", Set.of("SUBQUERY")),
+          Map.entry("STAR", Set.of("STAR")),
+          Map.entry("LAMBDA", Set.of("LAMBDA")),
+          Map.entry("POSITIONAL_REFERENCE", Set.of("POSITIONAL_REFERENCE")),
+          // The target of a cast (DuckDB 2.x); only built-in types, never one from a schema.
+          Map.entry("TYPE", Set.of("TYPE")));
 
   /** The only table function: expanding a list. range and generate_series can amplify rows. */
   private static final Set<String> ALLOWED_TABLE_FUNCTIONS = Set.of("unnest");
@@ -264,9 +314,6 @@ public final class SqlValidator {
   /** Levels the executor's wrapper adds around a validated query (subquery and per-type cuts). */
   static final int WRAPPER_DEPTH = 16;
 
-  static final String TOO_DEEP =
-      "A consulta é aninhada demais (expressões ou subconsultas dentro de outras); simplifique-a.";
-
   /** The functions a query may call (operators included), for the LLM's prompt. */
   public static Set<String> allowedFunctions() {
     return ALLOWED_FUNCTIONS;
@@ -327,7 +374,7 @@ public final class SqlValidator {
     try {
       tree = json.readTree(serialized);
     } catch (StreamConstraintsException e) {
-      throw new QueryRejectedException(TOO_DEEP);
+      throw new QueryRejectedException(Code.TOO_DEEP);
     } catch (IOException e) {
       throw new IllegalStateException("DuckDB returned invalid JSON for a parse tree", e);
     }
@@ -335,55 +382,52 @@ public final class SqlValidator {
       if ("parser".equals(tree.path("error_type").asText())) {
         String message = tree.path("error_message").asText();
         if (message.toLowerCase(Locale.ROOT).contains("max expression depth")) {
-          // Our own text: the model must not be told to raise the limit.
-          throw new QueryRejectedException(TOO_DEEP);
+          // Our own problem: the model must not be told to raise the limit.
+          throw new QueryRejectedException(Code.TOO_DEEP);
         }
-        String detail = DuckDbError.parser(message).detailForModel();
+        List<QueryProblem> problems = new ArrayList<>();
+        problems.add(DuckDbError.parser(message).problem());
         if (message.toUpperCase(Locale.ROOT).contains("NEAR \"QUALIFY\"")) {
           // The models keep writing ORDER BY before QUALIFY and fall back to LIMIT, which drops
           // ties: say where it goes.
-          detail += " QUALIFY vem depois de GROUP BY e HAVING e antes de ORDER BY e LIMIT.";
+          problems.add(QueryProblem.of(Code.QUALIFY_PLACEMENT));
         }
-        throw new QueryRejectedException(detail);
+        throw new QueryRejectedException(problems);
       }
-      throw new QueryRejectedException(
-          "Só é permitida uma consulta SELECT (leitura). Comandos que alteram dados, configuração"
-              + " ou arquivos não são aceitos.");
+      throw new QueryRejectedException(Code.NOT_SELECT);
     }
     JsonNode statements = tree.path("statements");
     if (statements.size() != 1) {
-      throw new QueryRejectedException(
-          "Envie exatamente uma consulta SELECT; vieram " + statements.size() + ".");
+      throw new QueryRejectedException(Code.STATEMENT_COUNT, statements.size());
     }
     String top = statements.path(0).path("node").path("type").asText();
     if (!TOP_NODES.contains(top)) {
-      throw new QueryRejectedException("Só é permitida uma consulta SELECT (tipo " + top + ").");
+      throw new QueryRejectedException(Code.TOP_NODE, top);
     }
 
     Set<String> cteNames = new HashSet<>();
     collectCteNames(tree, cteNames);
-    List<String> problems = new ArrayList<>();
+    List<QueryProblem> problems = new ArrayList<>();
     check(tree, tables, cteNames, problems);
     checkText(tree, problems);
     if (!problems.isEmpty()) {
-      throw new QueryRejectedException(String.join(" ", new LinkedHashSet<>(problems)));
+      throw new QueryRejectedException(problems);
     }
     try {
       return scalar(connection, "SELECT json_deserialize_sql(CAST(? AS JSON))", serialized);
     } catch (SQLException e) {
       // Not expected below the depth limit; a rejection keeps the reason for the model.
-      throw new QueryRejectedException(TOO_DEEP);
+      throw new QueryRejectedException(Code.TOO_DEEP);
     }
   }
 
   /** Rejects empty SQL and SQL longer than {@code maxSqlLength} characters. */
   static void checkLength(String sql, int maxSqlLength) {
     if (sql == null || sql.isBlank()) {
-      throw new QueryRejectedException("A consulta está vazia.");
+      throw new QueryRejectedException(Code.EMPTY);
     }
     if (sql.length() > maxSqlLength) {
-      throw new QueryRejectedException(
-          "A consulta tem %d caracteres; o máximo é %d.".formatted(sql.length(), maxSqlLength));
+      throw new QueryRejectedException(Code.TOO_LONG, sql.length(), maxSqlLength);
     }
   }
 
@@ -399,9 +443,12 @@ public final class SqlValidator {
   }
 
   private static void check(
-      JsonNode node, Set<String> tables, Set<String> cteNames, List<String> problems) {
+      JsonNode node, Set<String> tables, Set<String> cteNames, List<QueryProblem> problems) {
     if (node.isObject() && node.has("from_table")) {
       checkTableRef(node.get("from_table"), problems);
+    }
+    if (node.isObject() && node.has("class")) {
+      checkExpression(node, problems);
     }
     if (node.isObject()) {
       switch (node.path("type").asText()) {
@@ -409,19 +456,15 @@ public final class SqlValidator {
         case "TABLE_FUNCTION" -> {
           String name = lower(node.path("function").path("function_name").asText());
           if (!ALLOWED_TABLE_FUNCTIONS.contains(name)) {
-            problems.add(
-                "A função de tabela %s não é permitida; leia só as tabelas do schema (unnest pode)."
-                    .formatted(name));
+            problems.add(QueryProblem.of(Code.TABLE_FUNCTION, name));
           }
         }
         case "FUNCTION" -> checkFunction(node, problems);
-        case "RECURSIVE_CTE_NODE" ->
-            problems.add("WITH RECURSIVE não é permitido; escreva a consulta sem recursão.");
+        case "RECURSIVE_CTE_NODE" -> problems.add(QueryProblem.of(Code.RECURSIVE_CTE));
         default -> {
           if ("CTE_MATERIALIZE_NEVER".equals(node.path("materialized").asText())) {
             // Inlined at every use: two uses per level double the plan (2^20 copies of a table).
-            problems.add(
-                "CTE com NOT MATERIALIZED não é permitida; use WITH nome AS (...) sem essa opção.");
+            problems.add(QueryProblem.of(Code.NOT_MATERIALIZED_CTE));
           }
           if (node.path("type").asText().startsWith("WINDOW_")) {
             checkFunction(node, problems);
@@ -435,16 +478,14 @@ public final class SqlValidator {
   }
 
   /** Quoted literals and aliases: short, as a query needs them (see {@link #MAX_LITERAL_CHARS}). */
-  private static void checkText(JsonNode tree, List<String> problems) {
+  private static void checkText(JsonNode tree, List<QueryProblem> problems) {
     int[] total = {0};
     walk(
         tree,
         node -> {
           String alias = node.path("alias").asText("");
           if (alias.length() > MAX_ALIAS_CHARS) {
-            problems.add(
-                "Nomes de coluna e apelidos têm no máximo %d caracteres; use um nome curto."
-                    .formatted(MAX_ALIAS_CHARS));
+            problems.add(QueryProblem.of(Code.ALIAS_TOO_LONG, MAX_ALIAS_CHARS));
           }
           if ("VALUE_CONSTANT".equals(node.path("type").asText())) {
             // DuckDB 2.x: {"literal": {"kind": "STRING", "text": ...}}; 1.x: {"value": {"value":
@@ -457,18 +498,13 @@ public final class SqlValidator {
               int length = text.asText().length();
               total[0] += length;
               if (length > MAX_LITERAL_CHARS) {
-                problems.add(
-                    ("Textos entre aspas têm no máximo %d caracteres; compare nomes com ILIKE e um"
-                            + " trecho curto.")
-                        .formatted(MAX_LITERAL_CHARS));
+                problems.add(QueryProblem.of(Code.LITERAL_TOO_LONG, MAX_LITERAL_CHARS));
               }
             }
           }
         });
     if (total[0] > MAX_LITERALS_CHARS) {
-      problems.add(
-          "Os textos entre aspas da consulta somam mais de %d caracteres; a consulta deve ler os"
-              + " dados do banco, não escrever texto.".formatted(MAX_LITERALS_CHARS));
+      problems.add(QueryProblem.of(Code.LITERALS_TOO_LONG, MAX_LITERALS_CHARS));
     }
   }
 
@@ -481,19 +517,15 @@ public final class SqlValidator {
     }
   }
 
-  private static void checkTableRef(JsonNode ref, List<String> problems) {
+  private static void checkTableRef(JsonNode ref, List<QueryProblem> problems) {
     if (ref == null || ref.isNull()) {
       return;
     }
     String type = ref.path("type").asText();
     if ("SHOW_REF".equals(type)) {
-      problems.add(
-          "SHOW, DESCRIBE e SUMMARIZE não são permitidos; o schema já está no prompt. Escreva um"
-              + " SELECT sobre as tabelas.");
+      problems.add(QueryProblem.of(Code.SHOW));
     } else if (!ALLOWED_TABLE_REFS.contains(type)) {
-      problems.add(
-          "Esse tipo de FROM (%s) não é permitido; use tabelas, subconsultas, joins ou unnest."
-              .formatted(type));
+      problems.add(QueryProblem.of(Code.FROM_KIND, type));
     } else if ("JOIN".equals(type)) {
       checkTableRef(ref.get("left"), problems);
       checkTableRef(ref.get("right"), problems);
@@ -501,7 +533,7 @@ public final class SqlValidator {
   }
 
   private static void checkTable(
-      JsonNode node, Set<String> tables, Set<String> cteNames, List<String> problems) {
+      JsonNode node, Set<String> tables, Set<String> cteNames, List<QueryProblem> problems) {
     String name = lower(node.path("table_name").asText());
     String schema = lower(node.path("schema_name").asText());
     String catalog = node.path("catalog_name").asText();
@@ -509,19 +541,33 @@ public final class SqlValidator {
     boolean known = tables.contains(name) || (schema.isEmpty() && cteNames.contains(name));
     if (qualified || !known) {
       String shown = schema.isEmpty() ? name : schema + "." + name;
-      problems.add("A tabela %s não existe ou não é permitida.".formatted(shown));
+      problems.add(QueryProblem.of(Code.TABLE, shown));
     }
   }
 
-  private static void checkFunction(JsonNode node, List<String> problems) {
+  /** One expression node against {@link #ALLOWED_EXPRESSIONS}. */
+  static void checkExpression(JsonNode node, List<QueryProblem> problems) {
+    String kind = node.path("class").asText();
+    String type = node.path("type").asText();
+    boolean allowed =
+        "WINDOW".equals(kind)
+            ? type.startsWith("WINDOW_")
+            : ALLOWED_EXPRESSIONS.getOrDefault(kind, Set.of()).contains(type);
+    if ("TYPE".equals(kind)
+        && (!node.path("catalog").asText().isEmpty() || !node.path("schema").asText().isEmpty())) {
+      allowed = false;
+    }
+    if (!allowed) {
+      problems.add(QueryProblem.of(Code.EXPRESSION, type.isEmpty() ? kind : type));
+    }
+  }
+
+  private static void checkFunction(JsonNode node, List<QueryProblem> problems) {
     String name = lower(node.path("function_name").asText());
     boolean qualified =
         !node.path("schema").asText().isEmpty() || !node.path("catalog").asText().isEmpty();
     if (qualified || !ALLOWED_FUNCTIONS.contains(name)) {
-      problems.add(
-          ("A função %s não está entre as funções permitidas (agregações, janelas, matemática,"
-                  + " texto, datas e listas comuns).")
-              .formatted(name));
+      problems.add(QueryProblem.of(Code.FUNCTION, name));
     }
   }
 

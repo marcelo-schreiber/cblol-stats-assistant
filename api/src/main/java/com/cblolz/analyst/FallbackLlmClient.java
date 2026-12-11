@@ -1,6 +1,7 @@
 package com.cblolz.analyst;
 
 import com.cblolz.analyst.AnalystException.Kind;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -60,20 +61,23 @@ final class FallbackLlmClient implements LlmClient {
   @Override
   public LlmReply complete(List<Message> messages, Mode mode) {
     AnalystException unavailable = null;
+    // What the failed attempts may have cost: charged to the reply, or to the final failure.
+    BigDecimal failedCost = BigDecimal.ZERO;
     for (Model model : models) {
       if (unavailable != null) {
         log.warn("Trying LLM model {} ({} mode)", model.name(), mode);
       }
       try {
-        return model.client().complete(messages, mode);
+        return model.client().complete(messages, mode).withExtraCost(failedCost);
       } catch (AnalystException e) {
+        failedCost = failedCost.add(e.costUsd());
         if (e.kind() != Kind.LLM_UNAVAILABLE) {
-          throw e;
+          throw e.withCostUsd(failedCost);
         }
         log.warn("LLM model {} unavailable: {}", model.name(), e.getMessage());
         unavailable = e;
       }
     }
-    throw unavailable;
+    throw unavailable.withCostUsd(failedCost);
   }
 }

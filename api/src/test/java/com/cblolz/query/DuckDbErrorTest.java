@@ -31,7 +31,7 @@ class DuckDbErrorTest {
                     "Binder Error: Referenced column \"nme\" not found in FROM clause!\n"
                         + "Candidate bindings: \"name\"\n\nLINE 1: SELECT nme FROM players\n"
                         + "               ^^^")
-                .detailForModel())
+                .text())
         .isEqualTo(
             "Binder Error: Referenced column \"nme\" not found in FROM clause! Candidate bindings:"
                 + " \"name\"");
@@ -39,7 +39,7 @@ class DuckDbErrorTest {
             DuckDbError.parse(
                     "Catalog Error: Table with name playrs does not exist!\n"
                         + "Did you mean \"players\"?\n\nLINE 1: SELECT * FROM playrs")
-                .detailForModel())
+                .text())
         .isEqualTo(
             "Catalog Error: Table with name playrs does not exist! Did you mean \"players\"?");
     assertThat(
@@ -48,7 +48,7 @@ class DuckDbErrorTest {
                         + " part of an aggregate function.\nEither add it to the GROUP BY list,"
                         + " or use ANY_VALUE(\"name\") if the exact value of \"name\" is not"
                         + " important.\n\nLINE 1: SELECT name, count(*) FROM players")
-                .detailForModel())
+                .text())
         .contains("must appear in the GROUP BY", "ANY_VALUE(\"name\")")
         .doesNotContain("LINE");
   }
@@ -65,7 +65,7 @@ class DuckDbErrorTest {
     }
     message.append("\n\nLINE 1: SELECT sum(name) FROM players");
 
-    String detail = DuckDbError.parse(message.toString()).detailForModel();
+    String detail = DuckDbError.parse(message.toString()).text();
 
     assertThat(detail)
         .startsWith("Binder Error: No function matches the given name and argument types")
@@ -92,7 +92,7 @@ class DuckDbErrorTest {
             + "See also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads",
       })
   void adviceLinksAndFiguresAreLeftOut(String message) {
-    String detail = DuckDbError.parse(message).detailForModel();
+    String detail = DuckDbError.parse(message).text();
 
     assertThat(detail).doesNotContain("SET", "http", "See also", "Possible").contains(" Error: ");
   }
@@ -115,7 +115,8 @@ class DuckDbErrorTest {
     DuckDbError error = DuckDbError.parse(message);
 
     assertThat(error.disposition()).isEqualTo(Disposition.OPAQUE);
-    assertThat(error.detailForModel()).isEqualTo(DuckDbError.OPAQUE_DETAIL);
+    assertThat(error.text()).isNull();
+    assertThat(error.problem()).isEqualTo(QueryProblem.of(QueryProblem.Code.DUCKDB_OPAQUE));
   }
 
   /** RT-006: what the query itself wrote (a URL, a relative path) is not mangled. */
@@ -125,7 +126,7 @@ class DuckDbErrorTest {
             DuckDbError.parse(
                     "Conversion Error: Could not convert string 'https://exemplo.com/a/b' to"
                         + " INT32")
-                .detailForModel())
+                .text())
         .isEqualTo("Conversion Error: Could not convert string 'https://exemplo.com/a/b' to INT32");
   }
 
@@ -139,7 +140,7 @@ class DuckDbErrorTest {
 
   @Test
   void theParserMessageOfTheValidatorIsReadTheSameWay() {
-    assertThat(DuckDbError.parser("syntax error at or near \"ORDER\"").detailForModel())
+    assertThat(DuckDbError.parser("syntax error at or near \"ORDER\"").text())
         .isEqualTo("Parser Error: syntax error at or near \"ORDER\"");
   }
 
@@ -150,7 +151,7 @@ class DuckDbErrorTest {
     assertThat(DuckDbError.shortenLiterals("a '" + big + "' b 'ok'", 5))
         .isEqualTo("a 'xxxxx…' b 'ok'");
     assertThat(DuckDbError.shortenLiterals("open '" + big, 3)).isEqualTo("open 'xxx…");
-    assertThat(DuckDbError.parse("Conversion Error: '" + big + "'\n" + big).detailForModel())
+    assertThat(DuckDbError.parse("Conversion Error: '" + big + "'\n" + big).text())
         .hasSizeLessThanOrEqualTo(WorkerProtocol.MAX_DETAIL_CHARS + 1)
         .doesNotContain("\n");
   }

@@ -1,6 +1,7 @@
 package com.cblolz.analyst;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -63,6 +64,14 @@ public record LlmProperties(
     int rateLimitRetries,
     Duration retryBackoff,
     Map<String, ModelProfile> models) {
+
+  /** Characters per prompt token assumed for a worst case (real tokenizers give 3 to 4 on text). */
+  static final int CHARS_PER_TOKEN_FLOOR = 2;
+
+  /** Tokens the provider adds around the messages (roles, separators), generously. */
+  static final int PROMPT_OVERHEAD_TOKENS = 64;
+
+  private static final BigDecimal MILLION = BigDecimal.valueOf(1_000_000);
 
   public LlmProperties {
     Objects.requireNonNull(baseUrl, "llm.base-url");
@@ -137,6 +146,32 @@ public record LlmProperties(
         models);
   }
 
+  /** The same settings with {@code model} alone: no fallback chain. */
+  public LlmProperties alone() {
+    return new LlmProperties(
+        baseUrl,
+        apiKey,
+        model,
+        List.of(),
+        thinking,
+        reasoningEffort,
+        thinkingBudget,
+        sqlMaxTokens,
+        answerMaxTokens,
+        temperature,
+        seed,
+        callTimeout,
+        questionTimeout,
+        answerReserve,
+        maxSqlAttempts,
+        maxLlmCalls,
+        maxQuestionLength,
+        dailyBudgetUsd,
+        rateLimitRetries,
+        retryBackoff,
+        models);
+  }
+
   /** Stripped, without blanks or repeats, in order. */
   private static List<String> distinctNames(List<String> names) {
     if (names == null) {
@@ -156,6 +191,43 @@ public record LlmProperties(
       throw new IllegalArgumentException(
           key + " " + name + " has no profile in llm.models (known: " + models.keySet() + ")");
     }
+  }
+
+  /** Output tokens a call may use: the SQL (plus the thinking budget when on) or the answer. */
+  public int maxOutputTokens(LlmClient.Mode mode) {
+    return mode == LlmClient.Mode.SQL
+        ? sqlMaxTokens + (thinking == Thinking.ON ? thinkingBudget : 0)
+        : answerMaxTokens;
+  }
+
+  /**
+   * The most one call of {@code model} with this prompt may cost: every prompt token uncached and
+   * every output token used. Prompt tokens are taken as one per {@link #CHARS_PER_TOKEN_FLOOR}
+   * characters, fewer characters per token than any tokenizer gives for Portuguese text and SQL.
+   */
+  public BigDecimal worstCaseCostUsd(String model, int promptChars, LlmClient.Mode mode) {
+    ModelProfile profile = models.get(model);
+    if (profile == null) {
+      throw new IllegalArgumentException("No profile for " + model);
+    }
+    long promptTokens = PROMPT_OVERHEAD_TOKENS + promptChars / CHARS_PER_TOKEN_FLOOR + 1;
+    return profile
+        .inputPrice()
+        .multiply(BigDecimal.valueOf(promptTokens))
+        .add(profile.outputPrice().multiply(BigDecimal.valueOf(maxOutputTokens(mode))))
+        .divide(MILLION, MathContext.DECIMAL64);
+  }
+
+  /**
+   * The most one call may cost over the whole model chain: each model may be tried in turn (the
+   * next only after the one before failed, maybe after the provider billed it).
+   */
+  public BigDecimal worstCaseCostUsd(int promptChars, LlmClient.Mode mode) {
+    BigDecimal total = BigDecimal.ZERO;
+    for (String name : modelChain()) {
+      total = total.add(worstCaseCostUsd(name, promptChars, mode));
+    }
+    return total;
   }
 
   /** The profile of the configured model. */

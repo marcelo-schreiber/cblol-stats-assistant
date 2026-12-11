@@ -5,7 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.cblolz.api.ApiProperties.ClientIpSource;
 import com.cblolz.api.RateLimiter.Reason;
 import io.github.bucket4j.TimeMeter;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
 class RateLimiterTest {
@@ -29,7 +34,28 @@ class RateLimiterTest {
     }
   }
 
+  /** A wall clock for the UTC day of the spending shares. */
+  private static final class MovableClock extends Clock {
+    Instant now = Instant.parse("2026-12-10T20:00:00Z");
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
+  }
+
   private final FakeTime time = new FakeTime();
+  private final MovableClock clock = new MovableClock();
 
   private RateLimiter limiter(int perMinute, int perHour, int maxIps) {
     return new RateLimiter(
@@ -37,6 +63,7 @@ class RateLimiterTest {
             ClientIpSource.REMOTE_ADDR,
             perMinute,
             perHour,
+            new BigDecimal("0.01"),
             Duration.ofMinutes(1),
             Duration.ofHours(1),
             maxIps,
@@ -44,12 +71,13 @@ class RateLimiterTest {
             4096,
             2,
             Duration.ofMillis(200)),
-        time);
+        time,
+        clock);
   }
 
   private static void ask(RateLimiter limiter, String ip, int heavy) {
     assertThat(limiter.start(ip)).as("question of " + ip).isNull();
-    limiter.finish(ip, heavy);
+    limiter.finish(ip, heavy, BigDecimal.ZERO);
   }
 
   @Test
@@ -88,7 +116,7 @@ class RateLimiterTest {
     assertThat(limiter.start("a")).isNull();
 
     assertThat(limiter.start("a").reason()).isEqualTo(Reason.IN_FLIGHT);
-    limiter.finish("a", 0);
+    limiter.finish("a", 0, BigDecimal.ZERO);
     assertThat(limiter.start("a")).isNull();
   }
 
@@ -96,7 +124,7 @@ class RateLimiterTest {
   void aHeavyQuestionPutsOnlyItsIpInABackoffThatDoubles() {
     RateLimiter limiter = limiter(5, 30, 100);
     assertThat(limiter.start("a")).isNull();
-    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(1));
+    assertThat(limiter.finish("a", 1, BigDecimal.ZERO)).isEqualTo(Duration.ofMinutes(1));
 
     RateLimiter.Refusal refusal = limiter.start("a");
     assertThat(refusal.reason()).isEqualTo(Reason.BACKOFF);
@@ -106,10 +134,10 @@ class RateLimiterTest {
 
     time.advance(Duration.ofMinutes(1));
     assertThat(limiter.start("a")).isNull();
-    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(2));
+    assertThat(limiter.finish("a", 1, BigDecimal.ZERO)).isEqualTo(Duration.ofMinutes(2));
     time.advance(Duration.ofMinutes(2));
     assertThat(limiter.start("a")).isNull();
-    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(4));
+    assertThat(limiter.finish("a", 1, BigDecimal.ZERO)).isEqualTo(Duration.ofMinutes(4));
     assertThat(limiter.start("a").retryAfter()).isEqualTo(Duration.ofMinutes(4));
   }
 
@@ -119,7 +147,7 @@ class RateLimiterTest {
     Duration last = Duration.ZERO;
     for (int i = 0; i < 10; i++) {
       assertThat(limiter.start("a")).isNull();
-      last = limiter.finish("a", 1);
+      last = limiter.finish("a", 1, BigDecimal.ZERO);
       time.advance(last);
     }
     assertThat(last).isEqualTo(Duration.ofHours(1));
@@ -127,7 +155,7 @@ class RateLimiterTest {
     // A whole maximum without heavy questions: the next one starts over.
     time.advance(Duration.ofHours(1));
     assertThat(limiter.start("a")).isNull();
-    assertThat(limiter.finish("a", 1)).isEqualTo(Duration.ofMinutes(1));
+    assertThat(limiter.finish("a", 1, BigDecimal.ZERO)).isEqualTo(Duration.ofMinutes(1));
   }
 
   /**
@@ -139,16 +167,16 @@ class RateLimiterTest {
     RateLimiter limiter = limiter(5, 30, 100);
     for (int i = 0; i < 6; i++) {
       assertThat(limiter.start("ip-" + i)).isNull();
-      assertThat(limiter.finish("ip-" + i, 1)).isEqualTo(Duration.ofMinutes(1));
+      assertThat(limiter.finish("ip-" + i, 1, BigDecimal.ZERO)).isEqualTo(Duration.ofMinutes(1));
     }
     assertThat(limiter.start("attacker")).isNull();
-    assertThat(limiter.finish("attacker", 1)).isEqualTo(Duration.ofHours(1));
+    assertThat(limiter.finish("attacker", 1, BigDecimal.ZERO)).isEqualTo(Duration.ofHours(1));
 
     ask(limiter, "someone-else", 0);
     // A minute later the count of heavy questions has refilled.
     time.advance(Duration.ofMinutes(1));
     assertThat(limiter.start("later")).isNull();
-    assertThat(limiter.finish("later", 1)).isEqualTo(Duration.ofMinutes(1));
+    assertThat(limiter.finish("later", 1, BigDecimal.ZERO)).isEqualTo(Duration.ofMinutes(1));
   }
 
   @Test
@@ -159,5 +187,50 @@ class RateLimiterTest {
     }
 
     assertThat(limiter.trackedIps()).isEqualTo(3);
+  }
+
+  @Test
+  void anIpThatSpentItsDailyShareWaitsUntilTomorrowAndOthersDoNot() {
+    RateLimiter limiter = limiter(60, 600, 100);
+    assertThat(limiter.start("a")).isNull();
+    limiter.finish("a", 0, new BigDecimal("0.006"));
+    assertThat(limiter.start("a")).isNull();
+    limiter.finish("a", 0, new BigDecimal("0.004"));
+
+    RateLimiter.Refusal refusal = limiter.start("a");
+    assertThat(refusal.reason()).isEqualTo(Reason.SPENT);
+    assertThat(refusal.retryAfter()).isEqualTo(Duration.ofHours(4));
+    ask(limiter, "b", 0);
+
+    clock.now = Instant.parse("2026-12-11T00:00:01Z");
+    assertThat(limiter.start("a")).isNull();
+  }
+
+  /** Flooding the table with new addresses must not erase a penalty (finding: LRU eviction). */
+  @Test
+  void aClientInBackoffOrOutOfItsShareIsNotForgottenForNewcomers() {
+    RateLimiter limiter = limiter(60, 600, 3);
+    assertThat(limiter.start("heavy")).isNull();
+    limiter.finish("heavy", 1, BigDecimal.ZERO);
+    assertThat(limiter.start("spender")).isNull();
+    limiter.finish("spender", 0, new BigDecimal("0.01"));
+    for (int i = 0; i < 50; i++) {
+      ask(limiter, "flood-" + i, 0);
+    }
+
+    assertThat(limiter.trackedIps()).isEqualTo(3);
+    assertThat(limiter.start("heavy").reason()).isEqualTo(Reason.BACKOFF);
+    assertThat(limiter.start("spender").reason()).isEqualTo(Reason.SPENT);
+  }
+
+  @Test
+  void whenEveryClientIsHeldBackTheTableStillStaysBounded() {
+    RateLimiter limiter = limiter(60, 600, 2);
+    for (int i = 0; i < 5; i++) {
+      assertThat(limiter.start("ip-" + i)).isNull();
+      limiter.finish("ip-" + i, 1, BigDecimal.ZERO);
+    }
+
+    assertThat(limiter.trackedIps()).isEqualTo(2);
   }
 }

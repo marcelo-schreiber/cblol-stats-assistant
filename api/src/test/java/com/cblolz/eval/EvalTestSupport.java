@@ -155,7 +155,7 @@ final class EvalTestSupport {
     }
 
     private static LlmReply reply(String content) {
-      return new LlmReply(content, 100, 50, 10, 0, COST, 1);
+      return new LlmReply(content, 100, 50, 10, 0, COST, 1, "fake");
     }
   }
 }

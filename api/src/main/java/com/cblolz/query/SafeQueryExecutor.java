@@ -40,17 +40,22 @@ public final class SafeQueryExecutor implements SqlExecutor, AutoCloseable {
       acquired = slots.tryAcquire(limits.busyWait().toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new QueryFailedException(Kind.BUSY, "Interrompido esperando uma vaga.", e);
+      throw new QueryFailedException(Kind.BUSY, QueryProblem.of(QueryProblem.Code.INTERRUPTED), e);
     }
     if (!acquired) {
       log.warn("No free query slot after {}", limits.busyWait());
-      throw new QueryFailedException(Kind.BUSY, "Servidor ocupado.", null);
+      throw new QueryFailedException(Kind.BUSY, QueryProblem.of(QueryProblem.Code.NO_SLOT), null);
     }
     try {
       return worker.query(sql);
     } finally {
       slots.release();
     }
+  }
+
+  @Override
+  public int maxRows() {
+    return limits.maxRows();
   }
 
   @Override

@@ -11,6 +11,7 @@ import com.cblolz.analyst.LlmProperties.Thinking;
 import com.cblolz.query.DatabaseSchema;
 import com.cblolz.query.QueryEngine;
 import com.cblolz.query.QueryFailedException;
+import com.cblolz.query.QueryProblem;
 import com.cblolz.query.QueryProperties;
 import com.cblolz.query.QueryResult;
 import com.cblolz.query.QueryResult.Truncation;
@@ -86,6 +87,26 @@ class AnalystTest {
     return analyst(engine, properties(), budget("0.11"));
   }
 
+  /** The engine, saying it returns at most {@code maxRows} rows (query.max-rows). */
+  private static SqlExecutor rowsUpTo(int maxRows) {
+    return new SqlExecutor() {
+      @Override
+      public QueryResult run(String sql) {
+        return engine.run(sql);
+      }
+
+      @Override
+      public DatabaseSchema schema() {
+        return engine.schema();
+      }
+
+      @Override
+      public int maxRows() {
+        return maxRows;
+      }
+    };
+  }
+
   private static DailyBudget budget(String limit) {
     return new DailyBudget(new BigDecimal(limit), Clock.systemUTC());
   }
@@ -114,6 +135,24 @@ class AnalystTest {
     assertThat(sql.lastUserText()).isEqualTo("Pergunta: Quantos jogos teve?");
     assertThat(llm.calls().get(1).lastUserText())
         .contains("Quantos jogos teve?", "SELECT count(*) AS games FROM games", "[[1]]", "games");
+  }
+
+  @Test
+  void theUsageNamesTheModelsThatAnsweredNotTheConfiguredOne() {
+    // The chain fell back to glm for the SQL call; the answer came from qwen3.7 again.
+    llm.then(
+            call -> {
+              LlmReply sql =
+                  ScriptedLlm.reply(
+                      "{\"sql\": \"SELECT count(*) AS games FROM games\", \"assumptions\": [],"
+                          + " \"cannot_answer\": null}");
+              return new LlmReply(sql.content(), 10, 0, 5, 0, ScriptedLlm.COST, 1, "glm-4-7-flash");
+            })
+        .then("Teve 1 jogo.");
+
+    Answer answer = analyst().ask("Quantos jogos teve?");
+
+    assertThat(answer.usage().model()).isEqualTo("glm-4-7-flash,qwen3-7-flash");
   }
 
   @Test
@@ -183,7 +222,14 @@ class AnalystTest {
           @Override
           public QueryResult run(String sql) {
             runs.incrementAndGet();
-            throw new QueryFailedException(kind, "pesada", null);
+            throw new QueryFailedException(
+                kind, QueryProblem.of(QueryProblem.Code.DUCKDB, "pesada"), null);
+          }
+
+          @Override
+          public int maxRows() {
+
+            return 50;
           }
 
           @Override
@@ -244,9 +290,18 @@ class AnalystTest {
           @Override
           public QueryResult run(String sql) {
             if (runs.incrementAndGet() == 1) {
-              throw new QueryFailedException(QueryFailedException.Kind.BUSY, "ocupado", null);
+              throw new QueryFailedException(
+                  QueryFailedException.Kind.BUSY,
+                  QueryProblem.of(QueryProblem.Code.DUCKDB, "ocupado"),
+                  null);
             }
             return engine.run(sql);
+          }
+
+          @Override
+          public int maxRows() {
+
+            return 50;
           }
 
           @Override
@@ -267,7 +322,11 @@ class AnalystTest {
   @Test
   void aBusyExecutorTwiceTellsTheUserToTryAgain() {
     SqlExecutor busy =
-        failing(new QueryFailedException(QueryFailedException.Kind.BUSY, "ocupado", null));
+        failing(
+            new QueryFailedException(
+                QueryFailedException.Kind.BUSY,
+                QueryProblem.of(QueryProblem.Code.DUCKDB, "ocupado"),
+                null));
     llm.thenSql("SELECT 1 AS n");
 
     assertThatThrownBy(() -> analyst(busy, properties(), budget("0.11")).ask("Teste?"))
@@ -279,7 +338,11 @@ class AnalystTest {
   @Test
   void unavailableDataStopsTheQuestion() {
     SqlExecutor unavailable =
-        failing(new QueryFailedException(QueryFailedException.Kind.UNAVAILABLE, "sem banco", null));
+        failing(
+            new QueryFailedException(
+                QueryFailedException.Kind.UNAVAILABLE,
+                QueryProblem.of(QueryProblem.Code.DUCKDB, "sem banco"),
+                null));
     llm.thenSql("SELECT 1 AS n");
 
     assertThatThrownBy(() -> analyst(unavailable, properties(), budget("0.11")).ask("Teste?"))
@@ -298,8 +361,17 @@ class AnalystTest {
           }
 
           @Override
+          public int maxRows() {
+
+            return 50;
+          }
+
+          @Override
           public DatabaseSchema schema() {
-            throw new QueryFailedException(QueryFailedException.Kind.UNAVAILABLE, "x", null);
+            throw new QueryFailedException(
+                QueryFailedException.Kind.UNAVAILABLE,
+                QueryProblem.of(QueryProblem.Code.DUCKDB, "x"),
+                null);
           }
         };
 
@@ -311,12 +383,14 @@ class AnalystTest {
 
   @Test
   void theDailyBudgetIsCheckedBeforeEveryCall() {
+    // The free model: its worst case is zero, so only what was spent counts.
+    LlmProperties free = LlmTestSupport.properties("http://unused", "glm-4-7-flash", Thinking.OFF);
     DailyBudget budget = budget("0.0003");
     llm.thenSql("SELECT 1 AS n").then("Um.");
-    analyst(engine, properties(), budget).ask("Primeira?");
+    analyst(engine, free, budget).ask("Primeira?");
 
     // 0.0004 spent: over the limit, so the next question makes no call at all.
-    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Segunda?"))
+    assertThatThrownBy(() -> analyst(engine, free, budget).ask("Segunda?"))
         .isInstanceOfSatisfying(
             AnalystException.class,
             e -> {
@@ -324,6 +398,43 @@ class AnalystTest {
               assertThat(e.userMessage()).contains("limite diário");
             });
     assertThat(llm.calls()).hasSize(2);
+  }
+
+  @Test
+  void aCallWhoseWorstCaseDoesNotFitIsNotMade() {
+    BigDecimal worst =
+        properties()
+            .worstCaseCostUsd(
+                LlmClient.Message.chars(
+                    List.of(
+                        LlmClient.Message.system(new SqlPrompt(engine.schema()).sqlSystem()),
+                        LlmClient.Message.user(SqlPrompt.question("Teste?")))),
+                Mode.SQL);
+    DailyBudget budget = budget(worst.subtract(new BigDecimal("0.00000001")).toPlainString());
+
+    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.BUDGET_EXCEEDED));
+    assertThat(llm.calls()).isEmpty();
+  }
+
+  @Test
+  void aCallThatMayHaveBeenBilledCountsAtItsWorstCase() {
+    BigDecimal worst = new BigDecimal("0.0005");
+    llm.then(call -> {
+      throw new AnalystException(Kind.LLM_UNAVAILABLE, "read timed out").withCostUsd(worst);
+    });
+    DailyBudget budget = budget("0.11");
+
+    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.LLM_UNAVAILABLE);
+              assertThat(e.costUsd()).isEqualByComparingTo(worst);
+            });
+    assertThat(budget.spentToday()).isEqualByComparingTo(worst);
+    assertThat(budget.reservedToday()).isZero();
   }
 
   @Test
@@ -370,15 +481,44 @@ class AnalystTest {
   }
 
   @Test
+  void anAbandonedCallIsChargedItsWorstCase() {
+    LlmProperties shortQuestion =
+        LlmTestSupport.properties(
+            "http://unused",
+            "sk",
+            "qwen3-7-flash",
+            Thinking.OFF,
+            Duration.ofSeconds(20),
+            Duration.ofMillis(300),
+            "0.11");
+    llm.then(call -> {
+      try {
+        Thread.sleep(5000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return ScriptedLlm.reply("{}");
+    });
+    DailyBudget budget = budget("0.11");
+    Analyst analyst =
+        new Analyst(llm, engine, shortQuestion, budget, json, System::nanoTime, d -> {});
+
+    assertThatThrownBy(() -> analyst.ask("Teste?")).isInstanceOf(AnalystException.class);
+    // The reply never came: the provider may still bill the call, so its worst case is spent.
+    assertThat(budget.spentToday()).isGreaterThan(ScriptedLlm.COST);
+    assertThat(budget.reservedToday()).isZero();
+  }
+
+  @Test
   void cutsAreToldToTheModelThatWritesTheAnswer() {
     // 370 x 370 rows: the executor returns 200, and the answer call sees 50 of them.
     llm.thenSql("SELECT a.minute FROM player_frames a, player_frames b").then("Muitos minutos.");
 
-    Answer answer = analyst().ask("Liste os minutos.");
+    Answer answer = analyst(rowsUpTo(50), properties(), budget("0.11")).ask("Liste os minutos.");
 
     assertThat(answer.data().truncations()).contains(Truncation.ROWS);
     assertThat(llm.calls().get(1).lastUserText())
-        .contains(Truncation.ROWS.note(), "primeiras 50 de 200 linhas");
+        .contains(QueryFeedback.note(Truncation.ROWS), "primeiras 50 de 200 linhas");
   }
 
   @Test
@@ -420,14 +560,14 @@ class AnalystTest {
     llm.then(
         "{\"sql\": null, \"assumptions\": [], \"cannot_answer\": %s}"
             .formatted(FakeLlmServer.JSON.valueToTree(poem)));
-    assertThat(analyst().ask("Escreva um poema").answer()).isEqualTo(Analyst.GENERIC_REFUSAL);
+    assertThat(analyst().ask("Escreva um poema").answer()).isEqualTo(SqlPlan.GENERIC_REFUSAL);
 
     llm.then("{\"sql\": null, \"assumptions\": [], \"cannot_answer\": \"Não há dados de 2024.\"}");
     assertThat(analyst().ask("E 2024?").answer()).isEqualTo("Não há dados de 2024.");
 
     llm.thenSql("SELECT 1 AS n").then("x".repeat(5000));
     String answer = analyst().ask("Teste?").answer();
-    assertThat(answer).hasSize(Analyst.MAX_TEXT_CHARS).endsWith("…");
+    assertThat(answer).hasSize(WrittenAnswer.MAX_TEXT_CHARS).endsWith("…");
   }
 
   @Test
@@ -443,12 +583,13 @@ class AnalystTest {
     llm.thenSql("SELECT 1 AS n")
         .then("{\"text\": \"%s\", \"items\": [%s]}".formatted("Os maiores. ".repeat(30), items));
 
-    Answer answer = analyst().ask("Quem mais matou?");
+    // One item per row the API may send (query.max-rows).
+    Answer answer = analyst(rowsUpTo(50), properties(), budget("0.11")).ask("Quem mais matou?");
 
-    assertThat(answer.answer()).hasSize(Analyst.MAX_INTRO_CHARS);
-    assertThat(answer.items()).hasSize(Analyst.MAX_ITEMS);
+    assertThat(answer.answer()).hasSize(WrittenAnswer.MAX_INTRO_CHARS);
+    assertThat(answer.items()).hasSize(50);
     assertThat(answer.items().get(0).label()).isEqualTo("Jogador 1 linha");
-    assertThat(answer.items().get(0).value()).hasSize(Analyst.MAX_VALUE_CHARS);
+    assertThat(answer.items().get(0).value()).hasSize(WrittenAnswer.MAX_VALUE_CHARS);
     assertThat(answer.items().get(1)).isEqualTo(new Answer.Item("Jogador 2 linha", "2 abates"));
     assertThat(answer.fullText()).contains("\n2. Jogador 2 linha: 2 abates");
   }
@@ -484,7 +625,7 @@ class AnalystTest {
         new String[] {"{\"poema\": \"rosas\"}", "{\"text\": 3, \"items\": \"x\"}"}) {
       llm.thenSql("SELECT 1 AS n").then(reply);
       Answer answer = analyst().ask("Teste?");
-      assertThat(answer.answer()).isEqualTo(Analyst.FALLBACK_ANSWER);
+      assertThat(answer.answer()).isEqualTo(WrittenAnswer.FALLBACK_ANSWER);
       assertThat(answer.items()).isEmpty();
     }
   }
@@ -492,11 +633,11 @@ class AnalystTest {
   @Test
   void keepsAtMostThreeShortAssumptions() {
     assertThat(
-            Analyst.SqlPlan.parse(
+            SqlPlan.parse(
                     """
                     {"sql": "S", "assumptions": ["um", "%s", "dois", "três", "quatro"]}
                     """
-                        .formatted("y".repeat(Analyst.MAX_ASSUMPTION_CHARS + 1)),
+                        .formatted("y".repeat(SqlPlan.MAX_ASSUMPTION_CHARS + 1)),
                     json)
                 .assumptions())
         .containsExactly("um", "dois", "três");
@@ -535,15 +676,14 @@ class AnalystTest {
 
   @Test
   void parsesOnlyTheJsonAskedFor() {
-    assertThat(Analyst.SqlPlan.parse("{\"sql\": \"SELECT 1\"}", json).sql()).isEqualTo("SELECT 1");
-    assertThat(Analyst.SqlPlan.parse("{\"sql\": null, \"cannot_answer\": null}", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse("{\"sql\": \"S\", \"cannot_answer\": \"x\"}", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse("[1]", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse("{sql: x", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse(null, json)).isNull();
+    assertThat(SqlPlan.parse("{\"sql\": \"SELECT 1\"}", json).sql()).isEqualTo("SELECT 1");
+    assertThat(SqlPlan.parse("{\"sql\": null, \"cannot_answer\": null}", json)).isNull();
+    assertThat(SqlPlan.parse("{\"sql\": \"S\", \"cannot_answer\": \"x\"}", json)).isNull();
+    assertThat(SqlPlan.parse("[1]", json)).isNull();
+    assertThat(SqlPlan.parse("{sql: x", json)).isNull();
+    assertThat(SqlPlan.parse(null, json)).isNull();
     assertThat(
-            Analyst.SqlPlan.parse(
-                    "{\"sql\": \"S\", \"assumptions\": [\"a\", 3, \" \", \"b \"]}", json)
+            SqlPlan.parse("{\"sql\": \"S\", \"assumptions\": [\"a\", 3, \" \", \"b \"]}", json)
                 .assumptions())
         .containsExactly("a", "b");
   }
@@ -551,7 +691,7 @@ class AnalystTest {
   @Test
   void dropsAssumptionsThatTalkAboutTheDatabase() {
     assertThat(
-            Analyst.SqlPlan.parse(
+            SqlPlan.parse(
                     """
                     {"sql": "S", "assumptions": [
                       "A sintaxe do DuckDB exige que QUALIFY venha antes de ORDER BY.",
@@ -576,6 +716,12 @@ class AnalystTest {
       }
 
       @Override
+      public int maxRows() {
+
+        return 50;
+      }
+
+      @Override
       public DatabaseSchema schema() {
         return engine.schema();
       }
@@ -588,6 +734,12 @@ class AnalystTest {
       public QueryResult run(String sql) {
         runs.incrementAndGet();
         return engine.run(sql);
+      }
+
+      @Override
+      public int maxRows() {
+
+        return 50;
       }
 
       @Override
