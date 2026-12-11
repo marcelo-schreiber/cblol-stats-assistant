@@ -146,6 +146,32 @@ public record LlmProperties(
         models);
   }
 
+  /** The same settings with {@code model} alone: no fallback chain. */
+  public LlmProperties alone() {
+    return new LlmProperties(
+        baseUrl,
+        apiKey,
+        model,
+        List.of(),
+        thinking,
+        reasoningEffort,
+        thinkingBudget,
+        sqlMaxTokens,
+        answerMaxTokens,
+        temperature,
+        seed,
+        callTimeout,
+        questionTimeout,
+        answerReserve,
+        maxSqlAttempts,
+        maxLlmCalls,
+        maxQuestionLength,
+        dailyBudgetUsd,
+        rateLimitRetries,
+        retryBackoff,
+        models);
+  }
+
   /** Stripped, without blanks or repeats, in order. */
   private static List<String> distinctNames(List<String> names) {
     if (names == null) {

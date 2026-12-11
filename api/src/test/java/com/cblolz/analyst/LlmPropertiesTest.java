@@ -56,6 +56,12 @@ class LlmPropertiesTest {
         .isEqualByComparingTo(
             sql.add(properties.worstCaseCostUsd("qwen3-7-flash", 10_000, LlmClient.Mode.SQL))
                 .add(properties.worstCaseCostUsd("glm-4-7-flash", 10_000, LlmClient.Mode.SQL)));
+    // A model alone (the evals): its own worst case only.
+    LlmProperties alone = properties.withModel("qwen3-7-flash", properties.thinking()).alone();
+    assertThat(alone.modelChain()).containsExactly("qwen3-7-flash");
+    assertThat(alone.worstCaseCostUsd(10_000, LlmClient.Mode.SQL))
+        .isEqualByComparingTo(
+            properties.worstCaseCostUsd("qwen3-7-flash", 10_000, LlmClient.Mode.SQL));
   }
 
   @Test

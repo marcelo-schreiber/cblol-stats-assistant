@@ -560,14 +560,14 @@ class AnalystTest {
     llm.then(
         "{\"sql\": null, \"assumptions\": [], \"cannot_answer\": %s}"
             .formatted(FakeLlmServer.JSON.valueToTree(poem)));
-    assertThat(analyst().ask("Escreva um poema").answer()).isEqualTo(Analyst.GENERIC_REFUSAL);
+    assertThat(analyst().ask("Escreva um poema").answer()).isEqualTo(SqlPlan.GENERIC_REFUSAL);
 
     llm.then("{\"sql\": null, \"assumptions\": [], \"cannot_answer\": \"Não há dados de 2024.\"}");
     assertThat(analyst().ask("E 2024?").answer()).isEqualTo("Não há dados de 2024.");
 
     llm.thenSql("SELECT 1 AS n").then("x".repeat(5000));
     String answer = analyst().ask("Teste?").answer();
-    assertThat(answer).hasSize(Analyst.MAX_TEXT_CHARS).endsWith("…");
+    assertThat(answer).hasSize(WrittenAnswer.MAX_TEXT_CHARS).endsWith("…");
   }
 
   @Test
@@ -586,10 +586,10 @@ class AnalystTest {
     // One item per row the API may send (query.max-rows).
     Answer answer = analyst(rowsUpTo(50), properties(), budget("0.11")).ask("Quem mais matou?");
 
-    assertThat(answer.answer()).hasSize(Analyst.MAX_INTRO_CHARS);
+    assertThat(answer.answer()).hasSize(WrittenAnswer.MAX_INTRO_CHARS);
     assertThat(answer.items()).hasSize(50);
     assertThat(answer.items().get(0).label()).isEqualTo("Jogador 1 linha");
-    assertThat(answer.items().get(0).value()).hasSize(Analyst.MAX_VALUE_CHARS);
+    assertThat(answer.items().get(0).value()).hasSize(WrittenAnswer.MAX_VALUE_CHARS);
     assertThat(answer.items().get(1)).isEqualTo(new Answer.Item("Jogador 2 linha", "2 abates"));
     assertThat(answer.fullText()).contains("\n2. Jogador 2 linha: 2 abates");
   }
@@ -625,7 +625,7 @@ class AnalystTest {
         new String[] {"{\"poema\": \"rosas\"}", "{\"text\": 3, \"items\": \"x\"}"}) {
       llm.thenSql("SELECT 1 AS n").then(reply);
       Answer answer = analyst().ask("Teste?");
-      assertThat(answer.answer()).isEqualTo(Analyst.FALLBACK_ANSWER);
+      assertThat(answer.answer()).isEqualTo(WrittenAnswer.FALLBACK_ANSWER);
       assertThat(answer.items()).isEmpty();
     }
   }
@@ -633,11 +633,11 @@ class AnalystTest {
   @Test
   void keepsAtMostThreeShortAssumptions() {
     assertThat(
-            Analyst.SqlPlan.parse(
+            SqlPlan.parse(
                     """
                     {"sql": "S", "assumptions": ["um", "%s", "dois", "três", "quatro"]}
                     """
-                        .formatted("y".repeat(Analyst.MAX_ASSUMPTION_CHARS + 1)),
+                        .formatted("y".repeat(SqlPlan.MAX_ASSUMPTION_CHARS + 1)),
                     json)
                 .assumptions())
         .containsExactly("um", "dois", "três");
@@ -676,15 +676,14 @@ class AnalystTest {
 
   @Test
   void parsesOnlyTheJsonAskedFor() {
-    assertThat(Analyst.SqlPlan.parse("{\"sql\": \"SELECT 1\"}", json).sql()).isEqualTo("SELECT 1");
-    assertThat(Analyst.SqlPlan.parse("{\"sql\": null, \"cannot_answer\": null}", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse("{\"sql\": \"S\", \"cannot_answer\": \"x\"}", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse("[1]", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse("{sql: x", json)).isNull();
-    assertThat(Analyst.SqlPlan.parse(null, json)).isNull();
+    assertThat(SqlPlan.parse("{\"sql\": \"SELECT 1\"}", json).sql()).isEqualTo("SELECT 1");
+    assertThat(SqlPlan.parse("{\"sql\": null, \"cannot_answer\": null}", json)).isNull();
+    assertThat(SqlPlan.parse("{\"sql\": \"S\", \"cannot_answer\": \"x\"}", json)).isNull();
+    assertThat(SqlPlan.parse("[1]", json)).isNull();
+    assertThat(SqlPlan.parse("{sql: x", json)).isNull();
+    assertThat(SqlPlan.parse(null, json)).isNull();
     assertThat(
-            Analyst.SqlPlan.parse(
-                    "{\"sql\": \"S\", \"assumptions\": [\"a\", 3, \" \", \"b \"]}", json)
+            SqlPlan.parse("{\"sql\": \"S\", \"assumptions\": [\"a\", 3, \" \", \"b \"]}", json)
                 .assumptions())
         .containsExactly("a", "b");
   }
@@ -692,7 +691,7 @@ class AnalystTest {
   @Test
   void dropsAssumptionsThatTalkAboutTheDatabase() {
     assertThat(
-            Analyst.SqlPlan.parse(
+            SqlPlan.parse(
                     """
                     {"sql": "S", "assumptions": [
                       "A sintaxe do DuckDB exige que QUALIFY venha antes de ORDER BY.",
