@@ -71,7 +71,7 @@ class SafeQueryExecutorIT {
             limits,
             new WorkerProcess(
                 limits,
-                WorkerProcess.command(limits, System.getProperty("java.class.path")),
+                WorkerCommand.of(limits, System.getProperty("java.class.path")),
                 hardTimeout));
     started.add(executor);
     return executor;
@@ -404,7 +404,7 @@ class SafeQueryExecutorIT {
                 sandbox,
                 List.of()));
 
-    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
+    List<String> command = WorkerCommand.of(limits, System.getProperty("java.class.path"));
     int launcher = command.indexOf(sandbox.toString());
     assertThat(launcher).isPositive();
     assertThat(command.get(launcher + 1)).isEqualTo("--");
@@ -442,7 +442,7 @@ class SafeQueryExecutorIT {
                 null,
                 options));
 
-    List<String> command = WorkerProcess.command(limits, System.getProperty("java.class.path"));
+    List<String> command = WorkerCommand.of(limits, System.getProperty("java.class.path"));
     int classpath = command.indexOf("-cp");
     assertThat(command.indexOf(options.getFirst())).isPositive().isLessThan(classpath);
     assertThat(command.indexOf("-Xlog:disable"))
@@ -463,7 +463,7 @@ class SafeQueryExecutorIT {
   void whatTheWorkerWritesOnStdoutDoesNotReachTheProtocol() {
     QueryProperties limits = limits();
     List<String> command =
-        new ArrayList<>(WorkerProcess.command(limits, System.getProperty("java.class.path")));
+        new ArrayList<>(WorkerCommand.of(limits, System.getProperty("java.class.path")));
     int java = command.indexOf(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     command.addAll(
         java,
@@ -496,12 +496,10 @@ class SafeQueryExecutorIT {
         new SafeQueryExecutor(
             limits,
             new WorkerProcess(
-                limits,
-                WorkerProcess.command(limits, jar.get().toString()),
-                Duration.ofSeconds(10)));
+                limits, WorkerCommand.of(limits, jar.get().toString()), Duration.ofSeconds(10)));
     started.add(executor);
 
-    assertThat(WorkerProcess.command(limits, jar.get().toString()))
+    assertThat(WorkerCommand.of(limits, jar.get().toString()))
         .contains("-Dloader.main=" + QueryWorker.class.getName());
     assertThat(executor.run("SELECT count(*) AS n FROM teams").rows()).hasSize(1);
   }

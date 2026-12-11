@@ -6,16 +6,12 @@ import com.cblolz.query.WorkerProtocol.Ready;
 import com.cblolz.query.WorkerProtocol.Request;
 import com.cblolz.query.WorkerProtocol.Response;
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -27,12 +23,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Consumer;
-import java.util.function.LongSupplier;
-import java.util.jar.JarFile;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,25 +39,8 @@ final class WorkerProcess implements AutoCloseable {
 
   private static final Logger log = LoggerFactory.getLogger(WorkerProcess.class);
 
-  private static final String BOOT_LAUNCHER =
-      "org.springframework.boot.loader.launch.PropertiesLauncher";
-
-  /** Default stack of native threads DuckDB starts (24 of them): 8 MB each would count 192 MB. */
-  private static final int NATIVE_STACK_KB = 256;
-
   /** After a failed start, queries fail fast for this long instead of starting a JVM each. */
   private static final Duration START_RETRY = Duration.ofSeconds(10);
-
-  /** Bytes of a worker's log line the app keeps; the rest of the line is dropped (RT-016). */
-  static final int MAX_LOG_LINE_BYTES = 8 * 1024;
-
-  /** Bytes of a worker's log forwarded per minute; past it, lines are read and dropped (RT-016). */
-  static final long LOG_BYTES_PER_MINUTE = 1L << 20;
-
-  private static final long MINUTE_NANOS = Duration.ofMinutes(1).toNanos();
-
-  private static final Pattern LOG_LEVEL =
-      Pattern.compile("^(ERROR|WARN|INFO|DEBUG|TRACE)\\s+(.*)");
 
   private static QueryFailedException killedByOther() {
     return new QueryFailedException(
@@ -89,7 +62,7 @@ final class WorkerProcess implements AutoCloseable {
   WorkerProcess(QueryProperties properties) {
     this(
         properties,
-        command(properties, System.getProperty("java.class.path")),
+        WorkerCommand.of(properties, System.getProperty("java.class.path")),
         properties.timeout().plus(properties.worker().killGrace()));
   }
 
@@ -102,79 +75,6 @@ final class WorkerProcess implements AutoCloseable {
     this.hardTimeout = hardTimeout;
     // JSON escaping can make a cut text up to 6x longer; the schema rides on the ready line.
     this.maxResponseLine = properties.maxResponseBytes() * 8 + (1 << 20);
-  }
-
-  /**
-   * The worker's command line: {@code /bin/sh} sets the limits with {@code ulimit} and then runs
-   * the JVM in its place ({@code exec}), so the limits apply to the JVM and DuckDB inside it. If
-   * {@code ulimit} fails, nothing starts.
-   */
-  static List<String> command(QueryProperties properties, String classpath) {
-    List<String> java = new ArrayList<>();
-    java.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-    java.addAll(
-        List.of(
-            "-Xmx" + properties.worker().heap().toMegabytes() + "m",
-            "-XX:+UseSerialGC",
-            "-XX:TieredStopAtLevel=1",
-            "-XX:ReservedCodeCacheSize=32m",
-            "-XX:MaxMetaspaceSize=64m",
-            "-XX:+ExitOnOutOfMemoryError",
-            // A crash from the memory cap is expected: no hs_err file, no core dump, no stdout.
-            "-XX:ErrorFile=/dev/null",
-            "-XX:-CreateCoredumpOnCrash",
-            "-XX:+DisplayVMOutputToStderr",
-            "-XX:-UsePerfData",
-            "-Dfile.encoding=UTF-8",
-            "-Dlogback.configurationFile=logback-worker.xml",
-            "--enable-native-access=ALL-UNNAMED"));
-    java.addAll(properties.worker().jvmOptions());
-    // The JVM's own messages (unified logging) go to stdout by default, which is the protocol: a
-    // warning there, such as a class data archive that does not match, would break it. After the
-    // extra options, so none of them can turn that back on.
-    java.addAll(List.of("-Xlog:disable", "-Xlog:all=warning:stderr"));
-    // The worker runs in the temp directory: every class path entry must be absolute.
-    classpath =
-        Arrays.stream(classpath.split(File.pathSeparator))
-            .map(entry -> Path.of(entry).toAbsolutePath().toString())
-            .collect(Collectors.joining(File.pathSeparator));
-    if (isBootJar(classpath)) {
-      // java -jar cblolz.jar: the classes are nested in the jar; Boot's launcher finds them.
-      java.add("-Dloader.main=" + QueryWorker.class.getName());
-      java.addAll(List.of("-cp", classpath, BOOT_LAUNCHER));
-    } else {
-      java.addAll(List.of("-cp", classpath, QueryWorker.class.getName()));
-    }
-    List<String> command = new ArrayList<>();
-    command.addAll(
-        List.of(
-            "/bin/sh",
-            "-c",
-            // The app's stdout pipe becomes descriptor 3, the protocol; the worker's stdout goes
-            // to stderr with the logs, so the JVM cannot write on the protocol (RT-018).
-            "ulimit -d \"$1\" && ulimit -s \"$2\" && shift 2 && exec \"$@\" 3>&1 1>&2",
-            "cblolz-query-worker",
-            String.valueOf(properties.worker().memoryLimit().toKilobytes()),
-            String.valueOf(NATIVE_STACK_KB)));
-    Path sandbox = properties.worker().sandbox();
-    if (sandbox != null) {
-      // The launcher loads a seccomp filter and then runs the JVM in its place (same pid).
-      command.addAll(List.of(sandbox.toString(), "--"));
-    }
-    command.addAll(java);
-    return command;
-  }
-
-  private static boolean isBootJar(String classpath) {
-    if (classpath.contains(File.pathSeparator) || !classpath.endsWith(".jar")) {
-      return false;
-    }
-    try (JarFile jar = new JarFile(classpath)) {
-      return jar.getManifest() != null
-          && jar.getManifest().getMainAttributes().getValue("Spring-Boot-Classes") != null;
-    } catch (IOException e) {
-      return false;
-    }
   }
 
   /** Runs one query in the worker, starting one first if needed. */
@@ -525,72 +425,7 @@ final class WorkerProcess implements AutoCloseable {
      * budget per minute, one log line each with the worker's pid (RT-016, RT-017).
      */
     private void forwardLogs() {
-      try (InputStream err = new BufferedInputStream(process.getErrorStream())) {
-        forwardLines(
-            err, MAX_LOG_LINE_BYTES, LOG_BYTES_PER_MINUTE, System::nanoTime, this::logLine);
-      } catch (IOException e) {
-        // The process ended.
-      }
-    }
-
-    private void logLine(String line) {
-      Matcher matcher = LOG_LEVEL.matcher(line);
-      String level = matcher.matches() ? matcher.group(1) : "INFO";
-      String text =
-          WorkerProtocol.oneLine(matcher.matches() ? matcher.group(2) : line, MAX_LOG_LINE_BYTES);
-      switch (level) {
-        case "ERROR" -> log.error("worker {}: {}", pid, text);
-        case "WARN" -> log.warn("worker {}: {}", pid, text);
-        case "DEBUG", "TRACE" -> log.debug("worker {}: {}", pid, text);
-        default -> log.info("worker {}: {}", pid, text);
-      }
-    }
-  }
-
-  /**
-   * Reads lines from a worker's stderr in bytes, never holding more than {@code maxLine} of one (a
-   * longer line is cut, marked with "…", and the rest of it skipped), and passes to {@code sink} at
-   * most {@code budget} bytes per minute; past that, lines are read and dropped until the next
-   * minute, with one warning. So whatever the worker writes, the app's memory and log stay bounded.
-   */
-  static void forwardLines(
-      InputStream in, int maxLine, long budget, LongSupplier nanoTime, Consumer<String> sink)
-      throws IOException {
-    ByteArrayOutputStream line = new ByteArrayOutputStream(256);
-    boolean cut = false;
-    long windowStart = nanoTime.getAsLong();
-    long used = 0;
-    boolean dropping = false;
-    while (true) {
-      int b = in.read();
-      if (b == -1 && line.size() == 0 && !cut) {
-        return;
-      }
-      if (b == -1 || b == '\n') {
-        long now = nanoTime.getAsLong();
-        if (now - windowStart >= MINUTE_NANOS) {
-          windowStart = now;
-          used = 0;
-          dropping = false;
-        }
-        used += line.size() + 1;
-        if (used <= budget) {
-          sink.accept(line.toString(StandardCharsets.UTF_8) + (cut ? "…" : ""));
-        } else if (!dropping) {
-          dropping = true;
-          sink.accept(
-              "WARN more than " + budget + " bytes of log in a minute: the rest of it is dropped");
-        }
-        line.reset();
-        cut = false;
-        if (b == -1) {
-          return;
-        }
-      } else if (line.size() < maxLine) {
-        line.write(b);
-      } else {
-        cut = true;
-      }
+      WorkerLogs.forward(process.getErrorStream(), pid);
     }
   }
 }
