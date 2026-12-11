@@ -24,6 +24,15 @@ public interface LlmClient {
     public static Message assistant(String text) {
       return new Message(Role.ASSISTANT, text);
     }
+
+    /** Characters of all the messages, for a worst-case cost. */
+    public static int chars(List<Message> messages) {
+      long total = 0;
+      for (Message message : messages) {
+        total += message.text() == null ? 0 : message.text().length();
+      }
+      return (int) Math.min(Integer.MAX_VALUE, total);
+    }
   }
 
   enum Role {

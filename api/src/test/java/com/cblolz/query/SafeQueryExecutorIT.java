@@ -303,7 +303,10 @@ class SafeQueryExecutorIT {
 
     ProcessHandle.of(executor.worker().pid().orElseThrow()).orElseThrow().destroyForcibly();
     long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-    while (executor.worker().starts() < 2 && System.nanoTime() < deadline) {
+    // starts() counts a start when it begins: wait for the replacement to be ready too.
+    while ((executor.worker().starts() < 2
+            || executor.workerState() != SafeQueryExecutor.WorkerState.READY)
+        && System.nanoTime() < deadline) {
       assertThat(executor.workerState()).isNotEqualTo(SafeQueryExecutor.WorkerState.UNAVAILABLE);
       Thread.sleep(20);
     }

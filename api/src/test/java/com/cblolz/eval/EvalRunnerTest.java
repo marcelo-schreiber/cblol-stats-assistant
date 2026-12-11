@@ -238,7 +238,8 @@ class EvalRunnerTest {
         EvalDataset.parse(DATASET).stream()
             .filter(item -> item.id().equals("games") || item.id().equals("mvp"))
             .toList();
-    DailyBudget budget = budget("0.0025");
+    // 3 calls of 0.001 fit; a fourth call's worst case (~0.0006) does not.
+    DailyBudget budget = budget("0.003");
     FakeLlm llm = scripted();
 
     EvalReport report =

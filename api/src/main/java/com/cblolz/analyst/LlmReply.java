@@ -8,6 +8,7 @@ import java.math.BigDecimal;
  *
  * @param cachedTokens prompt tokens served from the provider's cache (cheaper)
  * @param reasoningTokens part of {@code completionTokens} spent reasoning
+ * @param model the model that answered (with a fallback chain, not always the first one)
  */
 public record LlmReply(
     String content,
@@ -16,4 +17,22 @@ public record LlmReply(
     int completionTokens,
     int reasoningTokens,
     BigDecimal costUsd,
-    long millis) {}
+    long millis,
+    String model) {
+
+  /** This reply, also charged with {@code extraUsd} (failed calls that came before it). */
+  public LlmReply withExtraCost(BigDecimal extraUsd) {
+    if (extraUsd.signum() == 0) {
+      return this;
+    }
+    return new LlmReply(
+        content,
+        promptTokens,
+        cachedTokens,
+        completionTokens,
+        reasoningTokens,
+        costUsd.add(extraUsd),
+        millis,
+        model);
+  }
+}

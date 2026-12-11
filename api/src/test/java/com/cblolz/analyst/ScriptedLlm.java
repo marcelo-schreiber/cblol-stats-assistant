@@ -23,7 +23,7 @@ final class ScriptedLlm implements LlmClient {
   private final List<Call> calls = new ArrayList<>();
 
   static LlmReply reply(String content) {
-    return new LlmReply(content, 9000, 8000, 100, 0, COST, 5);
+    return new LlmReply(content, 9000, 8000, 100, 0, COST, 5, "qwen3-7-flash");
   }
 
   /**

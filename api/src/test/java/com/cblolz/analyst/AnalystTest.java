@@ -117,6 +117,24 @@ class AnalystTest {
   }
 
   @Test
+  void theUsageNamesTheModelsThatAnsweredNotTheConfiguredOne() {
+    // The chain fell back to glm for the SQL call; the answer came from qwen3.7 again.
+    llm.then(
+            call -> {
+              LlmReply sql =
+                  ScriptedLlm.reply(
+                      "{\"sql\": \"SELECT count(*) AS games FROM games\", \"assumptions\": [],"
+                          + " \"cannot_answer\": null}");
+              return new LlmReply(sql.content(), 10, 0, 5, 0, ScriptedLlm.COST, 1, "glm-4-7-flash");
+            })
+        .then("Teve 1 jogo.");
+
+    Answer answer = analyst().ask("Quantos jogos teve?");
+
+    assertThat(answer.usage().model()).isEqualTo("glm-4-7-flash,qwen3-7-flash");
+  }
+
+  @Test
   void sendsARejectionBackAndRunsTheCorrection() {
     llm.thenSql("SELECT getenv('HOME') AS h")
         .thenSql("SELECT count(*) AS teams FROM teams")
@@ -311,12 +329,14 @@ class AnalystTest {
 
   @Test
   void theDailyBudgetIsCheckedBeforeEveryCall() {
+    // The free model: its worst case is zero, so only what was spent counts.
+    LlmProperties free = LlmTestSupport.properties("http://unused", "glm-4-7-flash", Thinking.OFF);
     DailyBudget budget = budget("0.0003");
     llm.thenSql("SELECT 1 AS n").then("Um.");
-    analyst(engine, properties(), budget).ask("Primeira?");
+    analyst(engine, free, budget).ask("Primeira?");
 
     // 0.0004 spent: over the limit, so the next question makes no call at all.
-    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Segunda?"))
+    assertThatThrownBy(() -> analyst(engine, free, budget).ask("Segunda?"))
         .isInstanceOfSatisfying(
             AnalystException.class,
             e -> {
@@ -324,6 +344,43 @@ class AnalystTest {
               assertThat(e.userMessage()).contains("limite diário");
             });
     assertThat(llm.calls()).hasSize(2);
+  }
+
+  @Test
+  void aCallWhoseWorstCaseDoesNotFitIsNotMade() {
+    BigDecimal worst =
+        properties()
+            .worstCaseCostUsd(
+                LlmClient.Message.chars(
+                    List.of(
+                        LlmClient.Message.system(new SqlPrompt(engine.schema()).sqlSystem()),
+                        LlmClient.Message.user(SqlPrompt.question("Teste?")))),
+                Mode.SQL);
+    DailyBudget budget = budget(worst.subtract(new BigDecimal("0.00000001")).toPlainString());
+
+    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.BUDGET_EXCEEDED));
+    assertThat(llm.calls()).isEmpty();
+  }
+
+  @Test
+  void aCallThatMayHaveBeenBilledCountsAtItsWorstCase() {
+    BigDecimal worst = new BigDecimal("0.0005");
+    llm.then(call -> {
+      throw new AnalystException(Kind.LLM_UNAVAILABLE, "read timed out").withCostUsd(worst);
+    });
+    DailyBudget budget = budget("0.11");
+
+    assertThatThrownBy(() -> analyst(engine, properties(), budget).ask("Teste?"))
+        .isInstanceOfSatisfying(
+            AnalystException.class,
+            e -> {
+              assertThat(e.kind()).isEqualTo(Kind.LLM_UNAVAILABLE);
+              assertThat(e.costUsd()).isEqualByComparingTo(worst);
+            });
+    assertThat(budget.spentToday()).isEqualByComparingTo(worst);
+    assertThat(budget.reservedToday()).isZero();
   }
 
   @Test
@@ -367,6 +424,35 @@ class AnalystTest {
         .isInstanceOfSatisfying(
             AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.TIMEOUT));
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+  }
+
+  @Test
+  void anAbandonedCallIsChargedItsWorstCase() {
+    LlmProperties shortQuestion =
+        LlmTestSupport.properties(
+            "http://unused",
+            "sk",
+            "qwen3-7-flash",
+            Thinking.OFF,
+            Duration.ofSeconds(20),
+            Duration.ofMillis(300),
+            "0.11");
+    llm.then(call -> {
+      try {
+        Thread.sleep(5000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return ScriptedLlm.reply("{}");
+    });
+    DailyBudget budget = budget("0.11");
+    Analyst analyst =
+        new Analyst(llm, engine, shortQuestion, budget, json, System::nanoTime, d -> {});
+
+    assertThatThrownBy(() -> analyst.ask("Teste?")).isInstanceOf(AnalystException.class);
+    // The reply never came: the provider may still bill the call, so its worst case is spent.
+    assertThat(budget.spentToday()).isGreaterThan(ScriptedLlm.COST);
+    assertThat(budget.reservedToday()).isZero();
   }
 
   @Test

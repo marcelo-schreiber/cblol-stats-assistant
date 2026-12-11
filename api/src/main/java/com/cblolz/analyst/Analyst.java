@@ -18,7 +18,9 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -152,7 +154,7 @@ public final class Analyst {
       Answer answer = answer(question, writeAnswer, run);
       log.info(
           "Answered with {} ({} calls, {} SQL attempts, US$ {}, {} ms): {}",
-          properties.model(),
+          answer.usage().model(),
           run.llmCalls,
           run.sqlAttempts,
           run.cost.toPlainString(),
@@ -161,13 +163,14 @@ public final class Analyst {
       return answer;
     } catch (AnalystException e) {
       log.warn(
-          "Could not answer ({}, {} calls, US$ {}): {} | {}",
+          "Could not answer ({}, {}, {} calls, US$ {}): {} | {}",
           e.kind(),
+          run.model(),
           run.llmCalls,
           run.cost.toPlainString(),
           e.getMessage(),
           abbreviate(question));
-      throw e.withHeavyQueries(run.heavyQueries);
+      throw e.withHeavyQueries(run.heavyQueries).withCostUsd(run.cost);
     }
   }
 
@@ -251,43 +254,55 @@ public final class Analyst {
     }
   }
 
-  /** One LLM call within the limits: call count, budget and the question's deadline. */
+  /**
+   * One LLM call within the limits: call count, budget and the question's deadline. The call's
+   * worst case is reserved on the daily budget first and settled afterwards with what it cost: the
+   * reply's cost, or the worst case when the call is abandoned or fails after the provider may have
+   * billed it.
+   */
   private LlmReply call(List<Message> messages, Mode mode, Run run) {
     if (run.llmCalls >= properties.maxLlmCalls()) {
       throw new AnalystException(Kind.NO_VALID_SQL, "LLM call limit reached");
     }
-    budget.check();
     long remaining = run.remainingNanos() - (mode == Mode.SQL ? run.answerReserveNanos : 0);
     if (remaining <= 0) {
       throw new AnalystException(Kind.TIMEOUT, "Question deadline passed");
     }
-    run.llmCalls++;
     List<Message> snapshot = List.copyOf(messages);
-    Future<LlmReply> future = calls.submit(() -> llm.complete(snapshot, mode));
-    LlmReply reply;
+    DailyBudget.Reservation reservation =
+        budget.reserve(properties.worstCaseCostUsd(Message.chars(snapshot), mode));
+    run.llmCalls++;
+    BigDecimal charged = reservation.worstUsd();
     try {
-      reply = future.get(remaining, TimeUnit.NANOSECONDS);
-    } catch (TimeoutException e) {
-      future.cancel(true);
-      throw new AnalystException(
-          Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Question deadline passed during a call", e);
-    } catch (ExecutionException e) {
-      if (e.getCause() instanceof AnalystException failure) {
-        throw failure;
+      Future<LlmReply> future = calls.submit(() -> llm.complete(snapshot, mode));
+      try {
+        LlmReply reply = future.get(remaining, TimeUnit.NANOSECONDS);
+        charged = reply.costUsd();
+        run.add(reply);
+        return reply;
+      } catch (TimeoutException e) {
+        future.cancel(true);
+        throw new AnalystException(
+            Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Question deadline passed during a call", e);
+      } catch (ExecutionException e) {
+        if (e.getCause() instanceof AnalystException failure) {
+          charged = failure.costUsd();
+          throw failure;
+        }
+        throw new AnalystException(
+            Kind.LLM_UNAVAILABLE,
+            Kind.LLM_UNAVAILABLE.userMessage(),
+            "LLM call failed: " + e.getCause(),
+            e.getCause());
+      } catch (InterruptedException e) {
+        future.cancel(true);
+        Thread.currentThread().interrupt();
+        throw new AnalystException(Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Interrupted", e);
       }
-      throw new AnalystException(
-          Kind.LLM_UNAVAILABLE,
-          Kind.LLM_UNAVAILABLE.userMessage(),
-          "LLM call failed: " + e.getCause(),
-          e.getCause());
-    } catch (InterruptedException e) {
-      future.cancel(true);
-      Thread.currentThread().interrupt();
-      throw new AnalystException(Kind.TIMEOUT, Kind.TIMEOUT.userMessage(), "Interrupted", e);
+    } finally {
+      reservation.settle(charged);
+      run.cost = run.cost.add(charged);
     }
-    budget.add(reply.costUsd());
-    run.add(reply);
-    return reply;
   }
 
   private List<Message> answerMessages(String question, SqlPlan plan, QueryResult result) {
@@ -498,7 +513,12 @@ public final class Analyst {
     int cachedTokens;
     int completionTokens;
     int reasoningTokens;
+
+    /** Every call's cost, failed ones at their worst case when they may have been billed. */
     BigDecimal cost = BigDecimal.ZERO;
+
+    /** The models that answered, in order (more than one when the chain fell back). */
+    final Set<String> models = new LinkedHashSet<>();
 
     Run(long deadline, long answerReserveNanos) {
       this.deadline = deadline;
@@ -514,12 +534,19 @@ public final class Analyst {
       cachedTokens += reply.cachedTokens();
       completionTokens += reply.completionTokens();
       reasoningTokens += reply.reasoningTokens();
-      cost = cost.add(reply.costUsd());
+      if (reply.model() != null) {
+        models.add(reply.model());
+      }
+    }
+
+    /** Who answered: the models that replied, or the configured one before any reply. */
+    String model() {
+      return models.isEmpty() ? properties.model() : String.join(",", models);
     }
 
     Answer.Usage usage() {
       return new Answer.Usage(
-          properties.model(),
+          model(),
           properties.thinking() == Thinking.ON,
           llmCalls,
           sqlAttempts,

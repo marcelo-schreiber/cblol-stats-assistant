@@ -115,12 +115,15 @@ public final class SpringAiLlmClient implements LlmClient {
           "LLM failed after retries: " + e.getMessage(),
           e);
     } catch (RuntimeException e) {
-      // Time-outs, connection errors, unreadable responses.
+      // Time-outs, connection errors, unreadable responses: the provider may have run (and billed)
+      // the call without the reply arriving, so it counts at its worst case.
       throw new AnalystException(
-          Kind.LLM_UNAVAILABLE,
-          Kind.LLM_UNAVAILABLE.userMessage(),
-          "LLM call failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(),
-          e);
+              Kind.LLM_UNAVAILABLE,
+              Kind.LLM_UNAVAILABLE.userMessage(),
+              "LLM call failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(),
+              e)
+          .withCostUsd(
+              properties.worstCaseCostUsd(properties.model(), Message.chars(messages), mode));
     }
     long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
     return reply(response, millis);
@@ -130,10 +133,7 @@ public final class SpringAiLlmClient implements LlmClient {
   OpenAiChatOptions options(Mode mode) {
     ModelProfile profile = properties.profile();
     boolean thinking = mode == Mode.SQL && properties.thinking() == Thinking.ON;
-    int maxTokens =
-        mode == Mode.SQL
-            ? properties.sqlMaxTokens() + (thinking ? properties.thinkingBudget() : 0)
-            : properties.answerMaxTokens();
+    int maxTokens = properties.maxOutputTokens(mode);
     OpenAiChatOptions.Builder options =
         OpenAiChatOptions.builder()
             .model(properties.model())
@@ -189,7 +189,14 @@ public final class SpringAiLlmClient implements LlmClient {
       }
     }
     return new LlmReply(
-        content, prompt, cached, completion, reasoning, cost(prompt, cached, completion), millis);
+        content,
+        prompt,
+        cached,
+        completion,
+        reasoning,
+        cost(prompt, cached, completion),
+        millis,
+        properties.model());
   }
 
   /** Estimated from the tokens and the profile's prices (US$ per million tokens). */

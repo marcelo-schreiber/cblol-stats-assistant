@@ -12,7 +12,7 @@ class ApiMetricsTest {
   @Test
   void oneLineWithTheCountsAndTheDaysSpendingThenStartsOver() {
     DailyBudget budget = new DailyBudget(new BigDecimal("0.11"), Clock.systemUTC());
-    budget.add(new BigDecimal("0.0012"));
+    budget.reserve(new BigDecimal("0.0012")).settle(new BigDecimal("0.0012"));
     ApiMetrics metrics = new ApiMetrics(budget, false);
 
     metrics.count("OK");

@@ -39,6 +39,26 @@ class LlmPropertiesTest {
   }
 
   @Test
+  void theWorstCaseOfACallIsEveryPromptTokenUncachedAndEveryOutputTokenUsed() throws Exception {
+    LlmProperties properties = bind(Map.of());
+    // qwen4: 0.057 in, 0.339 out per 1M. 10,000 characters: 64 + 5,000 + 1 prompt tokens.
+    BigDecimal sql = properties.worstCaseCostUsd("qwen4-35b-a3b", 10_000, LlmClient.Mode.SQL);
+    assertThat(sql)
+        .isEqualByComparingTo(
+            new BigDecimal("0.057")
+                .multiply(BigDecimal.valueOf(5_065))
+                .add(new BigDecimal("0.339").multiply(BigDecimal.valueOf(1024)))
+                .divide(BigDecimal.valueOf(1_000_000)));
+    assertThat(properties.worstCaseCostUsd("qwen4-35b-a3b", 10_000, LlmClient.Mode.ANSWER))
+        .isGreaterThan(sql);
+    // The chain: each model may be tried in turn.
+    assertThat(properties.worstCaseCostUsd(10_000, LlmClient.Mode.SQL))
+        .isEqualByComparingTo(
+            sql.add(properties.worstCaseCostUsd("qwen3-7-flash", 10_000, LlmClient.Mode.SQL))
+                .add(properties.worstCaseCostUsd("glm-4-7-flash", 10_000, LlmClient.Mode.SQL)));
+  }
+
+  @Test
   void bindsTheFiveModelsAndTheLimits() throws Exception {
     LlmProperties properties = bind(Map.of());
 

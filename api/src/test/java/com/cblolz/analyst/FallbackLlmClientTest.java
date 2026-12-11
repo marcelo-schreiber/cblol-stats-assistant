@@ -18,6 +18,9 @@ class FallbackLlmClientTest {
 
   private static final List<Message> MESSAGES = List.of(Message.user("Quantos jogos?"));
 
+  /** What each failed call may have cost (a time-out the provider may have billed). */
+  private static final BigDecimal FAILED_CALL_COST = new BigDecimal("0.25");
+
   private final List<String> called = new ArrayList<>();
   private final Map<String, Kind> failures = new HashMap<>();
 
@@ -28,9 +31,9 @@ class FallbackLlmClientTest {
       called.add(model);
       Kind kind = failures.get(model);
       if (kind != null) {
-        throw new AnalystException(kind, "HTTP 503 from the LLM");
+        throw new AnalystException(kind, "read timed out").withCostUsd(FAILED_CALL_COST);
       }
-      return new LlmReply(model, 10, 0, 5, 0, BigDecimal.ONE, 1);
+      return new LlmReply(model, 10, 0, 5, 0, BigDecimal.ONE, 1, model);
     };
   }
 
@@ -75,6 +78,23 @@ class FallbackLlmClientTest {
         .isInstanceOfSatisfying(
             AnalystException.class, e -> assertThat(e.kind()).isEqualTo(Kind.LLM_UNAVAILABLE));
     assertThat(called).hasSize(3);
+  }
+
+  @Test
+  void whatTheFailedModelsMayHaveCostIsChargedToTheReplyOrTheFailure() throws Exception {
+    failures.put("qwen4-35b-a3b", Kind.LLM_UNAVAILABLE);
+    failures.put("qwen3-7-flash", Kind.LLM_UNAVAILABLE);
+
+    LlmReply reply = appChain().complete(MESSAGES, Mode.SQL);
+
+    assertThat(reply.model()).isEqualTo("glm-4-7-flash");
+    assertThat(reply.costUsd()).isEqualByComparingTo("1.50");
+
+    failures.put("glm-4-7-flash", Kind.LLM_UNAVAILABLE);
+    FallbackLlmClient chain = appChain();
+    assertThatThrownBy(() -> chain.complete(MESSAGES, Mode.SQL))
+        .isInstanceOfSatisfying(
+            AnalystException.class, e -> assertThat(e.costUsd()).isEqualByComparingTo("0.75"));
   }
 
   @Test
