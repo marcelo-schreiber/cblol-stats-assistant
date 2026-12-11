@@ -288,6 +288,55 @@ class SqlValidatorTest {
     assertThatThrownBy(() -> validate(sql)).isInstanceOf(QueryRejectedException.class);
   }
 
+  /** Every expression class of the allowlist, as DuckDB serializes it, gets through. */
+  @Test
+  void acceptsEveryAllowedKindOfExpression() throws Exception {
+    assertThat(
+            validate(
+                "SELECT CASE WHEN g.id BETWEEN 1 AND 2 AND g.id IN (1, 2) AND g.id IS NOT NULL"
+                    + " AND NOT g.id = 3 OR g.id <> 2 THEN 'a' ELSE 'b' END AS c, CAST(1 AS"
+                    + " VARCHAR) AS v, 1::DOUBLE AS d, TRY_CAST('1' AS INTEGER) AS t, [1, 2][1]"
+                    + " AS e, [1, 2, 3][1:2] AS s, {'a': 1}.a AS f, coalesce(NULL, 1) AS k,"
+                    + " g.id IS NULL AS n, 1 NOT IN (2) AS ni, 1 IS DISTINCT FROM 2 AS df,"
+                    + " list_transform([1], x -> x * 2) AS l, (SELECT 1) AS q, EXISTS (SELECT 1)"
+                    + " AS ex, rank() OVER (ORDER BY g.id) AS r, sum(1) OVER () AS w, #1 AS p"
+                    + " FROM games g"))
+        .isNotBlank();
+    assertThat(validate("SELECT * EXCLUDE (id), COLUMNS('dur.*') FROM games")).isNotBlank();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "SELECT ? AS p",
+        "SELECT $1 AS p",
+        "SELECT name COLLATE nocase AS n FROM teams",
+        "SELECT CAST(1 AS main.my_type) AS t"
+      })
+  void refusesExpressionsOutsideTheAllowlist(String sql) {
+    assertThatThrownBy(() -> validate(sql)).isInstanceOf(QueryRejectedException.class);
+  }
+
+  /** A kind of expression a new DuckDB version adds is refused until someone allows it. */
+  @Test
+  void anUnknownExpressionClassOrTypeIsRefused() throws Exception {
+    com.fasterxml.jackson.databind.ObjectMapper json =
+        new com.fasterxml.jackson.databind.ObjectMapper();
+    for (String node :
+        List.of(
+            "{\"class\": \"MAGIC\", \"type\": \"MAGIC\"}",
+            "{\"class\": \"OPERATOR\", \"type\": \"OPERATOR_NEW\"}",
+            "{\"class\": \"COMPARISON\", \"type\": \"COMPARE_EQUAL_FUZZY\"}")) {
+      List<String> problems = new java.util.ArrayList<>();
+      SqlValidator.checkExpression(json.readTree(node), problems);
+      assertThat(problems).as(node).hasSize(1);
+    }
+    List<String> none = new java.util.ArrayList<>();
+    SqlValidator.checkExpression(
+        json.readTree("{\"class\": \"WINDOW\", \"type\": \"WINDOW_ROW_NUMBER\"}"), none);
+    assertThat(none).isEmpty();
+  }
+
   @Test
   void acceptsJoinsSubqueriesValuesAndUnnestInTheFrom() throws Exception {
     assertThat(

@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -35,6 +36,55 @@ public final class SqlValidator {
    */
   private static final Set<String> ALLOWED_TABLE_REFS =
       Set.of("BASE_TABLE", "SUBQUERY", "JOIN", "TABLE_FUNCTION", "EMPTY", "EXPRESSION_LIST");
+
+  /**
+   * Expression nodes a query may hold, by their {@code class} and the {@code type}s allowed for it.
+   * An allowlist, like the FROM and function checks: a node of any other class or type (a {@code ?}
+   * parameter, COLLATE, or a kind a new DuckDB version adds, which nothing here has checked) is
+   * refused instead of passing unseen. FUNCTION and WINDOW nodes are also checked by function name,
+   * and every node's children are walked whatever its class.
+   */
+  static final Map<String, Set<String>> ALLOWED_EXPRESSIONS =
+      Map.ofEntries(
+          Map.entry("COLUMN_REF", Set.of("COLUMN_REF")),
+          Map.entry("CONSTANT", Set.of("VALUE_CONSTANT")),
+          Map.entry(
+              "COMPARISON",
+              Set.of(
+                  "COMPARE_EQUAL",
+                  "COMPARE_NOTEQUAL",
+                  "COMPARE_LESSTHAN",
+                  "COMPARE_GREATERTHAN",
+                  "COMPARE_LESSTHANOREQUALTO",
+                  "COMPARE_GREATERTHANOREQUALTO",
+                  "COMPARE_DISTINCT_FROM",
+                  "COMPARE_NOT_DISTINCT_FROM")),
+          Map.entry("CONJUNCTION", Set.of("CONJUNCTION_AND", "CONJUNCTION_OR")),
+          Map.entry("BETWEEN", Set.of("COMPARE_BETWEEN", "COMPARE_NOT_BETWEEN")),
+          Map.entry("CASE", Set.of("CASE_EXPR")),
+          Map.entry("CAST", Set.of("OPERATOR_CAST")),
+          Map.entry(
+              "OPERATOR",
+              Set.of(
+                  "OPERATOR_NOT",
+                  "OPERATOR_IS_NULL",
+                  "OPERATOR_IS_NOT_NULL",
+                  "OPERATOR_COALESCE",
+                  "OPERATOR_TRY",
+                  "OPERATOR_UNPACK",
+                  "COMPARE_IN",
+                  "COMPARE_NOT_IN",
+                  "ARRAY_EXTRACT",
+                  "ARRAY_SLICE",
+                  "ARRAY_CONSTRUCTOR",
+                  "STRUCT_EXTRACT")),
+          Map.entry("FUNCTION", Set.of("FUNCTION")),
+          Map.entry("SUBQUERY", Set.of("SUBQUERY")),
+          Map.entry("STAR", Set.of("STAR")),
+          Map.entry("LAMBDA", Set.of("LAMBDA")),
+          Map.entry("POSITIONAL_REFERENCE", Set.of("POSITIONAL_REFERENCE")),
+          // The target of a cast (DuckDB 2.x); only built-in types, never one from a schema.
+          Map.entry("TYPE", Set.of("TYPE")));
 
   /** The only table function: expanding a list. range and generate_series can amplify rows. */
   private static final Set<String> ALLOWED_TABLE_FUNCTIONS = Set.of("unnest");
@@ -403,6 +453,9 @@ public final class SqlValidator {
     if (node.isObject() && node.has("from_table")) {
       checkTableRef(node.get("from_table"), problems);
     }
+    if (node.isObject() && node.has("class")) {
+      checkExpression(node, problems);
+    }
     if (node.isObject()) {
       switch (node.path("type").asText()) {
         case "BASE_TABLE" -> checkTable(node, tables, cteNames, problems);
@@ -510,6 +563,26 @@ public final class SqlValidator {
     if (qualified || !known) {
       String shown = schema.isEmpty() ? name : schema + "." + name;
       problems.add("A tabela %s não existe ou não é permitida.".formatted(shown));
+    }
+  }
+
+  /** One expression node against {@link #ALLOWED_EXPRESSIONS}. */
+  static void checkExpression(JsonNode node, List<String> problems) {
+    String kind = node.path("class").asText();
+    String type = node.path("type").asText();
+    boolean allowed =
+        "WINDOW".equals(kind)
+            ? type.startsWith("WINDOW_")
+            : ALLOWED_EXPRESSIONS.getOrDefault(kind, Set.of()).contains(type);
+    if ("TYPE".equals(kind)
+        && (!node.path("catalog").asText().isEmpty() || !node.path("schema").asText().isEmpty())) {
+      allowed = false;
+    }
+    if (!allowed) {
+      problems.add(
+          ("A expressão %s não é permitida; use colunas, constantes, comparações, CASE, CAST,"
+                  + " subconsultas e as funções permitidas.")
+              .formatted(type.isEmpty() ? kind : type));
     }
   }
 
