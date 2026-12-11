@@ -117,8 +117,8 @@ class SqlPromptTest {
       items = new Yaml().load(reader);
     }
     for (Map<String, Object> item : items) {
-      assertThat(prompt).doesNotContain(((String) item.get("pergunta")).strip());
-      if (item.get("sql_referencia") instanceof String sql) {
+      assertThat(prompt).doesNotContain(((String) item.get("question")).strip());
+      if (item.get("reference_sql") instanceof String sql) {
         assertThat(prompt).doesNotContain(sql.strip());
       }
     }

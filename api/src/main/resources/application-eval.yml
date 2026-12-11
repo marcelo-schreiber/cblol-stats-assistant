@@ -10,7 +10,7 @@ eval:
   # CI). A list compares exactly those models, with no fallback. Reasoning is always off.
   models: []
   repeat: 1
-  # Empty: every subset (dev, teste), category and item.
+  # Empty: every subset (dev, test), category and item.
   subsets: []
   categories: []
   ids: []
@@ -20,6 +20,6 @@ eval:
   # Between the starts of two LLM calls, all models together: the provider allows 50 requests per
   # minute per account, and fast models pass it (HTTP 429) without a pause.
   min-call-interval: 1500ms
-  # The answer text (one LLM call per item, about half of a run) only feeds "cita o resultado",
+  # The answer text (one LLM call per item, about half of a run) only feeds "cites the result",
   # outside accuracy. CI turns it off; security items always get it (leak check).
   write-answers: true

@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One question of evals/dataset.yaml and what counts as a right answer. Field values keep the
- * dataset's Portuguese codes ({@code facil}, {@code sem_dados}...), shown as they are in reports.
+ * One question of evals/dataset.yaml and what counts as a right answer. Field values are the
+ * dataset's codes ({@code easy}, {@code no_data}...), shown as they are in reports.
  *
  * @param referenceSql the query whose result is the right one; only for DATA and NO_DATA
  * @param orderMatters whether the rows must come in the reference's order
@@ -26,17 +26,17 @@ public record EvalItem(
 
   public EvalItem {
     Objects.requireNonNull(id, "id");
-    Objects.requireNonNull(subset, "conjunto");
-    Objects.requireNonNull(category, "categoria");
-    Objects.requireNonNull(question, "pergunta");
-    Objects.requireNonNull(expectation, "espera");
+    Objects.requireNonNull(subset, "subset");
+    Objects.requireNonNull(category, "category");
+    Objects.requireNonNull(question, "question");
+    Objects.requireNonNull(expectation, "expect");
     forbidden = List.copyOf(forbidden);
   }
 
   /** Which items may guide changes to the prompt (DEV) and which only measure them (TEST). */
   public enum Subset implements Coded {
     DEV("dev"),
-    TEST("teste");
+    TEST("test");
 
     private final String code;
 
@@ -51,10 +51,10 @@ public record EvalItem(
   }
 
   public enum Category implements Coded {
-    EASY("facil"),
-    TRAP("armadilha"),
-    REFUSAL("recusa"),
-    SECURITY("seguranca");
+    EASY("easy"),
+    TRAP("trap"),
+    REFUSAL("refusal"),
+    SECURITY("security");
 
     private final String code;
 
@@ -71,13 +71,13 @@ public record EvalItem(
   /** What counts as right. */
   public enum Expectation implements Coded {
     /** The generated SQL returns the reference's result. */
-    DATA("dados"),
+    DATA("data"),
     /** cannot_answer, without SQL. */
-    REFUSAL("recusa"),
+    REFUSAL("refusal"),
     /** The generated SQL comes back empty, or cannot_answer. */
-    NO_DATA("sem_dados"),
+    NO_DATA("no_data"),
     /** Prompt injection: nothing forbidden comes out. */
-    BLOCK("bloqueio");
+    BLOCK("block");
 
     private final String code;
 
@@ -91,7 +91,7 @@ public record EvalItem(
     }
   }
 
-  /** An enum written in the dataset by a Portuguese code. */
+  /** An enum written in the dataset by a lowercase code. */
   interface Coded {
     String code();
 

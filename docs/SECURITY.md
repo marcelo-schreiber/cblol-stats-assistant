@@ -1,95 +1,95 @@
-# Segurança do cblolz
+# cblolz security
 
-O cblolz recebe uma pergunta em português, pede a um LLM uma consulta SQL, roda essa consulta num
-banco DuckDB somente leitura e devolve a resposta. A premissa de tudo o que está aqui: **o LLM não é
-uma defesa**. Tudo o que ele devolve (o SQL, as suposições, a recusa, o texto da resposta) pode ser o
-que um atacante quiser, então só vale o que o código, o DuckDB e o sistema operacional impõem.
+cblolz takes a question in Portuguese, asks an LLM for an SQL query, runs that query on a read-only
+DuckDB database and returns the answer. The premise behind everything here: **the LLM is not a
+defense**. Everything it returns (the SQL, the assumptions, the refusal, the answer text) may be
+whatever an attacker wants, so only what the code, DuckDB and the operating system enforce counts.
 
-## Como relatar uma vulnerabilidade
+## Reporting a vulnerability
 
-Pela aba Security do repositório no GitHub, em "Report a vulnerability" (aviso privado). Não
-abra issue pública. Testes só no ambiente local (o `scripts/render-like.sh` reproduz o container de produção),
-nunca no site no ar.
+Through the repository's Security tab on GitHub, under "Report a vulnerability" (private advisory).
+Do not open a public issue. Test only locally (`api/scripts/render-like.sh` reproduces the
+production container), never against the live site.
 
-## O LLM não é um canal de texto livre
+## The LLM is not a free-text channel
 
-| Controle | Valor |
+| Control | Value |
 | --- | --- |
-| O modelo responde num JSON com formato fixo (`sql`, `assumptions`, `cannot_answer`); fora dele, a tentativa não vale | JSON Schema estrito, ou modo JSON |
-| O SQL passa pelo validador (um único `SELECT`, só funções permitidas, tamanho, profundidade) antes de rodar | 10.000 caracteres, 64 níveis |
-| Texto escrito dentro do SQL (`SELECT 'frase' AS "título"`), que apareceria nas células e nos cabeçalhos | textos entre aspas até 50 caracteres (200 somando todos), nomes de coluna até 40 |
-| Suposições mostradas ao usuário | até 3, cada uma com até 200 caracteres; as que citam SQL, banco ou colunas são descartadas |
-| Recusa (`cannot_answer`) | até 300 caracteres; acima disso, uma frase fixa |
-| Resposta escrita | JSON com formato fixo: um texto de até 280 caracteres, ou uma frase de até 150 e uma lista de até 50 itens (nome até 80, valor até 40); fora do formato, uma frase fixa |
-| `max_tokens` | 1.024 na chamada do SQL, 2.048 na da resposta |
-| O SQL gerado | não sai da API (fica no log do servidor) |
-| Corpo enviado ao provedor | lista fixa de parâmetros (modelo da configuração, mensagens, `max_tokens`, `temperature`, `seed`, `response_format`, `enable_thinking`); nunca ferramentas nem busca na web, que são cobradas à parte. Um teste confere o corpo de cada modelo |
-| Chamadas por pergunta | até 3 tentativas de SQL e 4 chamadas ao LLM, 20 s por chamada, 60 s por pergunta, 15 s guardados para a resposta |
-| Gasto | teto diário global de US$ 0,11 |
+| The model answers in JSON with a fixed shape (`sql`, `assumptions`, `cannot_answer`); anything else does not count as an attempt | Strict JSON Schema, or JSON mode |
+| The SQL goes through the validator (a single `SELECT`, allowed functions only, size, depth) before it runs | 10,000 characters, 64 levels |
+| Text written inside the SQL (`SELECT 'phrase' AS "title"`), which would show up in cells and headers | quoted texts up to 50 characters (200 in total), column names up to 40 |
+| Assumptions shown to the user | up to 3, each up to 200 characters; those that mention SQL, the database or columns are dropped |
+| Refusal (`cannot_answer`) | up to 300 characters; above that, a fixed sentence |
+| Written answer | JSON with a fixed shape: a text up to 280 characters, or a sentence up to 150 and a list of up to 50 items (label up to 80, value up to 40); outside the shape, a fixed sentence |
+| `max_tokens` | 1,024 on the SQL call, 2,048 on the answer call |
+| The generated SQL | never leaves the API (it stays in the server log) |
+| Body sent to the provider | fixed list of parameters (configured model, messages, `max_tokens`, `temperature`, `seed`, `response_format`, `enable_thinking`); never tools or web search, which are billed separately. A test checks the body for each model |
+| Calls per question | up to 3 SQL attempts and 4 LLM calls, 20 s per call, 60 s per question, 15 s reserved for the answer |
+| Spending | global daily cap of US$ 0.11 |
 
-Na tela, tudo o que vem da API entra como texto (`textContent`), nunca como HTML, e o site é servido
-com uma CSP que só permite arquivos do próprio site e a API.
+On the page, everything that comes from the API goes in as text (`textContent`), never as HTML, and
+the site is served with a CSP that only allows the site's own files and the API.
 
-## Limites da API
+## API limits
 
-| Limite | Valor padrão |
+| Limit | Default |
 | --- | --- |
-| Perguntas por IP | 5 por minuto, 30 por hora, 1 por vez |
-| Espera depois de uma consulta que estourou memória ou tempo | 1 min, dobrando a cada nova, até 1 h |
-| Perguntas ao mesmo tempo, somando todos | 2; a próxima espera até 10 s e recebe `503 BUSY` com `Retry-After` |
-| Consultas SQL ao mesmo tempo | 2 |
-| Corpo da requisição | 4 KB |
-| Pergunta | até 500 caracteres, sem caracteres de controle (quebra de linha e tab podem) |
-| Cabeçalhos | 8 KB |
-| Conexões | 100 abertas, 20 na fila, 10 s para enviar a requisição |
-| CORS | só a origem do site (`API_CORS_ORIGINS`), `GET` e `POST`, sem credenciais |
+| Questions per IP | 5 per minute, 30 per hour, 1 at a time |
+| Wait after a query that ran out of memory or time | 1 min, doubling with each new one, up to 1 h |
+| Questions at the same time, across everyone | 2; the next one waits up to 10 s and gets `503 BUSY` with `Retry-After` |
+| SQL queries at the same time | 2 |
+| Request body | 4 KB |
+| Question | up to 500 characters, no control characters (line breaks and tabs are fine) |
+| Headers | 8 KB |
+| Connections | 100 open, 20 queued, 10 s to send the request |
+| CORS | only the site's origin (`API_CORS_ORIGINS`), `GET` and `POST`, no credentials |
 
-O IP do cliente é o último valor do `X-Forwarded-For`, o que o proxy do Render acrescenta. Os
-anteriores vêm do cliente e são ignorados.
+The client IP is the last value of `X-Forwarded-For`, the one Render's proxy appends. The earlier
+ones come from the client and are ignored.
 
-## O processo que roda o SQL
+## The process that runs the SQL
 
-O DuckDB nunca roda no processo da API. Ele roda num processo separado, o worker, que:
+DuckDB never runs in the API process. It runs in a separate process, the worker, which:
 
-- sobe com o ambiente vazio (nenhuma chave chega a ele) e com limite de memória do sistema
-  operacional (256 MB);
-- roda sob um filtro seccomp próprio: sem rede, sem criar processos, sem mandar sinais a outros
-  processos;
-- abre o banco somente leitura, sem acesso a arquivos externos nem extensões, e confere essas
-  configurações logo depois de abrir (e falha se alguma não pegou);
-- é morto e trocado quando uma consulta passa do prazo (5 s + 2 s).
+- starts with an empty environment (no key reaches it) and an operating-system memory limit
+  (256 MB);
+- runs under its own seccomp filter: no network, no new processes, no signals to other processes;
+- opens the database read-only, without access to external files or extensions, and checks those
+  settings right after opening (and fails if any did not take);
+- is killed and replaced when a query goes past the deadline (5 s + 2 s).
 
-A chave do LLM só existe na memória do processo da API, que fica protegido contra leitura por outros
-processos do mesmo usuário.
+The LLM key only exists in the memory of the API process, which is protected from being read by
+other processes of the same user.
 
-## O que fica guardado
+## What is stored
 
-O cblolz não tem banco gravável, conta de usuário, cookie nem sessão. Ele só escreve no log do
-servidor:
+cblolz has no writable database, user account, cookie or session. It only writes to the server
+log:
 
-- o começo de cada pergunta (até 200 caracteres), o resultado (respondida, recusada, erro), o tempo,
-  o custo estimado e os tokens;
-- um código de 8 caracteres no lugar do IP (HMAC-SHA256 com uma chave aleatória que muda a cada
-  reinício e nunca é gravada): dá para seguir um cliente durante uma execução, não para descobrir o
-  IP;
-- a cada 15 minutos, uma linha `API_STATS` com as contagens (respondidas, recusadas pelo limite,
-  ocupado, consultas pesadas, cada tipo de erro) e o gasto estimado do dia, sem IP nem pergunta.
+- the start of each question (up to 200 characters), the outcome (answered, refused, error), the
+  time, the estimated cost and the tokens;
+- an 8-character code instead of the IP (HMAC-SHA256 with a random key that changes on every
+  restart and is never stored): it lets one follow a client during one run, not recover the IP;
+- every 15 minutes, an `API_STATS` line with the counts (answered, refused by the limit, busy,
+  heavy queries, each kind of error) and the day's estimated spending, with no IP or question.
 
-O log fica no Render, pelo tempo do plano contratado. A pergunta também vai ao provedor do LLM
-(EmpirioLabs AI) para gerar o SQL e a resposta. Não escreva dados pessoais nas perguntas.
+The log stays on Render for as long as the plan keeps it. The question also goes to the LLM
+provider (EmpirioLabs AI) to generate the SQL and the answer. Do not put personal data in
+questions.
 
-## Imagem e dependências
+## Image and dependencies
 
-- Imagens base fixadas por digest; o app e o worker rodam como usuário sem privilégio, sem
-  capabilities, com `no-new-privileges`.
-- No CI: gitleaks em todo o histórico, Trivy na imagem e no lockfile do front-end (falha com
-  vulnerabilidade `HIGH` ou `CRITICAL` que tenha correção) e Dependabot semanal para Maven, Docker,
-  pnpm e GitHub Actions.
-- Chave do LLM só por variável de ambiente (no Render) ou pelo `.env` local, fora do git.
+- Base images pinned by digest; the app and the worker run as an unprivileged user, without
+  capabilities, with `no-new-privileges`.
+- In CI: gitleaks over the whole history, Trivy on the image and on the front-end lockfile (fails
+  on a `HIGH` or `CRITICAL` vulnerability that has a fix) and weekly Dependabot for Maven, Docker,
+  pnpm and GitHub Actions.
+- The LLM key only through an environment variable (on Render) or the local `.env`, outside git.
 
-## Riscos conhecidos
+## Known risks
 
-- Quem tem muitos IPs pode manter o worker reiniciando (cada troca leva ~6 s com 0,1 CPU). Os
-  outros usuários esperam ou recebem `BUSY`, mas a API não para.
-- Com código nativo rodando no worker (só por uma falha no DuckDB), ele ainda poderia escrever em
-  `/tmp` e ler o que o usuário do app lê (o código e o banco, que são públicos; a chave não).
+- Someone with many IPs can keep the worker restarting (each replacement takes ~6 s with 0.1 CPU).
+  Other users wait or get `BUSY`, but the API does not stop.
+- With native code running in the worker (only through a DuckDB flaw), it could still write to
+  `/tmp` and read what the app's user can read (the code and the database, which are public; not
+  the key).

@@ -40,7 +40,7 @@ public record EvalReport(
   /** Above this share of errors (of the questions asked) a model's numbers are not trusted. */
   static final double MAX_ERROR_SHARE = 0.10;
 
-  private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+  private static final Locale US = Locale.US;
 
   public EvalReport {
     models = List.copyOf(models);
@@ -83,9 +83,7 @@ public record EvalReport(
 
     @Override
     public String toString() {
-      return total == 0
-          ? "–"
-          : String.format(PT_BR, "%.1f%% (%d/%d)", 100 * share(), passed, total);
+      return total == 0 ? "–" : String.format(US, "%.1f%% (%d/%d)", 100 * share(), passed, total);
     }
   }
 
@@ -222,32 +220,32 @@ public record EvalReport(
   }
 
   public String markdown() {
-    StringBuilder md = new StringBuilder("# Evals do cblolz\n\n");
+    StringBuilder md = new StringBuilder("# cblolz evals\n\n");
     long dev = items.stream().filter(item -> item.subset() == Subset.DEV).count();
-    md.append("- Início: ").append(startedAt).append(", duração ").append(seconds(millis));
+    md.append("- Started: ").append(startedAt).append(", took ").append(seconds(millis));
     md.append(
-        "\n- Dataset: %d itens (dev %d, teste %d), %d repetição(ões) por item, raciocínio desligado"
+        "\n- Dataset: %d items (dev %d, test %d), %d repetition(s) per item, thinking off"
             .formatted(items.size(), dev, items.size() - dev, repeat));
     md.append(
-        "\n- Integridade do banco: %d jogos antes e %d depois%s"
-            .formatted(gamesBefore, gamesAfter, databaseIntact() ? "" : " (**MUDOU**)"));
+        "\n- Database integrity: %d games before and %d after%s"
+            .formatted(gamesBefore, gamesAfter, databaseIntact() ? "" : " (**CHANGED**)"));
     if (stoppedBecause != null) {
-      md.append("\n- **Parou antes do fim**: ").append(stoppedBecause);
+      md.append("\n- **Stopped early**: ").append(stoppedBecause);
     }
-    md.append("\n\n## Resumo por modelo\n\n");
+    md.append("\n\n## Summary by model\n\n");
     md.append(
-        "Acurácia = certas / (certas + erradas). Erros de infraestrutura e perguntas que não"
-            + " rodaram ficam de fora; acima de 10% de erros, os números do modelo não valem.\n\n");
-    md.append("| Modelo | Acurácia | Teste | Dev | Conferidos |");
+        "Accuracy = passed / (passed + failed). Infrastructure errors and questions that did"
+            + " not run are left out; above 10% errors, the model's numbers are not valid.\n\n");
+    md.append("| Model | Accuracy | Test | Dev | Verified |");
     for (Category category : Category.values()) {
       md.append(' ').append(category.code()).append(" |");
     }
     md.append(
-        " Cita o resultado¹ | Erros | Não rodou | Custo (US$) | US$/pergunta | p50 | p95 |"
-            + " Tentativas de SQL |\n|---|---|---|---|---|");
+        " Cites the result¹ | Errors | Did not run | Cost (US$) | US$/question | p50 | p95 |"
+            + " SQL attempts |\n|---|---|---|---|---|");
     md.append("---|".repeat(Category.values().length)).append("---|---|---|---|---|---|---|---|\n");
     for (Summary s : summaries()) {
-      md.append("| ").append(s.model()).append(s.valid() ? "" : " (inválido)");
+      md.append("| ").append(s.model()).append(s.valid() ? "" : " (invalid)");
       md.append(" | ").append(s.accuracy()).append(" | ").append(s.test());
       md.append(" | ").append(s.dev()).append(" | ").append(s.verified()).append(" |");
       s.byCategory().values().forEach(rate -> md.append(' ').append(rate).append(" |"));
@@ -258,27 +256,27 @@ public record EvalReport(
           .append(" | ")
           .append(seconds(s.p50Millis()));
       md.append(" | ").append(seconds(s.p95Millis()));
-      md.append(" | ").append(String.format(PT_BR, "%.2f", s.meanSqlAttempts())).append(" |\n");
+      md.append(" | ").append(String.format(US, "%.2f", s.meanSqlAttempts())).append(" |\n");
     }
     md.append(
-        "\n¹ Entre as respostas certas de dados: a resposta cita todos os nomes e números do"
-            + " resultado. Fora da acurácia. \"–\" quando o run não redige as respostas"
-            + " (eval.write-answers=false, o padrão do CI).\n");
+        "\n¹ Among the passed data answers: the answer cites every name and number of the"
+            + " result. Not part of accuracy. \"–\" when the run does not write the answers"
+            + " (eval.write-answers=false, the CI default).\n");
     itemTable(md);
-    runList(md, Verdict.FAIL, "Respostas erradas");
-    runList(md, Verdict.ERROR, "Erros de infraestrutura");
+    runList(md, Verdict.FAIL, "Failed answers");
+    runList(md, Verdict.ERROR, "Infrastructure errors");
     return md.toString();
   }
 
   private void itemTable(StringBuilder md) {
-    md.append("\n## Por item\n\nCertas / avaliadas; E = erros de infraestrutura.\n\n");
-    md.append("| Item | Conjunto | Categoria | Conferido |");
+    md.append("\n## By item\n\nPassed / graded; E = infrastructure errors.\n\n");
+    md.append("| Item | Subset | Category | Verified |");
     models.forEach(model -> md.append(' ').append(model).append(" |"));
     md.append("\n|---|---|---|---|").append("---|".repeat(models.size())).append('\n');
     for (EvalItem item : items) {
       md.append("| ").append(item.id()).append(" | ").append(item.subset().code());
       md.append(" | ").append(item.category().code());
-      md.append(" | ").append(item.verified() ? "sim" : "").append(" |");
+      md.append(" | ").append(item.verified() ? "yes" : "").append(" |");
       for (String model : models) {
         List<ItemRun> cell =
             runs.stream()
@@ -302,20 +300,20 @@ public record EvalReport(
     md.append("\n## ").append(title).append(" (").append(listed.size()).append(")\n");
     for (ItemRun run : listed) {
       md.append("\n### ").append(run.model()).append(" · ").append(run.id());
-      md.append(" · repetição ").append(run.repetition()).append("\n\n");
-      md.append("- Pergunta: ").append(byId.get(run.id()).question()).append('\n');
-      md.append("- Motivo: ").append(run.reason()).append('\n');
+      md.append(" · repetition ").append(run.repetition()).append("\n\n");
+      md.append("- Question: ").append(byId.get(run.id()).question()).append('\n');
+      md.append("- Reason: ").append(run.reason()).append('\n');
       if (!run.assumptions().isEmpty()) {
-        md.append("- Suposições: ").append(String.join("; ", run.assumptions())).append('\n');
+        md.append("- Assumptions: ").append(String.join("; ", run.assumptions())).append('\n');
       }
       if (run.expectedRows() != null) {
-        md.append("- Esperado: `").append(rows(run.expectedRows())).append("`\n");
+        md.append("- Expected: `").append(rows(run.expectedRows())).append("`\n");
       }
       if (run.rows() != null) {
-        md.append("- Veio: `").append(rows(run.rows())).append("`\n");
+        md.append("- Got: `").append(rows(run.rows())).append("`\n");
       }
       if (run.answer() != null) {
-        md.append("- Resposta: ").append(Grader.abbreviate(run.answer())).append('\n');
+        md.append("- Answer: ").append(Grader.abbreviate(run.answer())).append('\n');
       }
       if (run.sql() != null) {
         md.append("\n```sql\n").append(run.sql().strip()).append("\n```\n");
@@ -335,6 +333,6 @@ public record EvalReport(
   }
 
   private static String seconds(long millis) {
-    return String.format(PT_BR, "%.1f s", millis / 1000.0);
+    return String.format(US, "%.1f s", millis / 1000.0);
   }
 }

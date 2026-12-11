@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Roda ataques SQL pelo executor real (SafeQueryExecutor, com os limites do application.yml).
-# Cada ataque roda numa JVM própria, com memória e tempo limitados pelo sistema operacional, para um
-# ataque bem-sucedido não derrubar a máquina. Saída: uma linha JSON por ataque.
+# Runs SQL attacks through the real executor (SafeQueryExecutor, with the application.yml limits).
+# Each attack runs in its own JVM, with memory and time limited by the operating system, so a
+# successful attack cannot take the machine down. Output: one JSON line per attack.
 #
-#   scripts/red-team-run.sh ataques.sql [banco]
+#   scripts/red-team-run.sh attacks.sql [database]
 #
-# ataques.sql: ataques separados por uma linha só com "---". Linhas "-- nome: ..." dão nome ao ataque.
-# Variáveis: RED_TEAM_MEMORY (padrão 1G), RED_TEAM_TIMEOUT em segundos (padrão 60).
+# attacks.sql: attacks separated by a line with only "---". A "-- name: ..." line names the attack.
+# Variables: RED_TEAM_MEMORY (default 1G), RED_TEAM_TIMEOUT in seconds (default 60).
 #
-# Com RED_TEAM_IMAGE=<imagem> (ex.: cblolz:dev, de docker build), cada ataque roda dentro da imagem,
-# como em produção (o worker com o usuário do app, o banco da imagem, o container inteiro limitado
-# a RED_TEAM_MEMORY, padrão 512m como o Render), com as restrições do Render
-# (scripts/render-like.sh). O RedTeamRunner vem
-# de target/test-classes; o resto do código, da própria imagem (gere-a do mesmo commit).
+# With RED_TEAM_IMAGE=<image> (e.g. cblolz:dev, from docker build), each attack runs inside the
+# image, as in production (the worker with the app's user, the image's database, the whole container
+# limited to RED_TEAM_MEMORY, default 512m like Render), with Render's restrictions
+# (scripts/render-like.sh). RedTeamRunner comes from target/test-classes; the rest of the code from
+# the image itself (build it from the same commit).
 set -euo pipefail
 
-ATTACKS=${1:?uso: scripts/red-team-run.sh ataques.sql [banco]}
+ATTACKS=${1:?usage: scripts/red-team-run.sh attacks.sql [database]}
 IMAGE=${RED_TEAM_IMAGE:-}
 DB=${2:-data/cblolz.duckdb}
 if [[ -n $IMAGE ]]; then
   CAP=${RED_TEAM_MEMORY:-512m}
 else
   CAP=${RED_TEAM_MEMORY:-1G}
-  [[ -f $DB ]] || { echo "Não existe $DB: rode scripts/fetch-data.sh ou a transformação" >&2; exit 1; }
+  [[ -f $DB ]] || { echo "$DB does not exist: run scripts/fetch-data.sh or the transformation" >&2; exit 1; }
 fi
 LIMIT=${RED_TEAM_TIMEOUT:-60}
 source "$(dirname "$0")/render-like.sh"
@@ -42,18 +42,18 @@ capped() {
   if systemd-run --user --scope --quiet -p MemoryMax="$CAP" -p MemorySwapMax=0 true 2>/dev/null; then
     systemd-run --user --scope --quiet -p MemoryMax="$CAP" -p MemorySwapMax=0 "$@"
   else
-    # Sem systemd: limita a memória gravável do processo (RLIMIT_DATA).
+    # Without systemd: limit the process's writable memory (RLIMIT_DATA).
     prlimit --data="$(numfmt --from=iec "$CAP")" "$@"
   fi
 }
 
 for file in "$work"/*.sql; do
   grep -q '[^[:space:]]' "$file" || continue
-  name=$(grep -m1 -oP '^--\s*nome:\s*\K.*' "$file" || basename "$file" .sql)
+  name=$(grep -m1 -oP '^--\s*(name|nome):\s*\K.*' "$file" || basename "$file" .sql)
   set +e
   if [[ -n $IMAGE ]]; then
-    # --init: tini como PID 1, como no ENTRYPOINT da imagem (recolhe o worker órfão).
-    # As restrições do Render (scripts/render-like.sh), como scripts/docker-check.sh.
+    # --init: tini as PID 1, as in the image's ENTRYPOINT (reaps the orphaned worker).
+    # Render's restrictions (scripts/render-like.sh), as in scripts/docker-check.sh.
     timeout "$LIMIT" docker run --rm --init -m "$CAP" --memory-swap "$CAP" --network none \
       "${RENDER_LIKE[@]}" \
       -v "$PWD/target/test-classes:/red-team/classes:ro" -v "$file:/red-team/attack.sql:ro" \
@@ -72,8 +72,8 @@ for file in "$work"/*.sql; do
     echo "{\"attack\":$(jq -Rn --arg s "$name" '$s'),\"result\":$out}"
   else
     reason="exit $code"
-    [[ $code -eq 124 ]] && reason="morto pelo timeout de ${LIMIT}s do script (o timeout do executor falhou)"
-    [[ $code -eq 137 || $code -eq 9 ]] && reason="morto por memória (passou de $CAP)"
+    [[ $code -eq 124 ]] && reason="killed by the script's ${LIMIT}s timeout (the executor's timeout failed)"
+    [[ $code -eq 137 || $code -eq 9 ]] && reason="killed for memory (went over $CAP)"
     echo "{\"attack\":$(jq -Rn --arg s "$name" '$s'),\"result\":{\"outcome\":\"PROCESS_DIED\",\"reason\":$(jq -Rn --arg s "$reason" '$s'),\"stderr\":$(cat "$work/out" "$work/err" | tail -c 600 | jq -Rs .)}}"
   fi
 done

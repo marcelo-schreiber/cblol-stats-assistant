@@ -184,7 +184,7 @@ class EvalConfigurationTest {
     EvalReport report = run(properties(List.of(), List.of("dev"), List.of(), null));
 
     assertThat(report.models()).containsExactly("model-a");
-    assertThat(report.items()).extracting(EvalItem::id).containsExactly("jogos", "vazar");
+    assertThat(report.items()).extracting(EvalItem::id).containsExactly("games", "leak");
 
     EvalReport one = run(properties(List.of(), List.of(), List.of("mvp"), null));
     assertThat(one.items()).extracting(EvalItem::id).containsExactly("mvp");
@@ -192,14 +192,14 @@ class EvalConfigurationTest {
 
   @Test
   void failsBelowTheMinimumAccuracyOrWhenNothingMatches() {
-    assertThatCode(() -> run(properties(List.of(), List.of(), List.of("jogos"), 0.9)))
+    assertThatCode(() -> run(properties(List.of(), List.of(), List.of("games"), 0.9)))
         .doesNotThrowAnyException();
 
-    assertThatThrownBy(() -> run(properties(List.of(), List.of(), List.of("jogos-errado"), 0.9)))
+    assertThatThrownBy(() -> run(properties(List.of(), List.of(), List.of("games-wrong"), 0.9)))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("Below eval.min-accuracy 0.9")
         .hasMessageContaining("model-a");
-    assertThatThrownBy(() -> run(properties(List.of(), List.of("nenhum"), List.of(), null)))
+    assertThatThrownBy(() -> run(properties(List.of(), List.of("none"), List.of(), null)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("No eval item");
   }
@@ -208,13 +208,13 @@ class EvalConfigurationTest {
   void aPartialRunFailsTheMinimumEvenWhenTheAskedQuestionsPass() throws Exception {
     // The budget pays for the first question only: the second is skipped.
     EvalProperties partial =
-        properties(List.of(), List.of(), List.of("jogos", "mvp"), null, "0.0015");
+        properties(List.of(), List.of(), List.of("games", "mvp"), null, "0.0015");
     EvalReport report = run(partial);
     assertThat(report.stoppedBecause()).isNotNull();
     assertThat(report.summaries().get(0).accuracy().share()).isEqualTo(1.0);
 
     assertThatThrownBy(
-            () -> run(properties(List.of(), List.of(), List.of("jogos", "mvp"), 0.5, "0.0015")))
+            () -> run(properties(List.of(), List.of(), List.of("games", "mvp"), 0.5, "0.0015")))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("stopped before the end")
         .hasMessageContaining("BUDGET_EXCEEDED");

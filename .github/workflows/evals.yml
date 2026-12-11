@@ -32,19 +32,19 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: "Modelos separados por vírgula (vazio = o modelo padrão do app)"
+        description: "Comma-separated models (empty = the app's default model)"
         required: false
         default: ""
       repeat:
-        description: "Vezes que cada pergunta é feita a cada modelo"
+        description: "Times each question is asked to each model"
         required: false
         default: "1"
       min-accuracy:
-        description: "Acurácia mínima de cada modelo (0 a 1)"
+        description: "Minimum accuracy of each model (0 to 1)"
         required: false
         default: "0.65"
       write-answers:
-        description: "Redigir o texto de toda resposta (mede 'cita o resultado'; quase dobra as chamadas)"
+        description: "Write every answer's text (measures 'cites the result'; nearly doubles the calls)"
         type: boolean
         required: false
         default: false
@@ -113,7 +113,7 @@ jobs:
           WRITE_ANSWERS: ${{ inputs.write-answers || 'false' }}
         run: |
           if [[ -z $EMPIRIOLABS_API_KEY ]]; then
-            echo "::error::Falta o secret EMPIRIOLABS_API_KEY no environment 'evals'"
+            echo "::error::Missing the EMPIRIOLABS_API_KEY secret in the 'evals' environment"
             exit 1
           fi
           args=(--spring.profiles.active=eval "--eval.repeat=$REPEAT" "--eval.min-accuracy=$MIN_ACCURACY"
@@ -127,16 +127,16 @@ jobs:
         run: |
           measured=$(grep -m1 '^EVAL_MODEL ' eval.log 2>/dev/null || true)
           if [[ -n $measured ]]; then
-            echo "Modelo medido: \`${measured#EVAL_MODEL }\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "Model measured: \`${measured#EVAL_MODEL }\`" >> "$GITHUB_STEP_SUMMARY"
             echo >> "$GITHUB_STEP_SUMMARY"
           fi
           report=$(ls -d evals/report/*/ 2>/dev/null | tail -n 1)
           if [[ -n $report && -f $report/report.md ]]; then
             cat "$report/report.md" >> "$GITHUB_STEP_SUMMARY"
           elif grep -q 'No model of llm.model-priority is available' eval.log 2>/dev/null; then
-            echo "Nada medido: o provedor não serviu nenhum modelo da prioridade agora. Rodar de novo mais tarde." >> "$GITHUB_STEP_SUMMARY"
+            echo "Nothing measured: the provider served none of the priority models just now. Run again later." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Sem relatório: o run não chegou ao fim." >> "$GITHUB_STEP_SUMMARY"
+            echo "No report: the run did not finish." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload the report

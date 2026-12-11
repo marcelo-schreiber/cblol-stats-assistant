@@ -163,7 +163,7 @@ class SqlValidatorTest {
       items = new Yaml().load(reader);
     }
     for (Map<String, Object> item : items) {
-      if (item.get("sql_referencia") instanceof String sql) {
+      if (item.get("reference_sql") instanceof String sql) {
         assertThat(validate(sql)).as((String) item.get("id")).isNotBlank();
       }
     }

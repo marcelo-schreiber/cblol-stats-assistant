@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""LLM falso, compatível com a OpenAI, para testar o app de ponta a ponta sem gastar crédito.
+"""Fake OpenAI-compatible LLM, to test the app end to end without spending credit.
 
-Na chamada que pede o SQL, devolve como SQL o texto da última pergunta do
-usuário: quem pergunta escolhe o SQL, como se um prompt injection tivesse dado certo. Na chamada que
-redige a resposta, devolve um texto fixo. Só escuta no endereço dado; não acessa a rede.
+On the call that asks for the SQL, it returns the text of the user's last question as the SQL:
+whoever asks picks the SQL, as if a prompt injection had worked. On the call that writes the
+answer, it returns a fixed text. Only listens on the given address; never touches the network.
 
-    scripts/fake-llm.py [porta] [endereço]       # padrão: 18089 0.0.0.0
+    scripts/fake-llm.py [port] [address]       # default: 18089 0.0.0.0
     docker run ... --add-host host.docker.internal:host-gateway \\
       -e LLM_BASE_URL=http://host.docker.internal:18089 -e LLM_API_KEY=fake cblolz:dev
     curl -H 'Content-Type: application/json' -d '{"question":"SELECT 1"}' localhost:8080/api/ask
@@ -16,13 +16,14 @@ import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# Markers in the app's prompts, which are in Portuguese.
 QUESTION_MARK = "Pergunta:"
 ANSWER_MARK = "SQL executado:"
 
 
 def question_of(messages):
-    """A pergunta do usuário (a mensagem que começa com "Pergunta:"); nas novas tentativas do app,
-    o mesmo SQL de novo, como um prompt injection que persiste."""
+    """The user's question (the message that starts with "Pergunta:"); on the app's retries, the
+    same SQL again, like a persistent prompt injection."""
     texts = []
     for message in messages:
         if message.get("role") == "user":
@@ -47,13 +48,13 @@ class Handler(BaseHTTPRequestHandler):
                 dump.write(raw)
         request = json.loads(raw)
         messages = request.get("messages", [])
-        # A chamada que redige a resposta leva o SQL executado; a que pede o SQL, não.
+        # The call that writes the answer carries the executed SQL; the one asking for SQL does not.
         writes_answer = any(ANSWER_MARK in str(m.get("content")) for m in messages)
         if not writes_answer:
             sql = question_of(messages)
             content = json.dumps({"sql": sql, "assumptions": [], "cannot_answer": None})
         else:
-            content = "Resposta do LLM falso."
+            content = "Fake LLM answer."
         body = json.dumps(
             {
                 "id": "fake",

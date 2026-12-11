@@ -1,18 +1,18 @@
-# Restrições do container do Render (log "Process environment:" do app no Render, 2026-12-10),
-# para os testes da imagem: iguais às de lá e, onde não dá para copiar com certeza, mais frouxas,
-# nunca mais rígidas (uma defesa que só existisse aqui esconderia um ataque que lá funciona).
+# Restrictions of the Render container (the app's "Process environment:" log on Render, 2026-12-10),
+# for the image tests: the same as there and, where they cannot be copied for sure, looser, never
+# stricter (a defense that only existed here would hide an attack that works there).
 #
 #   Render: CapBnd=0x400cb NoNewPrivs=1 Seccomp=0 lsm=cri-containerd.apparmor.d (enforce)
 #
-# - Bounding set: as mesmas 6 capabilities (CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, SYS_CHROOT).
-# - no_new_privs: igual (ligado).
-# - Seccomp: igual (nenhum filtro).
-# - AppArmor: o perfil do containerd do Render não está aqui; sem perfil nenhum é o lado mais frouxo.
-# - Memória: igual (512 MB). CPU: sem limite por padrão (mais CPU faz mais trabalho em 5 s, o lado
-#   mais frouxo); CHECK_CPUS=0.1 imita o Render free. Sem limite de PIDs e com o disco gravável,
-#   como (até onde se sabe) lá.
+# - Bounding set: the same 6 capabilities (CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, SYS_CHROOT).
+# - no_new_privs: the same (on).
+# - Seccomp: the same (no filter).
+# - AppArmor: Render's containerd profile is not available here; no profile at all is the looser side.
+# - Memory: the same (512 MB). CPU: no limit by default (more CPU does more work in 5 s, the looser
+#   side); CHECK_CPUS=0.1 mimics Render free. No PID limit and a writable disk, as (as far as we
+#   know) there.
 #
-# Uso: source scripts/render-like.sh; docker run "${RENDER_LIKE[@]}" ...
+# Usage: source scripts/render-like.sh; docker run "${RENDER_LIKE[@]}" ...
 # shellcheck disable=SC2034
 RENDER_LIKE=(
   --cap-drop ALL
@@ -22,5 +22,5 @@ RENDER_LIKE=(
   --security-opt seccomp=unconfined
   --security-opt apparmor=unconfined
 )
-# O CapBnd que o app tem de ver com essas opções (o mesmo do Render).
+# The CapBnd the app must see with these options (the same as Render's).
 RENDER_CAP_BND=00000000000400cb

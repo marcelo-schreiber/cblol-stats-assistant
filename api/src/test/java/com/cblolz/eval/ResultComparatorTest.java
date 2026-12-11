@@ -34,7 +34,7 @@ class ResultComparatorTest {
             List.of("campeao", "escolhas"),
             List.of(row("Alistar", 8), row("Taliyah", 8), row("Xin Zhao", 8)));
 
-    assertThat(compare(TIE, actual)).isEqualTo(new Comparison(true, "mesmo resultado"));
+    assertThat(compare(TIE, actual)).isEqualTo(new Comparison(true, "same result"));
   }
 
   @Test
@@ -51,8 +51,7 @@ class ResultComparatorTest {
   void aMissingTiedRowIsWrong() {
     QueryResult limited = result(List.of("champion", "picks"), List.of(row("Taliyah", 8)));
 
-    assertThat(compare(TIE, limited))
-        .isEqualTo(new Comparison(false, "esperava 3 linha(s), vieram 1"));
+    assertThat(compare(TIE, limited)).isEqualTo(new Comparison(false, "expected 3 row(s), got 1"));
   }
 
   @Test
@@ -61,7 +60,7 @@ class ResultComparatorTest {
         result(List.of("champion"), List.of(row("Taliyah"), row("Xin Zhao"), row("Alistar")));
 
     assertThat(compare(TIE, namesOnly).reason())
-        .isEqualTo("nenhuma coluna gerada tem os valores de 'picks'");
+        .isEqualTo("no generated column has the values of 'picks'");
   }
 
   @Test
@@ -70,7 +69,7 @@ class ResultComparatorTest {
     QueryResult swapped = result(List.of("p", "n"), List.of(row("a", 2), row("b", 1)));
 
     assertThat(compare(expected, swapped).reason())
-        .isEqualTo("as colunas têm os valores certos, mas não nas mesmas linhas");
+        .isEqualTo("the columns have the right values, but not in the same rows");
   }
 
   @Test
@@ -88,7 +87,7 @@ class ResultComparatorTest {
 
     assertThat(ResultComparator.compare(expected, reversed, false).matches()).isTrue();
     assertThat(ResultComparator.compare(expected, reversed, true))
-        .isEqualTo(new Comparison(false, "as linhas certas, mas em outra ordem"));
+        .isEqualTo(new Comparison(false, "the right rows, but in another order"));
     assertThat(ResultComparator.compare(expected, expected, true).matches()).isTrue();
   }
 
@@ -129,6 +128,6 @@ class ResultComparatorTest {
             List.of("champion", "picks"),
             List.of(row("Taliyah", 8), row("Xin Zhao", 8), row("Alistar", 8)),
             Set.of(QueryResult.Truncation.ROWS));
-    assertThat(compare(TIE, cut).reason()).contains("cortado");
+    assertThat(compare(TIE, cut).reason()).contains("cut");
   }
 }

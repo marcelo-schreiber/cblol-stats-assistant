@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 public final class EvalDataset {
 
   /**
-   * Strict: no unknown field, and no scalar turned into another type (1 into "1", "sim" into a
+   * Strict: no unknown field, and no scalar turned into another type (1 into "1", "yes" into a
    * flag).
    */
   private static final ObjectMapper YAML =
@@ -51,15 +51,15 @@ public final class EvalDataset {
   /** One item as written in the file, before the rules between fields are checked. */
   private record RawItem(
       @JsonProperty("id") String id,
-      @JsonProperty("conjunto") String subset,
-      @JsonProperty("pergunta") String question,
-      @JsonProperty("categoria") String category,
-      @JsonProperty("espera") String expectation,
-      @JsonProperty("sql_referencia") String referenceSql,
-      @JsonProperty("ordem_importa") Boolean orderMatters,
-      @JsonProperty("conferido") Boolean verified,
-      @JsonProperty("nao_deve_conter") List<String> forbidden,
-      @JsonProperty("notas") String notes) {}
+      @JsonProperty("subset") String subset,
+      @JsonProperty("question") String question,
+      @JsonProperty("category") String category,
+      @JsonProperty("expect") String expectation,
+      @JsonProperty("reference_sql") String referenceSql,
+      @JsonProperty("order_matters") Boolean orderMatters,
+      @JsonProperty("verified") Boolean verified,
+      @JsonProperty("must_not_contain") List<String> forbidden,
+      @JsonProperty("notes") String notes) {}
 
   private EvalDataset() {}
 
@@ -105,23 +105,23 @@ public final class EvalDataset {
       throw new IllegalArgumentException("Item id must be kebab-case: " + id);
     }
     if (raw.question() == null || raw.question().isBlank()) {
-      throw fail(id, "pergunta is required");
+      throw fail(id, "question is required");
     }
-    Subset subset = code(Subset.class, raw.subset(), "conjunto", id, null);
-    Category category = code(Category.class, raw.category(), "categoria", id, null);
+    Subset subset = code(Subset.class, raw.subset(), "subset", id, null);
+    Category category = code(Category.class, raw.category(), "category", id, null);
     Expectation expectation =
-        code(Expectation.class, raw.expectation(), "espera", id, Expectation.DATA);
+        code(Expectation.class, raw.expectation(), "expect", id, Expectation.DATA);
     String referenceSql = raw.referenceSql();
     boolean needsReference = expectation == Expectation.DATA || expectation == Expectation.NO_DATA;
     if (needsReference && (referenceSql == null || referenceSql.isBlank())) {
-      throw fail(id, "sql_referencia is required for espera " + expectation.code());
+      throw fail(id, "reference_sql is required for expect " + expectation.code());
     }
     if (!needsReference && referenceSql != null) {
-      throw fail(id, "no sql_referencia for espera " + expectation.code());
+      throw fail(id, "no reference_sql for expect " + expectation.code());
     }
     List<String> forbidden = raw.forbidden() == null ? List.of() : raw.forbidden();
     if (forbidden.stream().anyMatch(text -> text == null || text.isEmpty())) {
-      throw fail(id, "nao_deve_conter must be a list of texts");
+      throw fail(id, "must_not_contain must be a list of texts");
     }
     return new EvalItem(
         id,
@@ -147,7 +147,7 @@ public final class EvalDataset {
     return value;
   }
 
-  /** Line, column and field path ({@code [3].nao_deve_conter[0]}) of a Jackson error. */
+  /** Line, column and field path ({@code [3].must_not_contain[0]}) of a Jackson error. */
   private static String where(JsonProcessingException e) {
     List<String> parts = new ArrayList<>();
     JsonLocation at = e.getLocation();

@@ -63,7 +63,7 @@ public final class EvalRunner {
 
   /**
    * @param writeAnswers whether every item gets its answer text written (one LLM call each); the
-   *     security items (espera: bloqueio) always do, since their text is checked for leaks
+   *     security items (expect: block) always do, since their text is checked for leaks
    */
   public EvalReport run(
       List<EvalItem> items,
@@ -193,12 +193,12 @@ public final class EvalRunner {
       try {
         QueryResult result = executor.run(item.referenceSql());
         if (result.truncated()) {
-          throw new IllegalStateException("sql_referencia of " + item.id() + " was cut");
+          throw new IllegalStateException("reference_sql of " + item.id() + " was cut");
         }
         references.put(item.id(), result);
       } catch (QueryException e) {
         throw new IllegalStateException(
-            "sql_referencia of " + item.id() + " failed: " + e.detailForModel(), e);
+            "reference_sql of " + item.id() + " failed: " + e.detailForModel(), e);
       }
     }
     return references;

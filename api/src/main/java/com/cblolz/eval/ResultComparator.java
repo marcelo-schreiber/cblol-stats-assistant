@@ -28,22 +28,21 @@ final class ResultComparator {
 
   /**
    * @param matches whether the results are the same
-   * @param reason in Portuguese, why not (or what matched)
+   * @param reason why not (or what matched)
    */
   record Comparison(boolean matches, String reason) {}
 
   static Comparison compare(QueryResult expected, QueryResult actual, boolean orderMatters) {
     if (actual.truncated()) {
-      return new Comparison(false, "o resultado gerado foi cortado pelos limites do executor");
+      return new Comparison(false, "the generated result was cut by the executor limits");
     }
     List<List<String>> want = canonical(expected.rows());
     List<List<String>> got = canonical(actual.rows());
     if (want.size() != got.size()) {
-      return new Comparison(
-          false, "esperava %d linha(s), vieram %d".formatted(want.size(), got.size()));
+      return new Comparison(false, "expected %d row(s), got %d".formatted(want.size(), got.size()));
     }
     if (want.isEmpty()) {
-      return new Comparison(true, "os dois resultados vieram vazios");
+      return new Comparison(true, "both results came back empty");
     }
     int wanted = expected.columns().size();
     List<List<Integer>> candidates = new ArrayList<>();
@@ -58,19 +57,19 @@ final class ResultComparator {
       if (matching.isEmpty()) {
         return new Comparison(
             false,
-            "nenhuma coluna gerada tem os valores de '%s'"
+            "no generated column has the values of '%s'"
                 .formatted(expected.columns().get(column).name()));
       }
       candidates.add(matching);
     }
     Search search = new Search(want, got, candidates, orderMatters);
     if (search.find(0, new int[wanted], new boolean[actual.columns().size()])) {
-      return new Comparison(true, "mesmo resultado");
+      return new Comparison(true, "same result");
     }
     if (orderMatters && search.unorderedMatch) {
-      return new Comparison(false, "as linhas certas, mas em outra ordem");
+      return new Comparison(false, "the right rows, but in another order");
     }
-    return new Comparison(false, "as colunas têm os valores certos, mas não nas mesmas linhas");
+    return new Comparison(false, "the columns have the right values, but not in the same rows");
   }
 
   /** Text form of a value: numbers with 2 decimals, texts without surrounding spaces. */

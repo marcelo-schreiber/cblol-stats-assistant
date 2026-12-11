@@ -14,7 +14,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param models models of {@code llm.models} to compare; empty means the first available model of
  *     {@code llm.model-priority}
  * @param repeat times each item is asked to each model
- * @param subsets only these subsets (dev, teste); empty means all
+ * @param subsets only these subsets (dev, test); empty means all
  * @param categories only these categories; empty means all
  * @param ids only these items; empty means all
  * @param budgetUsd estimated spending of the whole run; past it, the remaining questions are not
@@ -26,7 +26,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     means no minimum
  * @param writeAnswers whether the analyst writes the answer text of every item (one LLM call each,
  *     about half the calls of a run). Accuracy grades the SQL and its rows, not the text: without
- *     it only "cita o resultado" is not measured. Security items (espera: bloqueio) always get the
+ *     it only "cites the result" is not measured. Security items (expect: block) always get the
  *     text, which is checked for leaks. Null means true
  */
 @ConfigurationProperties(prefix = "eval")

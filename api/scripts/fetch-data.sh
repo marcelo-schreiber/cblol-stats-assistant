@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Baixa os dados de um GitHub Release, confere o SHA-256 e extrai em raw/ e data/. Com isso dá para
-# rodar a transformação (ou usar o banco direto) sem credenciais do Leaguepedia.
+# Downloads the data of a GitHub Release, checks the SHA-256 and extracts it into raw/ and data/.
+# This makes it possible to run the transformation (or use the database directly) without
+# Leaguepedia credentials.
 #
 #   scripts/fetch-data.sh data-lta-south-2025-v1
 #
-# Variáveis opcionais: REPO (dono/nome no GitHub; padrão: o remote origin), BASE_URL (padrão:
-# https://github.com/$REPO/releases/download), DEST (padrão: diretório atual). Com GH_TOKEN (e sem
-# BASE_URL), baixa pelo gh, que também lê Releases de repositório privado (é o caso do CI).
+# Optional variables: REPO (owner/name on GitHub; default: the origin remote), BASE_URL (default:
+# https://github.com/$REPO/releases/download), DEST (default: current directory). With GH_TOKEN (and
+# without BASE_URL), downloads through gh, which also reads Releases of private repositories (the
+# CI's case).
 set -euo pipefail
 
-TAG=${1:?uso: scripts/fetch-data.sh <tag do release>}
+TAG=${1:?usage: scripts/fetch-data.sh <release tag>}
 DEST=${DEST:-.}
 USE_GH=false
 if [[ -z ${BASE_URL:-} ]]; then
@@ -22,19 +24,19 @@ if [[ -z ${BASE_URL:-} ]]; then
 fi
 
 for tool in curl tar zstd sha256sum; do
-  command -v "$tool" >/dev/null || { echo "Falta o programa: $tool" >&2; exit 1; }
+  command -v "$tool" >/dev/null || { echo "Missing program: $tool" >&2; exit 1; }
 done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 if $USE_GH; then
-  command -v gh >/dev/null || { echo "Falta o programa: gh (ou tire o GH_TOKEN)" >&2; exit 1; }
+  command -v gh >/dev/null || { echo "Missing program: gh (or unset GH_TOKEN)" >&2; exit 1; }
   gh release download "$TAG" --repo "$REPO" --dir "$work"
 else
   curl -fsSL "$BASE_URL/$TAG/SHA256SUMS" -o "$work/SHA256SUMS"
   while read -r _ name; do
-    echo "Baixando $name"
+    echo "Downloading $name"
     curl -fsSL "$BASE_URL/$TAG/$name" -o "$work/$name"
   done < "$work/SHA256SUMS"
 fi
@@ -45,7 +47,7 @@ while read -r _ name; do
   case $name in
     raw-*.tar.zst) zstd -q -d -c "$work/$name" | tar -C "$DEST/raw" -xf - ;;
     *.duckdb.zst) zstd -q -d -f "$work/$name" -o "$DEST/data/${name%.zst}" ;;
-    *) echo "Arquivo inesperado no release: $name" >&2; exit 1 ;;
+    *) echo "Unexpected file in the release: $name" >&2; exit 1 ;;
   esac
-  echo "Extraído $name"
+  echo "Extracted $name"
 done < "$work/SHA256SUMS"
