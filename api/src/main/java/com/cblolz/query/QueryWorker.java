@@ -127,7 +127,7 @@ public final class QueryWorker {
                 dataLimitBytes(),
                 ProcessCredentials.self(),
                 null,
-                e.detailForModel(),
+                e.getMessage(),
                 null));
         return 1;
       }
@@ -191,7 +191,7 @@ public final class QueryWorker {
           null,
           Failure.of(
               new QueryFailedException(
-                  QueryFailedException.Kind.ERROR, "Erro interno ao consultar os dados.", e)),
+                  QueryFailedException.Kind.ERROR, QueryProblem.of(QueryProblem.Code.INTERNAL), e)),
           peakRssKb());
     }
   }

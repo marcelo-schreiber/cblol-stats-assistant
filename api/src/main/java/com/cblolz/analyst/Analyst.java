@@ -207,8 +207,8 @@ public final class Analyst {
         return new Answer(
             text.text(), text.items(), plan.sql(), plan.assumptions(), result, run.usage());
       } catch (QueryException e) {
-        lastUserMessage = e.userMessage();
-        lastDetail = e.detailForModel();
+        lastUserMessage = QueryFeedback.forUser(e);
+        lastDetail = e.getMessage();
         if (e instanceof QueryFailedException failed
             && (failed.kind() == QueryFailedException.Kind.MEMORY
                 || failed.kind() == QueryFailedException.Kind.TIMEOUT)) {
@@ -217,7 +217,7 @@ public final class Analyst {
           run.heavyQueries++;
           break;
         }
-        messages.add(Message.user(SqlPrompt.sqlFailed(e.detailForModel())));
+        messages.add(Message.user(SqlPrompt.sqlFailed(QueryFeedback.forModel(e))));
       }
     }
     throw new AnalystException(
@@ -239,10 +239,10 @@ public final class Analyst {
         switch (e.kind()) {
           case UNAVAILABLE ->
               throw new AnalystException(
-                  Kind.DATA_UNAVAILABLE, e.userMessage(), e.detailForModel(), e);
+                  Kind.DATA_UNAVAILABLE, QueryFeedback.forUser(e), e.getMessage(), e);
           case BUSY -> {
             if (attempt == 2 || run.remainingNanos() < BUSY_WAIT.toNanos()) {
-              throw new AnalystException(Kind.BUSY, e.userMessage(), e.detailForModel(), e);
+              throw new AnalystException(Kind.BUSY, QueryFeedback.forUser(e), e.getMessage(), e);
             }
             sleep(BUSY_WAIT);
           }
@@ -308,7 +308,7 @@ public final class Analyst {
     ArrayNode columns = data.putArray("columns");
     result.columns().forEach(column -> columns.add(column.name()));
     List<String> notes = new ArrayList<>();
-    result.truncations().forEach(t -> notes.add(t.note()));
+    result.truncations().forEach(t -> notes.add(QueryFeedback.note(t)));
     int shown = Math.min(result.rows().size(), executor.maxRows());
     String rows;
     while (true) {
@@ -342,7 +342,8 @@ public final class Analyst {
       try {
         current = new SqlPrompt(executor.schema());
       } catch (QueryFailedException e) {
-        throw new AnalystException(Kind.DATA_UNAVAILABLE, e.userMessage(), e.detailForModel(), e);
+        throw new AnalystException(
+            Kind.DATA_UNAVAILABLE, QueryFeedback.forUser(e), e.getMessage(), e);
       }
       prompt = current;
     }

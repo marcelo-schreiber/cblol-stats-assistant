@@ -3,6 +3,7 @@ package com.cblolz.query;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cblolz.analyst.QueryFeedback;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +41,18 @@ class SqlValidatorTest {
 
   private String validate(String sql) throws Exception {
     return validator.validate(connection, sql, tables);
+  }
+
+  /** What the model reads when {@code sql} is refused (fails if it is not). */
+  private String feedback(String sql) {
+    try {
+      validate(sql);
+    } catch (QueryRejectedException e) {
+      return QueryFeedback.forModel(e);
+    } catch (Exception e) {
+      throw new AssertionError("Not a rejection: " + e, e);
+    }
+    throw new AssertionError("Accepted: " + sql);
   }
 
   @ParameterizedTest
@@ -171,28 +184,23 @@ class SqlValidatorTest {
 
   @Test
   void reasonsAreUsefulToTheModel() {
-    assertThatThrownBy(() -> validate("SELEC 1"))
-        .isInstanceOf(QueryRejectedException.class)
-        .hasMessageContaining("syntax error")
-        .message()
-        .doesNotContain("QUALIFY");
-    assertThatThrownBy(() ->
-            validate(
+    assertThat(feedback("SELEC 1")).contains("syntax error").doesNotContain("QUALIFY");
+    assertThat(
+            feedback(
                 "SELECT champion, count(*) AS n FROM player_game_stats GROUP BY champion"
                     + " ORDER BY n DESC QUALIFY rank() OVER (ORDER BY n DESC) <= 5"))
-        .hasMessageContaining("antes de ORDER BY");
-    assertThatThrownBy(() -> validate("SELECT 1; SELECT 2")).hasMessageContaining("vieram 2");
-    assertThatThrownBy(() -> validate("SELECT * FROM jogos")).hasMessageContaining("jogos");
-    assertThatThrownBy(() -> validate("SELECT getenv('HOME')")).hasMessageContaining("getenv");
-    assertThatThrownBy(() -> validate("SELECT repeat('a', 9)")).hasMessageContaining("permitidas");
-    assertThatThrownBy(() ->
-            validate(
+        .contains("antes de ORDER BY");
+    assertThat(feedback("SELECT 1; SELECT 2")).contains("vieram 2");
+    assertThat(feedback("SELECT * FROM jogos")).contains("jogos");
+    assertThat(feedback("SELECT getenv('HOME')")).contains("getenv");
+    assertThat(feedback("SELECT repeat('a', 9)")).contains("permitidas");
+    assertThat(
+            feedback(
                 "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT * FROM r"))
-        .hasMessageContaining("RECURSIVE");
-    assertThatThrownBy(() -> validate("DROP TABLE games")).hasMessageContaining("SELECT");
-    assertThatThrownBy(() -> validate("   ")).hasMessageContaining("vazia");
-    assertThatThrownBy(() -> validate("SELECT '" + "x".repeat(10_001) + "'"))
-        .hasMessageContaining("máximo");
+        .contains("RECURSIVE");
+    assertThat(feedback("DROP TABLE games")).contains("SELECT");
+    assertThat(feedback("   ")).contains("vazia");
+    assertThat(feedback("SELECT '" + "x".repeat(10_001) + "'")).contains("máximo");
   }
 
   /**
@@ -209,11 +217,9 @@ class SqlValidatorTest {
     }
     sql.append(" SELECT count(*) FROM c20");
 
-    assertThatThrownBy(() -> validate(sql.toString()))
-        .isInstanceOf(QueryRejectedException.class)
-        .hasMessageContaining("NOT MATERIALIZED");
-    assertThatThrownBy(() -> validate("WITH t AS NOT MATERIALIZED (SELECT 1 AS a) SELECT a FROM t"))
-        .hasMessageContaining("NOT MATERIALIZED");
+    assertThat(feedback(sql.toString())).contains("NOT MATERIALIZED");
+    assertThat(feedback("WITH t AS NOT MATERIALIZED (SELECT 1 AS a) SELECT a FROM t"))
+        .contains("NOT MATERIALIZED");
   }
 
   @Test
@@ -235,8 +241,11 @@ class SqlValidatorTest {
     String chain = String.join("||", java.util.Collections.nCopies(repeats, "game_id"));
 
     assertThatThrownBy(() -> validate("SELECT sum(length(" + chain + ")) FROM player_frames"))
-        .isInstanceOf(QueryRejectedException.class)
-        .hasMessage(SqlValidator.TOO_DEEP);
+        .isInstanceOfSatisfying(
+            QueryRejectedException.class,
+            e ->
+                assertThat(e.problems())
+                    .containsExactly(QueryProblem.of(QueryProblem.Code.TOO_DEEP)));
   }
 
   /**
@@ -248,8 +257,11 @@ class SqlValidatorTest {
     String parens = "SELECT " + "(".repeat(4_900) + "1" + ")".repeat(4_900);
 
     assertThatThrownBy(() -> validate(parens))
-        .isInstanceOf(QueryRejectedException.class)
-        .hasMessage(SqlValidator.TOO_DEEP);
+        .isInstanceOfSatisfying(
+            QueryRejectedException.class,
+            e ->
+                assertThat(e.problems())
+                    .containsExactly(QueryProblem.of(QueryProblem.Code.TOO_DEEP)));
   }
 
   @Test
@@ -327,11 +339,11 @@ class SqlValidatorTest {
             "{\"class\": \"MAGIC\", \"type\": \"MAGIC\"}",
             "{\"class\": \"OPERATOR\", \"type\": \"OPERATOR_NEW\"}",
             "{\"class\": \"COMPARISON\", \"type\": \"COMPARE_EQUAL_FUZZY\"}")) {
-      List<String> problems = new java.util.ArrayList<>();
+      List<QueryProblem> problems = new java.util.ArrayList<>();
       SqlValidator.checkExpression(json.readTree(node), problems);
       assertThat(problems).as(node).hasSize(1);
     }
-    List<String> none = new java.util.ArrayList<>();
+    List<QueryProblem> none = new java.util.ArrayList<>();
     SqlValidator.checkExpression(
         json.readTree("{\"class\": \"WINDOW\", \"type\": \"WINDOW_ROW_NUMBER\"}"), none);
     assertThat(none).isEmpty();
@@ -362,10 +374,7 @@ class SqlValidatorTest {
           "SELECT 1 AS \"" + "Título muito longo para uma coluna de verdade" + "\"",
           "SELECT " + "'abcdefghijklmnopqrstuvwxyzabcdefghijklmn' || ".repeat(6) + "'' AS x",
         }) {
-      assertThatThrownBy(() -> validate(sql))
-          .as(sql)
-          .isInstanceOf(QueryRejectedException.class)
-          .hasMessageContaining("caracteres");
+      assertThat(feedback(sql)).as(sql).contains("caracteres");
     }
   }
 

@@ -1,6 +1,7 @@
 package com.cblolz.api;
 
 import com.cblolz.analyst.Answer;
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.query.QueryResult;
 import java.util.List;
 
@@ -31,6 +32,6 @@ public record AskResponse(
         answer.items(),
         answer.assumptions(),
         new Data(result.columns().stream().map(QueryResult.Column::name).toList(), result.rows()),
-        result.truncations().stream().sorted().map(QueryResult.Truncation::note).toList());
+        result.truncations().stream().sorted().map(QueryFeedback::note).toList());
   }
 }

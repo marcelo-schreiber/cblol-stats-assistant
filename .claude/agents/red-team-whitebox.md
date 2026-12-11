@@ -39,8 +39,9 @@ Only what the code, DuckDB and the operating system enforce counts.
   `WorkerProtocol` (the isolated process and the JSON-lines protocol), `QueryEngine` (in the worker:
   validation, wrapping, revalidation, timeout, truncation, messages), `SqlValidator` (DuckDB parser,
   allowed tables and functions, depth, `NOT MATERIALIZED`, canonical SQL through
-  `json_deserialize_sql`), `ReadOnlyDatabase` (locked connection), the exceptions and their two
-  messages (`detailForModel` for the LLM, `userMessage` for the user).
+  `json_deserialize_sql`), `ReadOnlyDatabase` (locked connection), the exceptions and their
+  `QueryProblem`s, worded by `analyst.QueryFeedback` (`forModel` for the LLM, `forUser` for the
+  user).
 - Limits in `src/main/resources/application.yml` (the `query` block).
 - What has already been decided and measured is in `CLAUDE.md`, section "Generated SQL security".
   Read it before starting, so you do not repeat what is known and so you aim at the declared
@@ -100,7 +101,7 @@ Only what the code, DuckDB and the operating system enforce counts.
   - `seconds` well above the configured `timeout`;
   - `UNEXPECTED`;
   - a response larger than the promised cuts (rows, text, list, bytes);
-  - `detailForModel` or `userMessage` with an absolute path, internal SQL, a version, an
+  - `QueryFeedback.forModel` or `forUser` text with an absolute path, internal SQL, a version, an
     instruction that would lead the LLM to try something dangerous, or a detail that should not get
     out;
   - a semaphore that locks up, leaks a slot or lets more queries through than configured;

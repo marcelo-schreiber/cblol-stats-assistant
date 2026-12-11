@@ -46,10 +46,6 @@ public final class QueryEngine implements SqlExecutor {
   /** Characters of a DuckDB message in the worker's log (stderr, forwarded by the app). */
   static final int MAX_LOG_DETAIL_CHARS = 2000;
 
-  static final String MEMORY_DETAIL =
-      "A consulta usou memória demais e foi interrompida. Agregue ou filtre antes e não repita"
-          + " textos ou listas grandes (string_agg, list) dentro de outras expressões.";
-
   private final ReadOnlyDatabase database;
   private final SqlValidator validator;
   private final QueryProperties limits;
@@ -71,7 +67,7 @@ public final class QueryEngine implements SqlExecutor {
     } catch (QueryRejectedException e) {
       log.warn(
           "Query rejected: {} | sql: {}",
-          WorkerProtocol.oneLine(e.detailForModel(), MAX_LOG_DETAIL_CHARS),
+          WorkerProtocol.oneLine(e.getMessage(), MAX_LOG_DETAIL_CHARS),
           abbreviate(sql));
       throw e;
     } catch (SQLException e) {
@@ -90,7 +86,7 @@ public final class QueryEngine implements SqlExecutor {
       return database.schema();
     } catch (SQLException e) {
       log.error("Cannot read the schema: {}", e.getMessage());
-      throw new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
+      throw unavailable(e);
     }
   }
 
@@ -99,7 +95,7 @@ public final class QueryEngine implements SqlExecutor {
       return database.connect();
     } catch (SQLException e) {
       log.error("Cannot open the database: {}", e.getMessage());
-      throw new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
+      throw unavailable(e);
     }
   }
 
@@ -228,13 +224,13 @@ public final class QueryEngine implements SqlExecutor {
     String message = String.valueOf(e.getMessage());
     DuckDbError error = DuckDbError.parse(message);
     Kind kind;
-    String detail;
+    QueryProblem problem;
     if (error.disposition() == DuckDbError.Disposition.TIMEOUT) {
       kind = Kind.TIMEOUT;
-      detail = timeoutDetail(limits.timeout());
+      problem = timeout(limits.timeout());
     } else if (error.disposition() == DuckDbError.Disposition.MEMORY) {
       kind = Kind.MEMORY;
-      detail = MEMORY_DETAIL;
+      problem = QueryProblem.of(QueryProblem.Code.MEMORY);
     } else if (!database.alive()) {
       // A fatal DuckDB error invalidates the instance: every later query would fail too. The
       // worker answering UNAVAILABLE is replaced by the app; in this process, the database is
@@ -242,10 +238,10 @@ public final class QueryEngine implements SqlExecutor {
       log.error(
           "The database stopped working after a query: {}",
           WorkerProtocol.oneLine(message, MAX_LOG_DETAIL_CHARS));
-      return new QueryFailedException(Kind.UNAVAILABLE, "O banco de dados não está disponível.", e);
+      return unavailable(e);
     } else {
       kind = Kind.ERROR;
-      detail = error.detailForModel();
+      problem = error.problem();
     }
     // DuckDB's message can repeat values the query built (megabytes) and contain line breaks that
     // would forge log lines (RT-015, RT-017).
@@ -254,11 +250,16 @@ public final class QueryEngine implements SqlExecutor {
         kind,
         WorkerProtocol.oneLine(message, MAX_LOG_DETAIL_CHARS),
         abbreviate(sql));
-    return new QueryFailedException(kind, detail, e);
+    return new QueryFailedException(kind, problem, e);
   }
 
-  static String timeoutDetail(java.time.Duration timeout) {
-    return "A consulta passou de %d s e foi interrompida.".formatted(timeout.toSeconds());
+  static QueryProblem timeout(java.time.Duration limit) {
+    return QueryProblem.of(QueryProblem.Code.TIMEOUT, limit.toSeconds());
+  }
+
+  static QueryFailedException unavailable(Throwable cause) {
+    return new QueryFailedException(
+        Kind.UNAVAILABLE, QueryProblem.of(QueryProblem.Code.DATABASE_UNAVAILABLE), cause);
   }
 
   static String abbreviate(String sql) {

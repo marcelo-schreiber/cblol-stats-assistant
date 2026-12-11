@@ -69,13 +69,10 @@ final class WorkerProcess implements AutoCloseable {
   private static final Pattern LOG_LEVEL =
       Pattern.compile("^(ERROR|WARN|INFO|DEBUG|TRACE)\\s+(.*)");
 
-  static final String DIED_DETAIL =
-      "O processo de consultas parou, provavelmente por memória. Agregue ou filtre antes e não"
-          + " repita textos ou listas grandes (string_agg, list) dentro de outras expressões.";
-
-  static final String KILLED_BY_OTHER_DETAIL =
-      "Outra consulta passou do tempo ou da memória e o processo de consultas foi reiniciado;"
-          + " tente de novo.";
+  private static QueryFailedException killedByOther() {
+    return new QueryFailedException(
+        Kind.BUSY, QueryProblem.of(QueryProblem.Code.KILLED_BY_OTHER), null);
+  }
 
   private final QueryProperties properties;
   private final List<String> command;
@@ -188,7 +185,7 @@ final class WorkerProcess implements AutoCloseable {
     worker.pending.put(id, response);
     try {
       if (worker.dead) {
-        throw new QueryFailedException(Kind.BUSY, KILLED_BY_OTHER_DETAIL, null);
+        throw killedByOther();
       }
       try {
         worker.send(WorkerProtocol.write(new Request(id, sql)));
@@ -217,8 +214,7 @@ final class WorkerProcess implements AutoCloseable {
           worker.pid,
           QueryEngine.abbreviate(sql));
       worker.kill(id, "passed its deadline");
-      throw new QueryFailedException(
-          Kind.TIMEOUT, QueryEngine.timeoutDetail(properties.timeout()), null);
+      throw new QueryFailedException(Kind.TIMEOUT, QueryEngine.timeout(properties.timeout()), null);
     } catch (ExecutionException e) {
       if (e.getCause() instanceof QueryException failure) {
         throw failure;
@@ -226,7 +222,7 @@ final class WorkerProcess implements AutoCloseable {
       throw new IllegalStateException("Query worker failed", e.getCause());
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new QueryFailedException(Kind.BUSY, "Interrompido esperando a consulta.", e);
+      throw new QueryFailedException(Kind.BUSY, QueryProblem.of(QueryProblem.Code.INTERRUPTED), e);
     } finally {
       worker.pending.remove(id);
     }
@@ -395,8 +391,7 @@ final class WorkerProcess implements AutoCloseable {
   }
 
   private static QueryFailedException unavailable() {
-    return new QueryFailedException(
-        Kind.UNAVAILABLE, "O banco de dados não está disponível.", null);
+    return QueryEngine.unavailable(null);
   }
 
   private void restartAfter(Running dead) {
@@ -508,8 +503,9 @@ final class WorkerProcess implements AutoCloseable {
       pending.forEach((id, waiting) ->
           waiting.completeExceptionally(
               killer != null
-                  ? new QueryFailedException(Kind.BUSY, KILLED_BY_OTHER_DETAIL, null)
-                  : new QueryFailedException(Kind.MEMORY, DIED_DETAIL, null)));
+                  ? killedByOther()
+                  : new QueryFailedException(
+                      Kind.MEMORY, QueryProblem.of(QueryProblem.Code.WORKER_DIED), null)));
       pending.clear();
       restartAfter(this);
     }

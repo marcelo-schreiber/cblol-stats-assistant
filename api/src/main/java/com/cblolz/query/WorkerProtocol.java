@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -127,19 +128,30 @@ final class WorkerProtocol {
   /** Exactly one of {@code result} and {@code error}. */
   record Response(long id, QueryResult result, Failure error, long peakRssKb) {}
 
-  /** A {@link QueryException} on the wire. */
-  record Failure(boolean rejected, Kind kind, String detail) {
+  /** A {@link QueryException} on the wire: its problems as codes and arguments. */
+  record Failure(boolean rejected, Kind kind, List<QueryProblem> problems) {
 
     static Failure of(QueryException e) {
       return switch (e) {
-        case QueryRejectedException r -> new Failure(true, null, r.detailForModel());
-        case QueryFailedException f -> new Failure(false, f.kind(), f.detailForModel());
+        case QueryRejectedException r -> new Failure(true, null, r.problems());
+        case QueryFailedException f -> new Failure(false, f.kind(), f.problems());
       };
     }
 
-    /** In the app: the worker's text is capped and kept on one line again, whatever it sent. */
+    /**
+     * In the app: whatever the worker sent, each problem is rebuilt ({@link QueryProblem} keeps
+     * every argument on one line and capped, and refuses a wrong count) and at most {@link
+     * QueryException#MAX_PROBLEMS} are kept; a code the app does not know fails the whole line.
+     */
     QueryException toException() {
-      String safe = oneLine(String.valueOf(detail), MAX_DETAIL_CHARS);
+      List<QueryProblem> safe =
+          problems == null
+              ? List.of()
+              : problems.stream()
+                  .filter(java.util.Objects::nonNull)
+                  .limit(QueryException.MAX_PROBLEMS)
+                  .map(p -> new QueryProblem(p.code(), p.args()))
+                  .toList();
       return rejected
           ? new QueryRejectedException(safe)
           : new QueryFailedException(kind == null ? Kind.ERROR : kind, safe, null);

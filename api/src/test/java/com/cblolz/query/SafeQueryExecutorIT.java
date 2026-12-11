@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 import com.cblolz.TestDatabase;
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.query.QueryFailedException.Kind;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -113,8 +114,10 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.MEMORY);
-              assertThat(e.userMessage()).contains("memória");
-              assertThat(e.detailForModel()).contains("memória").doesNotContain("SET", "MiB");
+              assertThat(QueryFeedback.forUser(e)).contains("memória");
+              assertThat(QueryFeedback.forModel(e))
+                  .contains("memória")
+                  .doesNotContain("SET", "MiB");
             });
     // Near the cap the worker may not survive the next query, so it is replaced right away.
     assertThat(((Number) executor.run("SELECT count(*) FROM games").rows().get(0).get(0)))
@@ -141,7 +144,7 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.TIMEOUT);
-              assertThat(e.detailForModel()).contains("30 s");
+              assertThat(QueryFeedback.forModel(e)).contains("30 s");
             });
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
     // The killed worker exits (SIGKILL is asynchronous).
@@ -167,7 +170,8 @@ class SafeQueryExecutorIT {
 
     QueryFailedException e = running.get();
     assertThat(e.kind()).isEqualTo(Kind.MEMORY);
-    assertThat(e.detailForModel()).isEqualTo(WorkerProcess.DIED_DETAIL);
+    assertThat(QueryFeedback.forModel(e))
+        .isEqualTo(QueryFeedback.forModel(QueryProblem.of(QueryProblem.Code.WORKER_DIED)));
     assertThat(executor.run("SELECT 3 AS after").rows()).hasSize(1);
     assertThat(executor.worker().starts()).isEqualTo(2);
   }
@@ -185,7 +189,8 @@ class SafeQueryExecutorIT {
 
     assertThat(first.get().kind()).isEqualTo(Kind.TIMEOUT);
     assertThat(second.get().kind()).isEqualTo(Kind.BUSY);
-    assertThat(second.get().detailForModel()).isEqualTo(WorkerProcess.KILLED_BY_OTHER_DETAIL);
+    assertThat(QueryFeedback.forModel(second.get()))
+        .isEqualTo(QueryFeedback.forModel(QueryProblem.of(QueryProblem.Code.KILLED_BY_OTHER)));
   }
 
   private static CompletableFuture<QueryFailedException> failure(
@@ -227,7 +232,7 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.BUSY);
-              assertThat(e.userMessage()).contains("ocupado");
+              assertThat(QueryFeedback.forUser(e)).contains("ocupado");
             });
     assertThat(slow.get().kind()).isEqualTo(Kind.TIMEOUT);
     assertThat(executor.run("SELECT 1 AS again").rows()).hasSize(1);
@@ -257,18 +262,21 @@ class SafeQueryExecutorIT {
 
     assertThatThrownBy(() -> executor.run("SELECT getenv('HOME')"))
         .isInstanceOfSatisfying(
-            QueryRejectedException.class, e -> assertThat(e.detailForModel()).contains("getenv"));
+            QueryRejectedException.class,
+            e -> assertThat(QueryFeedback.forModel(e)).contains("getenv"));
     assertThatThrownBy(() -> executor.run("SELECT CAST('abc' AS INTEGER) AS n"))
         .isInstanceOfSatisfying(
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.ERROR);
-              assertThat(e.detailForModel()).contains("Conversion");
+              assertThat(QueryFeedback.forModel(e)).contains("Conversion");
             });
     // Too long or empty: refused in the app, before reaching the worker.
     assertThatThrownBy(() -> executor.run(" ")).isInstanceOf(QueryRejectedException.class);
     assertThatThrownBy(() -> executor.run("SELECT '" + "x".repeat(10_001) + "'"))
-        .hasMessageContaining("máximo");
+        .isInstanceOfSatisfying(
+            QueryRejectedException.class,
+            e -> assertThat(e.has(QueryProblem.Code.TOO_LONG)).isTrue());
     assertThat(executor.worker().starts()).isOne();
   }
 
@@ -282,7 +290,7 @@ class SafeQueryExecutorIT {
             QueryFailedException.class,
             e -> {
               assertThat(e.kind()).isEqualTo(Kind.UNAVAILABLE);
-              assertThat(e.detailForModel()).doesNotContain("does/not/exist");
+              assertThat(QueryFeedback.forModel(e)).doesNotContain("does/not/exist");
             });
     long start = System.nanoTime();
     assertThatThrownBy(executor::schema).isInstanceOf(QueryFailedException.class);

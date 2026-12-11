@@ -7,7 +7,7 @@ cblolz is a pocket CBLOL analyst: the user asks in Portuguese ("quem teve mais f
 ## Language (user decision, 2026-12-11)
 
 - **English (US)** for everything that does not reach the user: code, comments, logs, tests, scripts, CI, docs, this file, the red team agents, the eval dataset's fields, ids and notes, the eval report.
-- **Portuguese (pt-BR)** for what the user sees or what talks to the LLM: the website (`lang="pt-BR"`), the API's `answer`, `assumptions` and `message` contents, the LLM prompts (`SqlPrompt`), the schema COMMENTs (they are the schema half of the prompt), the hints sent back to the LLM on a failed attempt (`SqlValidator`, `DuckDbError`, `QueryEngine`, `WorkerProcess`), and the eval questions (they are user input). Changing any of these changes accuracy: rerun the evals.
+- **Portuguese (pt-BR)** for what the user sees or what talks to the LLM: the website (`lang="pt-BR"`), the API's `answer`, `assumptions` and `message` contents, the LLM prompts (`SqlPrompt`), the schema COMMENTs (they are the schema half of the prompt), the hints sent back to the LLM on a failed attempt and the truncation notes (all in `analyst.QueryFeedback`; the query layer has no Portuguese, `QueryFeedbackTest` checks it), and the eval questions (they are user input). Changing any of these changes accuracy: rerun the evals.
 - Database names and category values are English (`side` = 'blue'/'red', `role` = 'support', `league` = 'LTA South'); the COMMENTs translate the question terms ('suporte' = 'support').
 
 ## Stack (pinned versions)
@@ -171,16 +171,16 @@ Security does not depend on the prompt. The SQL runs in a **separate process** (
 - **Image residual risks** (only with native code running in the worker, i.e. a DuckDB flaw): with the sandbox it has no network, creates no processes and cannot signal the app. What remains: writing to `/tmp` (fill the disk, touch Tomcat's temp files, same user) and reading what `cblolz` can read (the code and the database, which are public; not the key). Blocking writes would need Landlock, which cannot be detected from inside the container.
 - **Residual risk RT-010**: there is a single worker, and each memory or time query can force a restart (~6 s with 0.1 CPU), making everyone wait. Defenses: the question stops at the first `MEMORY`/`TIMEOUT` query (1 bomb = 1 replacement) and the API's per-IP backoff. What remains: someone with many fresh real IPs (≈5 per minute) can keep the worker restarting; other users get slower or receive `BUSY`, but the API does not stop.
 
-Errors: `QueryRejectedException` and `QueryFailedException` (with `kind`) carry `detailForModel` (for the LLM to fix the query; each quoted literal cut to 60 characters and the whole to 500, in the worker, again in the app and in `SqlPrompt`: a multi-MB value quoted by DuckDB would burn the daily LLM cap, RT-015) and `userMessage` (generic, in Portuguese). The full detail only goes to the log.
+Errors: `QueryRejectedException` and `QueryFailedException` (with `kind`) carry **`QueryProblem`s, data, not sentences**: a `Code` (`TABLE`, `FUNCTION`, `TOO_DEEP`, `MEMORY`, `DUCKDB`...) and its arguments (names, numbers, or DuckDB's own filtered text). They cross the worker protocol as codes (an unknown code or a wrong argument count fails the line; at most 16 problems; each argument on one line, quoted literals cut to 60 characters and each argument to 500, in the worker, again in the app, and the worded feedback again to 500 in `QueryFeedback` and `SqlPrompt`: a multi-MB value quoted by DuckDB would burn the daily LLM cap, RT-015). `analyst.QueryFeedback` words them: `forModel` (for the LLM to fix the query) and `forUser` (generic, in Portuguese). The exception's message is an English summary for the log.
 
 **DuckDB messages are parsed by format, never filtered by a denylist** (`DuckDbError`, user request, 2026-12-10: a parser and an allowlist, not one `if` per malicious input). The JDBC driver gives no structured error (SQLState `null`); the stable format is `"<Type> Error: <sentence>"` plus helper lines. Only these reach the LLM: the types in a list (`Parser`, `Binder`, `Catalog`, `Conversion`, `Out of Range`, `Invalid Input`...; `Out of Memory` and `INTERRUPT` become `MEMORY` and `TIMEOUT` with fixed texts); from them, only the first sentence of the main line and the listed hint lines (`Did you mean`, `Candidate bindings`, `Either add it to the GROUP BY`, up to 8 `Candidate functions`). Any other type (`IO`, `Permission`, `INTERNAL`, a new type in a future version) gets a fixed text. Paths, `SET` advice, links and memory numbers stay out without anyone having to foresee them. When bumping the driver, run `DuckDbErrorTest` against real messages.
 
 | Error | What the analyst does |
 | --- | --- |
-| `QueryRejectedException`, `ERROR` | sends `detailForModel` to the LLM and asks for another SQL |
+| `QueryRejectedException`, `ERROR` | sends `QueryFeedback.forModel` to the LLM and asks for another SQL |
 | `TIMEOUT`, `MEMORY` | ends the question (RT-010: it may have cost a new worker) |
 | `BUSY` | retries the same SQL once after 2 s, without spending LLM |
-| `UNAVAILABLE` | answers with the `userMessage` |
+| `UNAVAILABLE` | answers with `QueryFeedback.forUser` |
 
 In tests, `QueryEngine` over `TestDatabase.fixture()` runs the SQL for real without a separate process.
 

@@ -11,6 +11,7 @@ import com.cblolz.analyst.LlmProperties.Thinking;
 import com.cblolz.query.DatabaseSchema;
 import com.cblolz.query.QueryEngine;
 import com.cblolz.query.QueryFailedException;
+import com.cblolz.query.QueryProblem;
 import com.cblolz.query.QueryProperties;
 import com.cblolz.query.QueryResult;
 import com.cblolz.query.QueryResult.Truncation;
@@ -221,7 +222,8 @@ class AnalystTest {
           @Override
           public QueryResult run(String sql) {
             runs.incrementAndGet();
-            throw new QueryFailedException(kind, "pesada", null);
+            throw new QueryFailedException(
+                kind, QueryProblem.of(QueryProblem.Code.DUCKDB, "pesada"), null);
           }
 
           @Override
@@ -288,7 +290,10 @@ class AnalystTest {
           @Override
           public QueryResult run(String sql) {
             if (runs.incrementAndGet() == 1) {
-              throw new QueryFailedException(QueryFailedException.Kind.BUSY, "ocupado", null);
+              throw new QueryFailedException(
+                  QueryFailedException.Kind.BUSY,
+                  QueryProblem.of(QueryProblem.Code.DUCKDB, "ocupado"),
+                  null);
             }
             return engine.run(sql);
           }
@@ -317,7 +322,11 @@ class AnalystTest {
   @Test
   void aBusyExecutorTwiceTellsTheUserToTryAgain() {
     SqlExecutor busy =
-        failing(new QueryFailedException(QueryFailedException.Kind.BUSY, "ocupado", null));
+        failing(
+            new QueryFailedException(
+                QueryFailedException.Kind.BUSY,
+                QueryProblem.of(QueryProblem.Code.DUCKDB, "ocupado"),
+                null));
     llm.thenSql("SELECT 1 AS n");
 
     assertThatThrownBy(() -> analyst(busy, properties(), budget("0.11")).ask("Teste?"))
@@ -329,7 +338,11 @@ class AnalystTest {
   @Test
   void unavailableDataStopsTheQuestion() {
     SqlExecutor unavailable =
-        failing(new QueryFailedException(QueryFailedException.Kind.UNAVAILABLE, "sem banco", null));
+        failing(
+            new QueryFailedException(
+                QueryFailedException.Kind.UNAVAILABLE,
+                QueryProblem.of(QueryProblem.Code.DUCKDB, "sem banco"),
+                null));
     llm.thenSql("SELECT 1 AS n");
 
     assertThatThrownBy(() -> analyst(unavailable, properties(), budget("0.11")).ask("Teste?"))
@@ -355,7 +368,10 @@ class AnalystTest {
 
           @Override
           public DatabaseSchema schema() {
-            throw new QueryFailedException(QueryFailedException.Kind.UNAVAILABLE, "x", null);
+            throw new QueryFailedException(
+                QueryFailedException.Kind.UNAVAILABLE,
+                QueryProblem.of(QueryProblem.Code.DUCKDB, "x"),
+                null);
           }
         };
 
@@ -502,7 +518,7 @@ class AnalystTest {
 
     assertThat(answer.data().truncations()).contains(Truncation.ROWS);
     assertThat(llm.calls().get(1).lastUserText())
-        .contains(Truncation.ROWS.note(), "primeiras 50 de 200 linhas");
+        .contains(QueryFeedback.note(Truncation.ROWS), "primeiras 50 de 200 linhas");
   }
 
   @Test

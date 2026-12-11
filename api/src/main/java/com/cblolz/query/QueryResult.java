@@ -18,22 +18,12 @@ public record QueryResult(
 
   public record Column(String name, String type) {}
 
-  /** A limit that cut the result, with a Portuguese note for the answer. */
+  /** A limit that cut the result (the analyst words the note the user and the LLM read). */
   public enum Truncation {
-    ROWS("Mostrando só as primeiras linhas do resultado."),
-    CELL_TEXT("Algum texto longo foi cortado."),
-    LIST("Alguma lista longa foi cortada."),
-    RESPONSE_SIZE("O resultado era grande demais e foi cortado.");
-
-    private final String note;
-
-    Truncation(String note) {
-      this.note = note;
-    }
-
-    public String note() {
-      return note;
-    }
+    ROWS,
+    CELL_TEXT,
+    LIST,
+    RESPONSE_SIZE
   }
 
   public boolean truncated() {

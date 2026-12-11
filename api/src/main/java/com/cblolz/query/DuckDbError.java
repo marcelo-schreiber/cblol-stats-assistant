@@ -77,10 +77,6 @@ final class DuckDbError {
   /** Characters of the message read at all: the quoted values are already cut by then. */
   private static final int MAX_READ_CHARS = 16 * 1024;
 
-  static final String OPAQUE_DETAIL =
-      "O banco não conseguiu executar a consulta por um erro interno. Escreva a consulta de outro"
-          + " jeito.";
-
   private static final String SEPARATOR = " Error: ";
 
   private final String type;
@@ -121,13 +117,23 @@ final class DuckDbError {
   }
 
   /**
-   * The text for the model: for a {@link Disposition#CORRECTABLE} error, the type, the first
-   * sentence of the main line and the hint lines, on one line, with every quoted value cut;
-   * otherwise {@link #OPAQUE_DETAIL}. The caller has fixed texts for memory and time.
+   * What the model may see: for a {@link Disposition#CORRECTABLE} error, {@link
+   * QueryProblem.Code#DUCKDB} with the type, the first sentence of the main line and the hint
+   * lines, on one line, with every quoted value cut; otherwise {@link
+   * QueryProblem.Code#DUCKDB_OPAQUE}, without any of DuckDB's text. The caller has its own problems
+   * for memory and time.
    */
-  String detailForModel() {
+  QueryProblem problem() {
+    String text = text();
+    return text == null
+        ? QueryProblem.of(QueryProblem.Code.DUCKDB_OPAQUE)
+        : QueryProblem.of(QueryProblem.Code.DUCKDB, text);
+  }
+
+  /** The filtered text of a correctable error, or null. */
+  String text() {
     if (disposition != Disposition.CORRECTABLE) {
-      return OPAQUE_DETAIL;
+      return null;
     }
     String shortened = shortenLiterals(body, MAX_LITERAL_CHARS);
     if (shortened.length() > MAX_READ_CHARS) {

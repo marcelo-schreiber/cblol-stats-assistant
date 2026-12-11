@@ -16,6 +16,7 @@ import com.cblolz.analyst.Analyst;
 import com.cblolz.analyst.AnalystException;
 import com.cblolz.analyst.Answer;
 import com.cblolz.analyst.DailyBudget;
+import com.cblolz.analyst.QueryFeedback;
 import com.cblolz.api.ApiProperties.ClientIpSource;
 import com.cblolz.query.QueryResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -114,7 +115,7 @@ class AskControllerTest {
         .andExpect(jsonPath("$.assumptions[0]").value("Considerei todos os torneios."))
         .andExpect(jsonPath("$.data.columns[0]").value("games"))
         .andExpect(jsonPath("$.data.rows[0][0]").value(194))
-        .andExpect(jsonPath("$.notes[0]").value(QueryResult.Truncation.ROWS.note()))
+        .andExpect(jsonPath("$.notes[0]").value(QueryFeedback.note(QueryResult.Truncation.ROWS)))
         // Cost and tokens stay in the log.
         .andExpect(jsonPath("$.usage").doesNotExist());
   }
