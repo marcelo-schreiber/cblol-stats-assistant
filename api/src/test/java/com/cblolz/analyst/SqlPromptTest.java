@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
@@ -24,6 +25,8 @@ class SqlPromptTest {
 
   private static DatabaseSchema schema;
   private static String prompt;
+  private static ReadOnlyDatabase database;
+  private static QueryEngine engine;
 
   @BeforeAll
   static void build() throws Exception {
@@ -47,10 +50,15 @@ class SqlPromptTest {
                 Duration.ofSeconds(30),
                 Duration.ofSeconds(2),
                 false));
-    try (ReadOnlyDatabase database = new ReadOnlyDatabase(limits)) {
-      schema = new QueryEngine(database, new SqlValidator(10_000, 64), limits).schema();
-    }
+    database = new ReadOnlyDatabase(limits);
+    engine = new QueryEngine(database, new SqlValidator(10_000, 64), limits);
+    schema = engine.schema();
     prompt = new SqlPrompt(schema).sqlSystem();
+  }
+
+  @AfterAll
+  static void close() throws Exception {
+    database.close();
   }
 
   @Test
@@ -76,8 +84,29 @@ class SqlPromptTest {
 
   @Test
   void explainsTheJsonAndTheRefusal() {
-    assertThat(prompt)
-        .contains("\"cannot_answer\"", "vendas de itens", "LTA South 2025", "ILIKE", "unnest");
+    assertThat(prompt).contains("\"cannot_answer\"", "vendas de itens", "LTA South 2025", "unnest");
+  }
+
+  /**
+   * "kaisa" has to find Kai'Sa: the name comparison the prompt teaches passes the validator and
+   * ignores case, accents, apostrophes, spaces and dots (the fixture has only the champions of its
+   * game).
+   */
+  @Test
+  void theNameComparisonOfThePromptMatchesLooseSpellings() {
+    String comparison = "regexp_replace(strip_accents(lower(c.name)), '[^a-z0-9]', '', 'g')";
+    assertThat(prompt).contains(comparison + " LIKE '%kaisa%'");
+
+    for (Map.Entry<String, String> entry :
+        Map.of("kaisa", "Kai'Sa", "ksante", "K'Sante", "xinzhao", "Xin Zhao").entrySet()) {
+      List<List<Object>> rows =
+          engine
+              .run(
+                  "SELECT c.name FROM champions c WHERE %s LIKE '%%%s%%'"
+                      .formatted(comparison, entry.getKey()))
+              .rows();
+      assertThat(rows).containsExactly(List.of(entry.getValue()));
+    }
   }
 
   /** Quoting the eval dataset would let the model copy the answers and spoil the evals. */

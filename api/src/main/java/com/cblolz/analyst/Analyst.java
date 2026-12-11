@@ -80,6 +80,12 @@ public final class Analyst {
   /** When the model's answer is not the JSON asked for: the table speaks for itself. */
   static final String FALLBACK_ANSWER = "Veja o resultado na tabela.";
 
+  /**
+   * Markdown marks the model adds despite the prompt (bold, italics, code, strikethrough, a heading
+   * or bullet at the start): the page shows plain text, where they would appear as is.
+   */
+  private static final Pattern MARKDOWN = Pattern.compile("\\*+|`+|~~|__+|^(#+|[-•]|\\d+\\.)\\s+");
+
   /** Control characters other than tab and line breaks make a question invalid. */
   private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}&&[^\\t\\n\\r]]");
 
@@ -341,7 +347,14 @@ public final class Analyst {
 
   /** Long refusals are not what the field is for (a poem, an injected text): a fixed sentence. */
   static String refusal(String cannotAnswer) {
-    return cannotAnswer.length() <= MAX_REFUSAL_CHARS ? cannotAnswer : GENERIC_REFUSAL;
+    String text = plain(cannotAnswer);
+    return text.isEmpty() || text.length() > MAX_REFUSAL_CHARS ? GENERIC_REFUSAL : text;
+  }
+
+  /** {@code text} on one line, without markdown marks (the page shows text as is). */
+  static String plain(String text) {
+    String line = text.replaceAll("[\\p{Cc}\\s]+", " ").strip();
+    return MARKDOWN.matcher(line).replaceAll("").replaceAll(" {2,}", " ").strip();
   }
 
   static String cut(String text, int maxChars) {
@@ -397,7 +410,7 @@ public final class Analyst {
       if (node == null || !node.isTextual()) {
         return null;
       }
-      String text = node.asText().replaceAll("[\\p{Cc}\\s]+", " ").strip();
+      String text = plain(node.asText());
       return text.isEmpty() ? null : text;
     }
   }
@@ -450,7 +463,7 @@ public final class Analyst {
       if (node.path("assumptions").isArray()) {
         node.path("assumptions")
             .forEach(item -> {
-              String text = item.isTextual() ? item.asText().strip() : "";
+              String text = item.isTextual() ? plain(item.asText()) : "";
               if (!text.isEmpty()
                   && text.length() <= MAX_ASSUMPTION_CHARS
                   && assumptions.size() < MAX_ASSUMPTIONS

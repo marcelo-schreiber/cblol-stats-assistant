@@ -31,8 +31,17 @@ final class SqlPrompt {
       OVER e os operadores aritméticos e de comparação também podem.
       - Colunas que são listas (tipo terminado em []): filtre com list_contains(coluna, valor); \
       para agrupar pelos elementos, abra a lista com unnest numa subconsulta antes do GROUP BY.
-      - Nomes de jogadores, times e campeões: compare com ILIKE (por exemplo, t.name ILIKE \
-      '%%loud%%'), porque a grafia varia.
+      - Nomes de jogadores, times e campeões: a pergunta pode escrever sem apóstrofo, \
+      acento, espaço, ponto ou maiúsculas (kaisa, ksante, dr mundo). Compare sem nada disso: \
+      regexp_replace(strip_accents(lower(c.name)), '[^a-z0-9]', '', 'g') LIKE '%%kaisa%%', \
+      com o valor do filtro também só em minúsculas e números ('kaisa' para Kai'Sa, \
+      'ksante' para K'Sante, 'drmundo' para Dr. Mundo, 'loud' para LOUD). Traga também o \
+      nome como está no banco numa coluna (c.name AS "Campeão"), para a resposta escrevê-lo \
+      certo.
+      - Campeões chamados por apelido ou abreviação dos jogadores (MF, TF, J4, Ww, Kat, \
+      Mundo, Nunu, Kayn): use o nome oficial do jogo no filtro ('missfortune', \
+      'twistedfate', 'jarvaniv'). Pegar, escolher ou jogar de um campeão é pick; banir é \
+      ban.
       - Não restrinja fase (fase regular ou playoffs), torneio ou período além do que a \
       pergunta diz: "split 2" inclui os playoffs do split 2. Para tirar ou pegar só os \
       playoffs, use games.playoffs, nunca o nome do torneio ou da rodada.
@@ -75,6 +84,10 @@ final class SqlPrompt {
       - Escreva os números como no Brasil: vírgula decimal e no máximo 2 casas (0,47, não \
       0.46665). Uma proporção entre 0 e 1 (participação, taxa de vitória, percentual) vai em \
       porcentagem com até 1 casa (0.4666 vira 46,7%).
+      - Nomes de jogadores, times e campeões: escreva como estão no resultado, nunca como \
+      a pergunta escreveu (a pergunta diz kaisa, o resultado traz Kai'Sa: escreva Kai'Sa).
+      - Texto puro: sem markdown, asteriscos, negrito, itálico, crases, títulos, emojis nem \
+      listas dentro do text (uma lista vai em items).
       - Chame cada número pelo que ele é em português (participação média em abates, \
       vitórias, jogos), nunca pelo nome da coluna. Não fale de banco, tabelas, colunas, \
       consultas nem SQL.

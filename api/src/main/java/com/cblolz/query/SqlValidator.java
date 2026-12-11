@@ -165,6 +165,7 @@ public final class SqlValidator {
           "string_split",
           "regexp_matches",
           "regexp_extract",
+          "regexp_replace",
           "strip_accents",
           // dates and times
           "date_part",

@@ -453,6 +453,31 @@ class AnalystTest {
     assertThat(answer.fullText()).contains("\n2. Jogador 2 linha: 2 abates");
   }
 
+  /** The page shows text as is: markdown marks from the model would appear as asterisks. */
+  @Test
+  void markdownMarksAreTakenOut() {
+    llm.thenSql("SELECT 1 AS n")
+        .then(
+            "{\"text\": \"O melhor foi de **Morttheus**, com *1152,4* de `dano`.\", \"items\": null}");
+    assertThat(analyst().ask("Teste?").answer())
+        .isEqualTo("O melhor foi de Morttheus, com 1152,4 de dano.");
+
+    llm.thenSql("SELECT 1 AS n")
+        .then(
+            "{\"text\": \"## Os __maiores__\", \"items\": [{\"label\": \"1. **LOUD**\","
+                + " \"value\": \"~~12~~ vitórias\"}, {\"label\": \"- paiN\", \"value\": \"-3\"}]}");
+    Answer list = analyst().ask("Teste?");
+    assertThat(list.answer()).isEqualTo("Os maiores");
+    assertThat(list.items())
+        .containsExactly(new Answer.Item("LOUD", "12 vitórias"), new Answer.Item("paiN", "-3"));
+
+    llm.then(
+        "{\"sql\": null, \"assumptions\": [\"**só** o split 2\"], \"cannot_answer\": \"**Não**\"}");
+    Answer refusal = analyst().ask("Teste?");
+    assertThat(refusal.answer()).isEqualTo("Não");
+    assertThat(refusal.assumptions()).containsExactly("só o split 2");
+  }
+
   @Test
   void anAnswerOutsideTheFormatBecomesTheFallback() {
     for (String reply :
