@@ -276,7 +276,9 @@ class SafeQueryExecutorIT {
     assertThatThrownBy(() -> executor.run("SELECT '" + "x".repeat(10_001) + "'"))
         .isInstanceOfSatisfying(
             QueryRejectedException.class,
-            e -> assertThat(e.has(QueryProblem.Code.TOO_LONG)).isTrue());
+            e ->
+                assertThat(e.problems().stream().map(QueryProblem::code))
+                    .contains(QueryProblem.Code.TOO_LONG));
     assertThat(executor.worker().starts()).isOne();
   }
 

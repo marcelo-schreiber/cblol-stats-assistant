@@ -34,11 +34,6 @@ public abstract sealed class QueryException extends RuntimeException
     return problems;
   }
 
-  /** Whether {@code code} is among the problems. */
-  public boolean has(QueryProblem.Code code) {
-    return problems.stream().anyMatch(p -> p.code() == code);
-  }
-
   private static List<QueryProblem> distinct(List<QueryProblem> problems) {
     List<QueryProblem> kept = new LinkedHashSet<>(problems).stream().limit(MAX_PROBLEMS).toList();
     if (kept.isEmpty()) {

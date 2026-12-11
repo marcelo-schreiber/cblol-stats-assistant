@@ -65,7 +65,7 @@ public record LlmProperties(
     Duration retryBackoff,
     Map<String, ModelProfile> models) {
 
-  /** Characters per prompt token assumed for a worst case (real tokenizers give 3 to 4). */
+  /** Characters per prompt token assumed for a worst case (real tokenizers give 3 to 4 on text). */
   static final int CHARS_PER_TOKEN_FLOOR = 2;
 
   /** Tokens the provider adds around the messages (roles, separators), generously. */
