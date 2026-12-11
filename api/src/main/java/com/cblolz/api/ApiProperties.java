@@ -1,5 +1,6 @@
 package com.cblolz.api;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -11,6 +12,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param clientIp where the client's IP comes from
  * @param perMinute questions per IP per minute
  * @param perHour questions per IP per hour
+ * @param perIpDailyUsd LLM spending per IP per UTC day, a share of {@code llm.daily-budget-usd}: a
+ *     few IPs cannot spend the whole day's cap for everyone
  * @param heavyBackoff how long an IP waits after a question whose SQL ran out of memory or time (it
  *     may have cost a new worker process: RT-010); doubled at each new one
  * @param heavyBackoffMax the longest such wait; an IP's heavy questions are forgotten after this
@@ -28,6 +31,7 @@ public record ApiProperties(
     ClientIpSource clientIp,
     int perMinute,
     int perHour,
+    BigDecimal perIpDailyUsd,
     Duration heavyBackoff,
     Duration heavyBackoffMax,
     int maxTrackedIps,
@@ -38,6 +42,10 @@ public record ApiProperties(
 
   public ApiProperties {
     Objects.requireNonNull(clientIp, "api.client-ip");
+    Objects.requireNonNull(perIpDailyUsd, "api.per-ip-daily-usd");
+    if (perIpDailyUsd.signum() <= 0) {
+      throw new IllegalArgumentException("api.per-ip-daily-usd must be positive");
+    }
     Objects.requireNonNull(heavyBackoff, "api.heavy-backoff");
     Objects.requireNonNull(heavyBackoffMax, "api.heavy-backoff-max");
     Objects.requireNonNull(questionWait, "api.question-wait");

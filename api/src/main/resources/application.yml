@@ -189,6 +189,9 @@ api:
   client-ip: ${API_CLIENT_IP:remote-addr}
   per-minute: 5
   per-hour: 30
+  # LLM spending per IP per UTC day: ~25 to 100 questions, more than anyone asks, and the day's
+  # cap (llm.daily-budget-usd) then takes at least 11 IPs to spend, not 2 or 3.
+  per-ip-daily-usd: 0.01
   # After a question whose SQL ran out of memory or time (a new worker, ~13 s on Render), its IP
   # waits 1 min, then 2, 4... up to 1 h. Nobody else waits: the API never pauses for all.
   heavy-backoff: 1m

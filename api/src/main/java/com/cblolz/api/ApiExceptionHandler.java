@@ -79,6 +79,12 @@ class ApiExceptionHandler {
               "RATE_LIMITED",
               "Sua última pergunta exigiu demais do servidor. Espere um pouco e tente de novo.",
               refusal.retryAfter());
+      case SPENT ->
+          respond(
+              HttpStatus.TOO_MANY_REQUESTS,
+              "DAILY_LIMIT",
+              "Você atingiu o limite de perguntas de hoje. Tente de novo amanhã.",
+              refusal.retryAfter());
     };
   }
 
