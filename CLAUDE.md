@@ -73,6 +73,11 @@ Backend in `./mvnw verify`, front end in `pnpm run verify`, except gitleaks, the
 - **Goal: every CBLOL**, from the editions before 2025 to 2026 onwards (`CBLOL/2026 Season/...` on Leaguepedia), plus LTA South 2025. New code must not be tied to 2025 or to LTA South. Tied to it today: the `raw/lta-south-2025/` path, the `data-lta-south-2025-vN` tag, the ingestion queries, the `transform.organizations` and `transform.stages` mappings, the COMMENTs and the prompt rules.
 - **To check before widening**: Riot JSON and timeline coverage in the older years (only 2025 was checked: 100%), the draft and role format in older editions, and the database size, which ships inside the image (~15 MB for 194 games today).
 
+## Spring wiring
+
+- **Which beans a run gets is said by conditions, not by lists of profiles.** `@AnswersQuestions` (the executor and the analyst) is on unless the run's profile file sets `cblolz.answers-questions: false` (ingest and transform do); `@ServesApi` (controllers, error handler, API filters) is `@AnswersQuestions` plus a servlet web app, so the ask and eval commands (`web-application-type: none`) get no API beans. A new command only needs its own `application-<name>.yml`; never write `@Profile("!a & !b")`.
+- **The 50 rows are one setting**: `query.max-rows` is what the API returns, what the answer call sees (`SqlExecutor.maxRows()`, halved only to fit 8 KB) and the most list items an answer may have.
+
 ## Decisions (and why)
 
 - **Embedded DuckDB**, not Postgres: the load is analytical (sums, averages, rankings), no database server, simple tests.

@@ -18,4 +18,11 @@ public interface SqlExecutor {
    * @throws QueryFailedException of kind UNAVAILABLE if the database cannot be opened
    */
   DatabaseSchema schema();
+
+  /**
+   * The most rows {@link #run} returns ({@code query.max-rows}). The analyst shows the model up to
+   * this many rows and accepts up to this many list items, so the API never sends a row the answer
+   * could not cite: one setting, not three numbers to keep equal.
+   */
+  int maxRows();
 }

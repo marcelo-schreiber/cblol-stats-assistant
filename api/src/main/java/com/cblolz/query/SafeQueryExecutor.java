@@ -54,6 +54,11 @@ public final class SafeQueryExecutor implements SqlExecutor, AutoCloseable {
   }
 
   @Override
+  public int maxRows() {
+    return limits.maxRows();
+  }
+
+  @Override
   public DatabaseSchema schema() {
     return worker.schema();
   }

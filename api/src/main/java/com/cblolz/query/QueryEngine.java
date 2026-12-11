@@ -80,6 +80,11 @@ public final class QueryEngine implements SqlExecutor {
   }
 
   @Override
+  public int maxRows() {
+    return limits.maxRows();
+  }
+
+  @Override
   public DatabaseSchema schema() {
     try {
       return database.schema();

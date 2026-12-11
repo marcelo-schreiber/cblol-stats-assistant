@@ -86,6 +86,26 @@ class AnalystTest {
     return analyst(engine, properties(), budget("0.11"));
   }
 
+  /** The engine, saying it returns at most {@code maxRows} rows (query.max-rows). */
+  private static SqlExecutor rowsUpTo(int maxRows) {
+    return new SqlExecutor() {
+      @Override
+      public QueryResult run(String sql) {
+        return engine.run(sql);
+      }
+
+      @Override
+      public DatabaseSchema schema() {
+        return engine.schema();
+      }
+
+      @Override
+      public int maxRows() {
+        return maxRows;
+      }
+    };
+  }
+
   private static DailyBudget budget(String limit) {
     return new DailyBudget(new BigDecimal(limit), Clock.systemUTC());
   }
@@ -205,6 +225,12 @@ class AnalystTest {
           }
 
           @Override
+          public int maxRows() {
+
+            return 50;
+          }
+
+          @Override
           public DatabaseSchema schema() {
             return engine.schema();
           }
@@ -268,6 +294,12 @@ class AnalystTest {
           }
 
           @Override
+          public int maxRows() {
+
+            return 50;
+          }
+
+          @Override
           public DatabaseSchema schema() {
             return engine.schema();
           }
@@ -313,6 +345,12 @@ class AnalystTest {
           @Override
           public QueryResult run(String sql) {
             throw new AssertionError("no query expected");
+          }
+
+          @Override
+          public int maxRows() {
+
+            return 50;
           }
 
           @Override
@@ -460,7 +498,7 @@ class AnalystTest {
     // 370 x 370 rows: the executor returns 200, and the answer call sees 50 of them.
     llm.thenSql("SELECT a.minute FROM player_frames a, player_frames b").then("Muitos minutos.");
 
-    Answer answer = analyst().ask("Liste os minutos.");
+    Answer answer = analyst(rowsUpTo(50), properties(), budget("0.11")).ask("Liste os minutos.");
 
     assertThat(answer.data().truncations()).contains(Truncation.ROWS);
     assertThat(llm.calls().get(1).lastUserText())
@@ -529,10 +567,11 @@ class AnalystTest {
     llm.thenSql("SELECT 1 AS n")
         .then("{\"text\": \"%s\", \"items\": [%s]}".formatted("Os maiores. ".repeat(30), items));
 
-    Answer answer = analyst().ask("Quem mais matou?");
+    // One item per row the API may send (query.max-rows).
+    Answer answer = analyst(rowsUpTo(50), properties(), budget("0.11")).ask("Quem mais matou?");
 
     assertThat(answer.answer()).hasSize(Analyst.MAX_INTRO_CHARS);
-    assertThat(answer.items()).hasSize(Analyst.MAX_ITEMS);
+    assertThat(answer.items()).hasSize(50);
     assertThat(answer.items().get(0).label()).isEqualTo("Jogador 1 linha");
     assertThat(answer.items().get(0).value()).hasSize(Analyst.MAX_VALUE_CHARS);
     assertThat(answer.items().get(1)).isEqualTo(new Answer.Item("Jogador 2 linha", "2 abates"));
@@ -662,6 +701,12 @@ class AnalystTest {
       }
 
       @Override
+      public int maxRows() {
+
+        return 50;
+      }
+
+      @Override
       public DatabaseSchema schema() {
         return engine.schema();
       }
@@ -674,6 +719,12 @@ class AnalystTest {
       public QueryResult run(String sql) {
         runs.incrementAndGet();
         return engine.run(sql);
+      }
+
+      @Override
+      public int maxRows() {
+
+        return 50;
       }
 
       @Override

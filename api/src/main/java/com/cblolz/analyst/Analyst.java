@@ -43,9 +43,10 @@ public final class Analyst {
 
   private static final Logger log = LoggerFactory.getLogger(Analyst.class);
 
-  /** Rows and bytes of the result shown to the LLM to write the answer. */
-  static final int ANSWER_MAX_ROWS = 50;
-
+  /**
+   * Bytes of the result shown to the LLM to write the answer; the rows are every row the executor
+   * returns ({@link SqlExecutor#maxRows()}), halved until they fit.
+   */
   static final int ANSWER_MAX_BYTES = 8 * 1024;
 
   static final Duration BUSY_WAIT = Duration.ofSeconds(2);
@@ -71,9 +72,6 @@ public final class Analyst {
 
   /** The sentence that says what a list is. */
   static final int MAX_INTRO_CHARS = 150;
-
-  /** Items of a list answer: one per row the model sees (query.max-rows). */
-  static final int MAX_ITEMS = 50;
 
   static final int MAX_LABEL_CHARS = 80;
 
@@ -205,7 +203,7 @@ public final class Analyst {
           return new Answer(null, plan.sql(), plan.assumptions(), result, run.usage());
         }
         LlmReply written = call(answerMessages(question, plan, result), Mode.ANSWER, run);
-        Written text = Written.parse(written.content(), json);
+        Written text = Written.parse(written.content(), json, executor.maxRows());
         return new Answer(
             text.text(), text.items(), plan.sql(), plan.assumptions(), result, run.usage());
       } catch (QueryException e) {
@@ -311,7 +309,7 @@ public final class Analyst {
     result.columns().forEach(column -> columns.add(column.name()));
     List<String> notes = new ArrayList<>();
     result.truncations().forEach(t -> notes.add(t.note()));
-    int shown = Math.min(result.rows().size(), ANSWER_MAX_ROWS);
+    int shown = Math.min(result.rows().size(), executor.maxRows());
     String rows;
     while (true) {
       rows = json.valueToTree(result.rows().subList(0, shown)).toString();
@@ -391,12 +389,12 @@ public final class Analyst {
   /**
    * The LLM's reply to the answer call, held to its format whatever the model wrote: a text of at
    * most {@link #MAX_TEXT_CHARS}, or a sentence of at most {@link #MAX_INTRO_CHARS} and up to
-   * {@link #MAX_ITEMS} items. Each field is one line (whitespace collapsed). Anything else becomes
-   * {@link #FALLBACK_ANSWER}.
+   * {@code maxItems} items (one per row the API sends). Each field is one line (whitespace
+   * collapsed). Anything else becomes {@link #FALLBACK_ANSWER}.
    */
   record Written(String text, List<Answer.Item> items) {
 
-    static Written parse(String content, ObjectMapper json) {
+    static Written parse(String content, ObjectMapper json, int maxItems) {
       JsonNode node = jsonObject(content, json);
       String text = node == null ? null : line(node.get("text"));
       List<Answer.Item> items = new ArrayList<>();
@@ -410,7 +408,7 @@ public final class Analyst {
           items.add(
               new Answer.Item(
                   cut(label, MAX_LABEL_CHARS), value == null ? "" : cut(value, MAX_VALUE_CHARS)));
-          if (items.size() == MAX_ITEMS) {
+          if (items.size() == maxItems) {
             break;
           }
         }

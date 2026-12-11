@@ -6,13 +6,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.web.filter.CorsFilter;
 
 /** The public API of the web app: CORS, rate limit and body size limit for {@code /api/*}. */
 @Configuration(proxyBeanMethods = false)
-@Profile("!ingest & !transform")
+@ServesApi
 @EnableConfigurationProperties({ApiProperties.class, CorsProperties.class})
 class ApiConfiguration {
 

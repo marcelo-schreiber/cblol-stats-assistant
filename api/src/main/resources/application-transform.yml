@@ -3,6 +3,10 @@ spring:
   main:
     web-application-type: none
 
+# Only builds data: no SQL executor, no analyst (see com.cblolz.AnswersQuestions).
+cblolz:
+  answers-questions: false
+
 transform:
   raw-dir: raw/lta-south-2025
   output: data/cblolz.duckdb
