@@ -117,7 +117,8 @@ class RawIngestorTest {
 
   @Test
   void fileIdComesFromTheStatsPageName() {
-    assertThat(RawIngestor.fileId("V5 data:LOLTMNT01 191597")).isEqualTo("LOLTMNT01_191597");
+    assertThat(com.cblolz.RawFiles.gameId("V5 data:LOLTMNT01 191597"))
+        .isEqualTo("LOLTMNT01_191597");
   }
 
   @Test

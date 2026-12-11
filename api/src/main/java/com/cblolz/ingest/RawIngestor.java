@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
+import com.cblolz.RawFiles;
 import com.cblolz.ingest.IngestQueries.NamedQuery;
 import com.cblolz.leaguepedia.LeaguepediaClient;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -106,7 +107,7 @@ public final class RawIngestor {
         missing.add("StatsPage for " + row.get("GameId"));
         continue;
       }
-      String id = fileId(stats);
+      String id = RawFiles.gameId(stats);
       statsPages.put(stats, id);
       String timeline = row.get("TimelinePage");
       if (timeline == null || timeline.isBlank()) {
@@ -233,12 +234,6 @@ public final class RawIngestor {
       log.warn("Match JSON is not valid JSON: {}", e.toString());
       return Optional.empty();
     }
-  }
-
-  /** "V5 data:LOLTMNT01 191597" becomes "LOLTMNT01_191597". */
-  public static String fileId(String statsPage) {
-    String name = statsPage.substring(statsPage.indexOf(':') + 1).strip();
-    return name.replaceAll("[^A-Za-z0-9._-]+", "_");
   }
 
   private String pretty(Object value) {

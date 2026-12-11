@@ -1,7 +1,7 @@
 package com.cblolz.transform;
 
+import com.cblolz.transform.Tables.PicksBans;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,7 +55,7 @@ final class DraftRows {
    * @param championName champions.id to champions.name
    * @param played "side/role" (side 1 or 2) to the champion played there
    */
-  static List<Map<String, Object>> rows(
+  static List<Row> rows(
       String gameId,
       Map<String, String> draft,
       List<String> teams,
@@ -70,7 +70,7 @@ final class DraftRows {
                 .formatted(team, draft.get("Team" + team), teams.get(team - 1)));
       }
     }
-    List<Map<String, Object>> rows = new ArrayList<>();
+    List<Row> rows = new ArrayList<>();
     for (int i = 0; i < ORDER.size(); i++) {
       Step step = ORDER.get(i);
       String prefix = "Team" + step.team();
@@ -89,17 +89,17 @@ final class DraftRows {
         }
         player = actual.playerId();
       }
-      Map<String, Object> row = new LinkedHashMap<>();
-      row.put("game_id", gameId);
-      row.put("draft_order", i + 1);
-      row.put("action", step.action());
-      row.put("draft_phase", i < 12 ? 1 : 2);
-      row.put("team_id", teamIds.get(step.team() - 1));
-      row.put("side", step.team() == 1 ? "blue" : "red");
-      row.put("champion_id", champion);
-      row.put("champion", champion == null ? null : championName.apply(champion));
-      row.put("role", role);
-      row.put("player_id", player);
+      Row row = PicksBans.TABLE.row();
+      row.set(PicksBans.GAME_ID, gameId);
+      row.set(PicksBans.DRAFT_ORDER, i + 1);
+      row.set(PicksBans.ACTION, step.action());
+      row.set(PicksBans.DRAFT_PHASE, i < 12 ? 1 : 2);
+      row.set(PicksBans.TEAM_ID, teamIds.get(step.team() - 1));
+      row.set(PicksBans.SIDE, step.team() == 1 ? "blue" : "red");
+      row.set(PicksBans.CHAMPION_ID, champion);
+      row.set(PicksBans.CHAMPION, champion == null ? null : championName.apply(champion));
+      row.set(PicksBans.ROLE, role);
+      row.set(PicksBans.PLAYER_ID, player);
       rows.add(row);
     }
     return rows;
